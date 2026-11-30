@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "Web Sitesi Engelleyici & Zaman Takipçisi"
+  },
+  "accessRestricted": {
+    "message": "Erişim Sınırlandırıldı"
+  },
+  "deepWorkActiveBlock": {
+    "message": "Derin çalışma oturumu şu an aktif. Odaklanmana yardımcı olmak için dikkat dağıtıcı siteleri engelledik."
+  },
+  "dailyLimitReached": {
+    "message": "$DOMAIN$ için günlük limitine ulaştın. Kısa bir mola vermeye ne dersin?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "$DOMAIN$ sitesi aktif odaklanma kuralların tarafından engellendi.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "Bu sekmeyi kapat"
+  },
+  "openDashboard": {
+    "message": "Paneli Aç"
+  },
+  "usageStats": {
+    "message": "Kullanım Süresi"
+  },
+  "usageLimits": {
+    "message": "Kullanım Limitleri"
+  },
+  "deepWork": {
+    "message": "Derin Çalışma"
+  },
+  "preparingShare": {
+    "message": "Paylaşım hazırlanıyor..."
+  },
+  "focusInterruption": {
+    "message": "Odak Bölünmesi"
+  },
+  "accessDenied": {
+    "message": "Erişim Engellendi"
+  },
+  "siteStrictlyBlocked": {
+    "message": "Bu site katı modda tamamen engellenmiştir. İstisna kabul edilmez."
+  },
+  "siteRestrictedFocus": {
+    "message": "$DOMAIN$ adresine girmeye çalışıyorsun. Odaklanmana yardımcı olmak için buraya erişimi sınırlandırdık.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "İşine Geri Dön"
+  },
+  "emergencyAccess": {
+    "message": "Acil Durum Erişimi (5 dk)"
+  },
+  "typeSentence": {
+    "message": "Yaz: \"$SENTENCE$\"",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "Yukarıdaki cümleyi yaz..."
+  },
+  "unlockFor5Mins": {
+    "message": "5 Dakikalığına Aç"
+  },
+  "whyOpeningThis": {
+    "message": "Bu siteye neden giriyorsun?"
+  },
+  "reasonStudy": {
+    "message": "Çalışma / Ders"
+  },
+  "reasonBreak": {
+    "message": "Mola / Dinlenme"
+  },
+  "reasonHabit": {
+    "message": "Alışkanlık / İstemsizce"
+  },
+  "selectTimePeriod": {
+    "message": "Dönem Seçin"
+  },
+  "periodThisWeek": {
+    "message": "Bu Hafta"
+  },
+  "periodThisMonth": {
+    "message": "Bu Ay"
+  },
+  "periodToday": {
+    "message": "Bugün"
+  },
+  "orPickARange": {
+    "message": "Veya tarih aralığı seçin"
+  },
+  "startDate": {
+    "message": "Başlangıç Tarihi"
+  },
+  "endDate": {
+    "message": "Bitiş Tarihi"
+  },
+  "addNewSite": {
+    "message": "Yeni Site Ekle"
+  },
+  "domainName": {
+    "message": "Site Adresi (Alan Adı)"
+  },
+  "domainPlaceholder": {
+    "message": "ornek.com"
+  },
+  "addSite": {
+    "message": "Siteyi Ekle"
+  },
+  "resetAllData": {
+    "message": "Tüm Verileri Sıfırla"
+  },
+  "resetDataWarning": {
+    "message": "Tüm verileri silmek istediğinden emin misin? Bu işlem geçmişi, siteleri ve tüm ayarları silecek ve geri alınamaz."
+  },
+  "cancel": {
+    "message": "İptal"
+  },
+  "confirm": {
+    "message": "Onayla"
+  },
+  "reviewAllowedSites": {
+    "message": "İzin Verilen Siteleri Gör"
+  },
+  "warningStr": {
+    "message": "Uyarı:"
+  },
+  "focusModeWarningDesc": {
+    "message": "Odaklanma modu aşağıdaki liste dışındaki tüm siteleri engeller. Çalışırken ihtiyacın olan siteleri eklediğinden emin ol ki verimliliğin bölünmesin."
+  },
+  "blockAllSitesExcept": {
+    "message": "Şu siteler hariç hepsini engelle:"
+  },
+  "allowedDomains": {
+    "message": "İzin Verilen Siteler"
+  },
+  "atLeastOneRequired": {
+    "message": "En az bir tane eklemelisin"
+  },
+  "startFocusedSession": {
+    "message": "Odaklanma Oturumunu Başlat"
+  },
+  "premiumFeature": {
+    "message": "Premium Özellik"
+  },
+  "premiumFeatureDesc": {
+    "message": "Bu özellik Focus Premium gerektirir. Sınırsız arkadaş, gizli mod, sınırsız kural, özel sesler, katı mod ve çok daha fazlası için üyeliğini yükselt!"
+  },
+  "maybeLater": {
+    "message": "Belki daha sonra"
+  },
+  "viewPremium": {
+    "message": "Premium Planları Gör"
+  },
+  "newInvite": {
+    "message": "Yeni Davet"
+  },
+  "inviteFriends": {
+    "message": "Arkadaşlarını Davet Et"
+  },
+  "invitedYou": {
+    "message": "$USER$ seni davet etti!",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "Gelişiminizi paylaşmak ve birlikte motive kalmak için onların Odaklanma Ekibi'ne katılın."
+  },
+  "decline": {
+    "message": "Reddet"
+  },
+  "accepting": {
+    "message": "Kabul ediliyor..."
+  },
+  "acceptInvite": {
+    "message": "Daveti Kabul Et"
+  },
+  "haveInvitationCode": {
+    "message": "Davet kodun var mı?"
+  },
+  "enterInviteCode": {
+    "message": "Kodu girin"
+  },
+  "apply": {
+    "message": "Uygula"
+  },
+  "yourInviteCode": {
+    "message": "Davet Kodun"
+  },
+  "revokeNow": {
+    "message": "Şimdi İptal Et"
+  },
+  "copyCode": {
+    "message": "Kodu Kopyala"
+  },
+  "duration": {
+    "message": "Süre"
+  },
+  "minutes30": {
+    "message": "30 Dakika"
+  },
+  "hours6": {
+    "message": "6 Saat"
+  },
+  "hours24": {
+    "message": "24 Saat"
+  },
+  "days3": {
+    "message": "3 Gün"
+  },
+  "days7": {
+    "message": "7 Gün"
+  },
+  "generating": {
+    "message": "Üretiliyor..."
+  },
+  "generateInviteCode": {
+    "message": "Davet Kodu Oluştur"
+  },
+  "siteDetails": {
+    "message": "Site Detayları"
+  },
+  "today": {
+    "message": "Bugün"
+  },
+  "dailyAvg": {
+    "message": "Günlük Ortalama"
+  },
+  "weeklyTotal": {
+    "message": "Haftalık Toplam"
+  },
+  "monthlyEst": {
+    "message": "Aylık Tahmini"
+  },
+  "siteControls": {
+    "message": "Site Kontrolleri"
+  },
+  "blockSite": {
+    "message": "Siteyi Engelle"
+  },
+  "blockSiteDesc": {
+    "message": "Bu alan adına erişimi engeller"
+  },
+  "dailyLimit": {
+    "message": "Günlük Limit"
+  },
+  "dailyLimitDesc": {
+    "message": "Belirlenen süreden sonra erişimi otomatik engeller"
+  },
+  "off": {
+    "message": "Kapalı"
+  },
+  "min": {
+    "message": "dk"
+  },
+  "stopTrackingDomain": {
+    "message": "Kullanım Verilerini Sil"
+  },
+  "enjoyingApp": {
+    "message": "Uygulamayı sevdin mi?"
+  },
+  "no": {
+    "message": "Hayır"
+  },
+  "yes": {
+    "message": "Evet"
+  },
+  "thatsAmazing": {
+    "message": "Harika!"
+  },
+  "rateAppDesc": {
+    "message": "Chrome Web Mağazası'nda bizi oylayarak veya yorum bırakarak destek olabilirsin."
+  },
+  "ok": {
+    "message": "Tamam"
+  },
+  "loveToImprove": {
+    "message": "Gelişmek İstiyoruz"
+  },
+  "improveDesc": {
+    "message": "Seni memnun etmeyen neydi? Bildirirsen seve seve düzeltir ve uygulamayı daha iyi hale getiririz!"
+  },
+  "personal": {
+    "message": "Kişisel"
+  },
+  "friends": {
+    "message": "Arkadaşlar"
+  },
+  "global": {
+    "message": "Genel"
+  },
+  "usageOverview": {
+    "message": "Kullanım Özeti"
+  },
+  "activeHours": {
+    "message": "Aktif Saatler"
+  },
+  "trendLine": {
+    "message": "Gidişat Grafiği"
+  },
+  "distributionPie": {
+    "message": "Kullanım Dağılımı"
+  },
+  "noActivityData": {
+    "message": "Henüz kaydedilmiş bir aktivite yok"
+  },
+  "websiteUsage": {
+    "message": "SİTELERE GÖRE KULLANIM SÜRESİ"
+  },
+  "manageAll": {
+    "message": "Hepsini Yönet"
+  },
+  "noSitesTracked": {
+    "message": "Şu an takip edilen hiçbir site bulunmuyor"
+  },
+  "exploreWebDesc": {
+    "message": "İnternette gezinmeye başla, istatistiklerin otomatik olarak burada belirecektir."
+  },
+  "invite": {
+    "message": "Davet Et"
+  },
+  "updating": {
+    "message": "Güncelleniyor..."
+  },
+  "goPrivate": {
+    "message": "Gizli Moda Geç"
+  },
+  "goPublic": {
+    "message": "Herkese Açık Yap"
+  },
+  "accountabilityHack": {
+    "message": "Gelişimini başkalarıyla paylaşmak, odaklanmanın en güçlü sırrıdır"
+  },
+  "connecting": {
+    "message": "Bağlanıyor..."
+  },
+  "continueWithGoogle": {
+    "message": "Google ile Devam Et"
+  },
+  "syncing": {
+    "message": "Senkronize ediliyor..."
+  },
+  "privateModeActive": {
+    "message": "Gizli Mod Aktif"
+  },
+  "privateModeDesc": {
+    "message": "Gizli moddayken istatistiklerin başkalarıyla paylaşılmaz, fakat sen de arkadaşlarınınkini göremezsin. Hem gizli kalmak hem de başkalarını görebilmek için Premium'a yükselt!"
+  },
+  "goPublicToAccess": {
+    "message": "Erişmek için Herkese Açık Yap"
+  },
+  "upgradeToPremium": {
+    "message": "Premium'a Yükselt"
+  },
+  "addFriendsToCompete": {
+    "message": "Birbirinize meydan okumak ve birlikte odaklanmak için arkadaşlarını ekle."
+  },
+  "unrestrict": {
+    "message": "Sınırı Kaldır"
+  },
+  "restrict": {
+    "message": "Sınırla"
+  },
+  "unblock": {
+    "message": "Engeli Kaldır"
+  },
+  "block": {
+    "message": "Engelle"
+  },
+  "remove": {
+    "message": "Kaldır"
+  },
+  "signingOut": {
+    "message": "Çıkış yapılıyor..."
+  },
+  "signOut": {
+    "message": "Çıkış Yap"
+  },
+  "totalCommunityHours": {
+    "message": "Toplam Topluluk Süresi"
+  },
+  "activeSample": {
+    "message": "Aktif Örneklem"
+  },
+  "loadingGlobalInsights": {
+    "message": "Küresel veriler yükleniyor..."
+  },
+  "noDataForToday": {
+    "message": "Bugün için henüz veri yok."
+  },
+  "rules": {
+    "message": "Kurallar"
+  },
+  "general": {
+    "message": "Genel"
+  },
+  "activeRules": {
+    "message": "Aktif Kurallar"
+  },
+  "importRules": {
+    "message": "Kuralları İçe Aktar"
+  },
+  "createRule": {
+    "message": "Kural Oluştur"
+  },
+  "newRule": {
+    "message": "Yeni Kural"
+  },
+  "website": {
+    "message": "Web Sitesi"
+  },
+  "websites": {
+    "message": "Web Siteleri"
+  },
+  "blockNow": {
+    "message": "Şimdi Engelle"
+  },
+  "scheduled": {
+    "message": "Planlanmış"
+  },
+  "sessionLimit": {
+    "message": "Oturum Limiti"
+  },
+  "manualTimer": {
+    "message": "Manuel Sayaç"
+  },
+  "challengeGate": {
+    "message": "Engel Kapısı"
+  },
+  "interruptMode": {
+    "message": "Bölünme Modu"
+  },
+  "activeState": {
+    "message": "Etkin"
+  },
+  "pausedState": {
+    "message": "Duraklatıldı"
+  },
+  "noRulesDefined": {
+    "message": "Henüz tanımlanmış kural yok"
+  },
+  "createRulesDesc": {
+    "message": "Siteler için limitler ve engelleme kuralları oluşturun."
+  },
+  "createFirstRule": {
+    "message": "İlk Kuralını Oluştur"
+  },
+  "strictMode": {
+    "message": "Katı Mod"
+  },
+  "disablingInSecs": {
+    "message": "$SECONDS$ saniye içinde kapatılıyor...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "Odaklanma oturumu sırasında limitleri devre dışı bırakamazsın"
+  },
+  "safeSearch": {
+    "message": "Güvenli Arama"
+  },
+  "enforceSafeSearch": {
+    "message": "Popüler arama motorlarında güvenli aramayı zorunlu kıl"
+  },
+  "notifications": {
+    "message": "Bildirimler"
+  },
+  "alertWhenLimitReached": {
+    "message": "Limite ulaşıldığında bana bildir"
+  },
+  "dataTitle": {
+    "message": "Veri"
+  },
+  "exportData": {
+    "message": "Verileri Dışa Aktar"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Pro Plan Aktif"
+  },
+  "thanksSupportingFocus": {
+    "message": "Focus'u desteklediğin için teşekkürler!"
+  },
+  "manageBilling": {
+    "message": "Üyeliği Yönet"
+  },
+  "superchargeFocus": {
+    "message": "Verimliliğini zirveye taşı."
+  },
+  "premiumSubtitle": {
+    "message": "Gelişmiş engelleyicilerin, rahatlatıcı ortam seslerinin ve ortak motivasyon araçlarının kilidini açarak gününü kontrol altına al."
+  },
+  "monthly": {
+    "message": "Aylık"
+  },
+  "yearly": {
+    "message": "Yıllık"
+  },
+  "save50": {
+    "message": "%50 Tasarruf Et"
+  },
+  "mostPopular": {
+    "message": "En Popüler"
+  },
+  "sweetSpot": {
+    "message": "Yıllık Plan"
+  },
+  "perMonth": {
+    "message": "/ ay"
+  },
+  "billedAnnually": {
+    "message": "Yıllık $AMOUNT$ olarak faturalandırılır",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "Öğrenciler ve profesyoneller için ideal. Bir kahve fiyatından bile daha ucuz."
+  },
+  "everythingInFree": {
+    "message": "Ücretsiz plandaki her şeye ek olarak:"
+  },
+  "startPremium": {
+    "message": "Premium $PLAN$ Başlat",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "Tek Seferlik Ödeme"
+  },
+  "oneTimePayment": {
+    "message": "Tek seferlik ödeme"
+  },
+  "lifetimeDesc": {
+    "message": "Abonelikleri sevmiyor musun? Bir kez ödeyip ömür boyu tüm güncellemeler dahil Focus Premium'u kullanabilirsin."
+  },
+  "includes": {
+    "message": "Şunları içerir:"
+  },
+  "allFeaturesForever": {
+    "message": "Ömür boyu tüm Premium özellikler"
+  },
+  "neverPayFees": {
+    "message": "Bir daha asla aylık veya yıllık ödeme yok"
+  },
+  "freeUpgrades": {
+    "message": "Gelecekteki tüm geliştirmelere ücretsiz erişim"
+  },
+  "getLifetimeReturn": {
+    "message": "Ömür Boyu Erişim Edin"
+  },
+  "guarantee7Day": {
+    "message": "7 Günlük İade Garantisi"
+  },
+  "guaranteeDesc": {
+    "message": "Eğer memnun kalmazsan, hiçbir soru sorulmadan paran anında iade edilir."
+  },
+  "cancelAnytime": {
+    "message": "İstediğin Zaman İptal Et"
+  },
+  "cancelDesc": {
+    "message": "Dilediğin zaman panelden tek tıkla kolayca ücretsiz plana geri dönebilirsin."
+  },
+  "faq": {
+    "message": "Sıkça Sorulan Sorular"
+  },
+  "stillHaveQuestions": {
+    "message": "Aklına takılan başka bir şey mi var?"
+  },
+  "weAreSmallTeam": {
+    "message": "Biz fark yaratmaya odaklanmış küçük ve hevesli bir ekibiz. İstediğin zaman bize ulaşabilirsin!"
+  },
+  "letsChat": {
+    "message": "Bizimle İletişime Geç"
+  },
+  "termsOfService": {
+    "message": "Hizmet Şartları"
+  },
+  "privacyPolicy": {
+    "message": "Gizlilik Politikası"
+  },
+  "fairUsage": {
+    "message": "Adil Kullanım Politikası"
+  },
+  "billingSecurely": {
+    "message": "Ödemeler Dodo aracılığıyla güvenle işlenir. Yerel vergiler otomatik olarak hesaplanır."
+  },
+  "moreThan10Friends": {
+    "message": "10'dan Fazla Arkadaş"
+  },
+  "moreThan10FriendsDesc": {
+    "message": "Sıralama panona dilediğin kadar arkadaş ekle"
+  },
+  "pomodoroTimer": {
+    "message": "Odak Oturumları İçin Pomodoro Sayacı"
+  },
+  "pomodoroTimerDesc": {
+    "message": "Tam kapsamlı Pomodoro özelliklerini ve detaylı oturum analizlerini aç"
+  },
+  "unlimitedRules": {
+    "message": "Sınırsız Kural"
+  },
+  "unlimitedRulesDesc": {
+    "message": "Herhangi bir sayı sınırı olmadan engelleme ve limit kuralları koy"
+  },
+  "customSounds": {
+    "message": "Özel Sesler"
+  },
+  "customSoundsDesc": {
+    "message": "Odaklanırken dinlemek için kendi MP3 dosyalarını yükle"
+  },
+  "strictModeDesc": {
+    "message": "Zorunlu engelleme; limitleri kolayca kapatmanı veya devre dışı bırakmanı önler"
+  },
+  "pomodoro": {
+    "message": "Pomodoro"
+  },
+  "history": {
+    "message": "Geçmiş"
+  },
+  "settingsTitle": {
+    "message": "Ayarlar"
+  },
+  "breakTime": {
+    "message": "Mola Süresi"
+  },
+  "ready": {
+    "message": "HAZIR MISIN?"
+  },
+  "pause": {
+    "message": "Duraklat"
+  },
+  "startSessionPlay": {
+    "message": "Oturumu Başlat"
+  },
+  "noFocusHistory": {
+    "message": "Henüz kaydedilmiş bir odaklanma oturumu yok"
+  },
+  "completedSessionsAppearHere": {
+    "message": "Tamamladığın oturumlar burada listelenecektir"
+  },
+  "todayLabel": {
+    "message": "BUGÜN"
+  },
+  "yesterdayLabel": {
+    "message": "Dün"
+  },
+  "sessionStr": {
+    "message": "oturum"
+  },
+  "sessionsStr": {
+    "message": "oturum"
+  },
+  "hourShort": {
+    "message": "sa"
+  },
+  "minShort": {
+    "message": "dk"
+  },
+  "elapsedShort": {
+    "message": "geçen süre"
+  },
+  "sessionDurations": {
+    "message": "Oturum Süreleri"
+  },
+  "focusMin": {
+    "message": "Odak (Dk)"
+  },
+  "breakMin": {
+    "message": "Mola (Dk)"
+  },
+  "focusSoundscapes": {
+    "message": "Arka Plan Sesleri"
+  },
+  "volume": {
+    "message": "Ses Seviyesi"
+  },
+  "soundSelection": {
+    "message": "Ses Seçimi"
+  },
+  "uploadMp3": {
+    "message": "MP3 YÜKLE"
+  },
+  "focusModeRules": {
+    "message": "Odaklanma Modu Kuralları"
+  },
+  "blockAllExcept": {
+    "message": "Şu siteler hariç hepsini engelle:"
+  },
+  "allowedSitesList": {
+    "message": "İzin Verilen Web Siteleri"
+  },
+  "requiredForStrict": {
+    "message": "Katı mod için gereklidir"
+  },
+  "allowedSitesDescText": {
+    "message": "Bu web sitelerine aktif odaklanma oturumları sırasında erişilebilir kalacaktır."
+  },
+  "ruleNotFound": {
+    "message": "Kural Bulunamadı"
+  },
+  "ruleNotFoundDesc": {
+    "message": "Bu kural silinmiş olabilir veya senkronize ediliyor."
+  },
+  "backToUsageLimits": {
+    "message": "Kullanım Limitlerine Dön"
+  },
+  "editRule": {
+    "message": "Kuralı Düzenle"
+  },
+  "exportRule": {
+    "message": "Kuralı Dışa Aktar"
+  },
+  "deleteRule": {
+    "message": "Kuralı Sil"
+  },
+  "ruleName": {
+    "message": "Kural Adı"
+  },
+  "ruleNamePlaceholder": {
+    "message": "Örn: Sosyal Medya Engeli"
+  },
+  "ruleEnabled": {
+    "message": "Kural Etkin"
+  },
+  "websitesAdded": {
+    "message": "$COUNT$ site eklendi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "Bir alan adı ekle (Örn: twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "Engelleme Tetikleyicileri"
+  },
+  "instantZeroAccess": {
+    "message": "Anında Engel"
+  },
+  "scheduledBlocking": {
+    "message": "Planlı Engelleme"
+  },
+  "timeBasedRestriction": {
+    "message": "Zaman Sınırı"
+  },
+  "timeTo": {
+    "message": "ila"
+  },
+  "sunExt": {
+    "message": "Paz"
+  },
+  "monExt": {
+    "message": "Pzt"
+  },
+  "tueExt": {
+    "message": "Sal"
+  },
+  "wedExt": {
+    "message": "Çar"
+  },
+  "thuExt": {
+    "message": "Per"
+  },
+  "friExt": {
+    "message": "Cum"
+  },
+  "satExt": {
+    "message": "Cmt"
+  },
+  "dailyAllowance": {
+    "message": "Günlük Süre Hakkı"
+  },
+  "maxTimePerVisit": {
+    "message": "Ziyaret Başına Maks. Süre"
+  },
+  "durationMin": {
+    "message": "Süre (dk)"
+  },
+  "cooldownMin": {
+    "message": "Bekleme Süresi (dk)"
+  },
+  "promptTimeOpen": {
+    "message": "Açılışta süre sor"
+  },
+  "overuseReminder": {
+    "message": "Fazla Kullanım Hatırlatıcısı"
+  },
+  "nudgeNoBlock": {
+    "message": "Engellemeden hafifçe uyar"
+  },
+  "firstReminderAfter": {
+    "message": "İlk hatırlatma süresi"
+  },
+  "overuseDesc": {
+    "message": "Sitede geçirdiğin sürenin farkına varman için gezinmeni engellemeden dostça bir hatırlatıcı gösterilecektir."
+  },
+  "typeSentencesToEnter": {
+    "message": "Açmak için yazılması gereken cümleler"
+  },
+  "addSentence": {
+    "message": "Cümle Ekle"
+  },
+  "randomFocusChecks": {
+    "message": "Rastgele Odak Kontrolleri"
+  },
+  "everyMin": {
+    "message": "Sıklık (dk)"
+  },
+  "waitSec": {
+    "message": "Bekleme (sn)"
+  },
+  "blockingBehavior": {
+    "message": "Engelleme Eylemleri"
+  },
+  "closeTab": {
+    "message": "Sekmeyi Kapat"
+  },
+  "redirectUrl": {
+    "message": "Belirli URL'ye Yönlendir"
+  },
+  "showOverlay": {
+    "message": "Engelleme Ekranını Göster"
+  },
+  "blockRequest": {
+    "message": "İsteği Engelle (DNR)"
+  },
+  "browserNative": {
+    "message": "Tarayıcıya Özgü"
+  },
+  "usersReport": {
+    "message": "$USER$ Raporu",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "Kaydedilen Toplam Süre"
+  },
+  "attentionDistribution": {
+    "message": "Odak Dağılımı"
+  },
+  "focusStr": {
+    "message": "Odak"
+  },
+  "nativeApp": {
+    "message": "Doğal Uygulama"
+  },
+  "joinTop1": {
+    "message": "En verimli %1'e katıl"
+  },
+  "scanToGetFocus": {
+    "message": "Odaklanmak için tara\nGününe hükmet"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "Hayatın, ancak her gün tekrarladığın küçük alışkanlıklarını iyileştirdiğinde gerçekten değişmeye başlar."
+  },
+  "quote2": {
+    "message": "Etrafındaki gürültüyü sustur, odağını besle."
+  },
+  "quote3": {
+    "message": "Geleceğin, yarınki değil bugünkü seçimlerinle şekillenir."
+  },
+  "quote4": {
+    "message": "Sadece meşgul olmaya değil, üretken olmaya çalış."
+  },
+  "quote5": {
+    "message": "Disiplin, şu an istediğin şey ile en çok istediğin şey arasında bir seçim yapmaktır."
+  },
+  "deepWorkNotAllowed": {
+    "message": "Derin çalışma oturumu şu an aktif. Bu site izinli listende bulunmuyor."
+  },
+  "forcedCooldown": {
+    "message": "Bu site şu an zorunlu dinlenme sürecinde."
+  },
+  "blockedByRules": {
+    "message": "Bu site aktif odaklanma kuralların nedeniyle geçici olarak engellendi."
+  },
+  "blockedByRuleName": {
+    "message": "Şu kural nedeniyle engellendi: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "Çalışmamı kaydetmeliyim! 15 saniyeliğine göz atmama izin ver"
+  },
+  "challenge1": {
+    "message": "Bu siteye girmeyi tamamen bilinçli olarak seçiyorum."
+  },
+  "challenge2": {
+    "message": "Dikkatim ve odaklanmam, sahip olduğum en değerli varlığımdır."
+  },
+  "challenge3": {
+    "message": "Burada geçireceğim süre konusunda son derece dikkatli olacağım."
+  },
+  "mindfulIntervention": {
+    "message": "Bilinçli Farkındalık"
+  },
+  "confirmIntention": {
+    "message": "$DOMAIN$ adresine erişmeden önce aşağıdaki cümleyi yazarak niyetini onayla.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "Buraya yazmaya başla..."
+  },
+  "cancelAndLeave": {
+    "message": "Vazgeç ve Çık"
+  },
+  "unlockAccess": {
+    "message": "Erişimi Aç"
+  },
+  "unlocking": {
+    "message": "Açılıyor..."
+  },
+  "setIntention": {
+    "message": "Niyet Belirt"
+  },
+  "howMuchTimeNeeded": {
+    "message": "$DOMAIN$ sitesinde gerçekten ne kadar süreye ihtiyacın var?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 Dk"
+  },
+  "min15": {
+    "message": "15 Dk"
+  },
+  "min30": {
+    "message": "30 Dk"
+  },
+  "hour1": {
+    "message": "1 Saat"
+  },
+  "startSession": {
+    "message": "Oturumu Başlat"
+  },
+  "nevermindLeave": {
+    "message": "Boş ver, çıkmak istiyorum."
+  },
+  "committing": {
+    "message": "Uygulanıyor..."
+  },
+  "prepareBreathe": {
+    "message": "Hazırlan"
+  },
+  "flowInterrupted": {
+    "message": "Akış Bölündü"
+  },
+  "breatheSubtitle": {
+    "message": "Gözlerini ekrandan uzaklaştır. Biraz rahatlat. Şimdi derin bir nefes alalım."
+  },
+  "breatheIn": {
+    "message": "Nefes Al"
+  },
+  "breatheHold": {
+    "message": "Tut"
+  },
+  "breatheOut": {
+    "message": "Nefes Ver"
+  },
+  "shareStats": {
+    "message": "İstatistikleri Paylaş"
+  },
+  "secShort": {
+    "message": "sn"
+  },
+  "percentOfTotal": {
+    "message": "Toplamın %$PERCENT$'i",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "Uygulama Dili"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "Arayüzün görünüm dilini değiştir"
+  },
+  "generalTab": {
+    "message": "Genel"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "En yüksek verimlilik için tasarlandı"
+  },
+  "toWord": {
+    "message": "ila"
+  },
+  "minAbbr": {
+    "message": "dk"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://tr.wikipedia.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "Örn: google.com.tr\ndocs.new"
+  },
+  "removeTitle": {
+    "message": "Kaldır"
+  },
+  "premiumTitle": {
+    "message": "Premium"
+  },
+  "premiumFeatureTitle": {
+    "message": "Premium Özellik"
+  },
+  "okBtn": {
+    "message": "Anladım"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "Bu özellik Focus Premium gerektirir. Sınırsız arkadaş, gizli mod, sınırsız kural, özel sesler, katı mod ve çok daha fazlası için üyeliğini yükselt!"
+  },
+  "faq1q": {
+    "message": "Para iade garantisi var mı?"
+  },
+  "faq1a": {
+    "message": "Evet! Herhangi bir koşul veya soru sormadan 7 gün içinde tam para iadesi sunuyoruz. Bize bir e-posta göndermen yeterli."
+  },
+  "faq2q": {
+    "message": "Aboneliğimi iptal edebilir miyim?"
+  },
+  "faq2a": {
+    "message": "Tabii ki. Ödeme yönetim panelinden dilediğin zaman tek tıkla aboneliğini sonlandırabilirsin."
+  },
+  "faq3q": {
+    "message": "Ömür boyu erişim nasıl çalışır?"
+  },
+  "faq3a": {
+    "message": "Yalnızca bir kez ödersin ve gelecekteki tüm güncellemeler ve özellikler dahil olmak üzere Focus Premium'u ömür boyu kullanabilirsin."
+  },
+  "faq4q": {
+    "message": "İptal edersem verilerime ne olur?"
+  },
+  "faq4a": {
+    "message": "Arkadaşların ve oluşturduğun ekstra kurallar hesabında saklanmaya devam eder, ancak yeniden abone olana kadar geçici olarak duraklatılır."
+  },
+  "billingProcessedByPaddle": {
+    "message": "Ödemeler Dodo aracılığıyle güvenle işlenir. Yerel vergiler otomatik olarak hesaplanır."
+  },
+  "todayFilter": {
+    "message": "Bugün"
+  },
+  "thisWeekFilter": {
+    "message": "Bu Hafta"
+  },
+  "thisMonthFilter": {
+    "message": "Bu Ay"
+  },
+  "pomodoroTab": {
+    "message": "Pomodoro"
+  },
+  "historyTab": {
+    "message": "Geçmiş"
+  },
+  "settingsTab": {
+    "message": "Ayarlar"
+  },
+  "readyActionMsg": {
+    "message": "HAZIR MISIN?"
+  },
+  "personalTab": {
+    "message": "Kişisel"
+  },
+  "friendsTab": {
+    "message": "Arkadaşlar"
+  },
+  "globalTab": {
+    "message": "Genel"
+  },
+  "rulesTab": {
+    "message": "Kurallar"
+  },
+  "safeSearchTab": {
+    "message": "Güvenli Arama"
+  },
+  "privateModeFriendsNotice": {
+    "message": "Gizli modda verilerin başkalarıyla paylaşılmaz, fakat sen de arkadaşlarınınkini göremezsin. Hem gizli kalmak hem de başkalarını görebilmek için Premium'a yükselt!"
+  },
+  "lastWeekFilter": {
+    "message": "Geçen Hafta"
+  },
+  "lastMonthFilter": {
+    "message": "Geçen Ay"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} Hafta Önce"
+  },
+  "bgFocusControl": {
+    "message": "Odaklanma Kontrolü"
+  },
+  "bgBlockDomain": {
+    "message": "Bu Alan Adını Engelle"
+  },
+  "bgSetQuickLimit": {
+    "message": "Hızlı Günlük Limit"
+  },
+  "bg15Minutes": {
+    "message": "15 Dakika"
+  },
+  "bg30Minutes": {
+    "message": "30 Dakika"
+  },
+  "bg1Hour": {
+    "message": "1 Saat"
+  },
+  "bgOpenDashboard": {
+    "message": "Focus Panelini Aç"
+  },
+  "bgSiteBlocked": {
+    "message": "Site Engellendi"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "{domain} alan adı engelleme listene başarıyla eklendi."
+  },
+  "bgLimitSet": {
+    "message": "Limit Belirlendi"
+  },
+  "bgLimitSetMsg": {
+    "message": "{domain} için günlük kullanım limiti {minutes} dakika olarak ayarlandı."
+  },
+  "bgBreakComplete": {
+    "message": "Mola Sona Erdi"
+  },
+  "bgFocusSessionComplete": {
+    "message": "Odaklanma Oturumu Tamamlandı"
+  },
+  "bgTimeGetBack": {
+    "message": "Tekrar işe koyulma zamanı!"
+  },
+  "bgGreatJobSession": {
+    "message": "Tebrikler! Odaklanma oturumun ({mode}) bitti. Şimdi mola verme zamanı."
+  },
+  "bgOveruseReminder": {
+    "message": "Fazla Kullanım Uyarısı"
+  },
+  "bgSpentOverMinutes": {
+    "message": "{domain} sitesinde {minutes} dakikadan fazla zaman harcadın."
+  },
+  "csQuote1": {
+    "message": "Hayatın, ancak her gün tekrarladığın küçük alışkanlıklarını iyileştirdiğinde gerçekten değişmeye başlar."
+  },
+  "csQuote2": {
+    "message": "Etrafındaki gürültüyü sustur, odağını besle."
+  },
+  "csQuote3": {
+    "message": "Geleceğin, yarınki değil bugünkü seçimlerinle şekillenir."
+  },
+  "csQuote4": {
+    "message": "Sadece meşgul olmaya değil, üretken olmaya çalış."
+  },
+  "csQuote5": {
+    "message": "Disiplin, şu an istediğin şey ile en çok istediğin şey arasında bir seçim yapmaktır."
+  },
+  "csDeepWorkActive": {
+    "message": "Derin çalışma oturumu şu an aktif. Bu site izinli listende bulunmuyor."
+  },
+  "csSiteForcedCooldown": {
+    "message": "Bu site şu an zorunlu dinlenme sürecinde."
+  },
+  "csSiteBlockedRules": {
+    "message": "Bu site aktif odaklanma kuralların nedeniyle geçici olarak engellendi."
+  },
+  "csBlockedByRule": {
+    "message": "Şu kural nedeniyle engellendi: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "Çalışmanı kaydetmek için 30 saniyeliğine gözat."
+  },
+  "csIntent1": {
+    "message": "Bu siteye girmeyi tamamen bilinçli olarak seçiyorum."
+  },
+  "csIntent2": {
+    "message": "Dikkatim ve odaklanmam, sahip olduğum en değerli varlığımdır."
+  },
+  "csIntent3": {
+    "message": "Burada geçireceğim süre konusunda son derece dikkatli olacağım."
+  },
+  "csMindfulIntervention": {
+    "message": "Bilinçli Farkındalık"
+  },
+  "csConfirmIntent": {
+    "message": "{domain} adresine erişmeden önce aşağıdaki cümleyi yazarak niyetini onayla."
+  },
+  "csStartTyping": {
+    "message": "Buraya yazmaya başla..."
+  },
+  "csCancelLeave": {
+    "message": "Vazgeç ve Çık"
+  },
+  "csUnlockAccess": {
+    "message": "Erişimi Aç"
+  },
+  "csUnlocking": {
+    "message": "Açılıyor..."
+  },
+  "csSetIntention": {
+    "message": "Niyet Belirt"
+  },
+  "csTimeNeeded": {
+    "message": "{domain} sitesinde gerçekten ne kadar süreye ihtiyacın var?"
+  },
+  "cs5Min": {
+    "message": "5 Dk"
+  },
+  "cs15Min": {
+    "message": "15 Dk"
+  },
+  "cs30Min": {
+    "message": "30 Dk"
+  },
+  "cs1Hour": {
+    "message": "1 Saat"
+  },
+  "csStartSession": {
+    "message": "Oturumu Başlat"
+  },
+  "csNevermindLeave": {
+    "message": "Boş ver, çıkmak istiyorum."
+  },
+  "csCommitting": {
+    "message": "Uygulanıyor..."
+  },
+  "csPrepare": {
+    "message": "Hazırlan"
+  },
+  "csFlowInterrupted": {
+    "message": "Akış Bölündü"
+  },
+  "csLookAway": {
+    "message": "Gözlerini ekrandan uzaklaştır. Biraz rahatlat. Şimdi derin bir nefes alalım."
+  },
+  "csBreatheIn": {
+    "message": "Nefes Al"
+  },
+  "csHold": {
+    "message": "Tut"
+  },
+  "csBreatheOut": {
+    "message": "Nefes Ver"
+  },
+  "safeSearchDesc": {
+    "message": "Google, Bing ve YouTube üzerinde katı güvenli aramayı zorunlu kıl."
+  },
+  "usageStatsTab": {
+    "message": "İstatistikler"
+  },
+  "usageLimitsTab": {
+    "message": "Limitler"
+  },
+  "deepWorkTab": {
+    "message": "Derin Çalışma"
+  },
+  "readyToFocus": {
+    "message": "Odaklanmaya Hazır mısın?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "Odaklanma oturumu sırasında limitleri devre dışı bırakamazsın"
+  },
+  "unlockFor5Min": {
+    "message": "5 Dk İçin Aç ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "Oturum"
+  },
+  "sessionsLabel": {
+    "message": "Oturum"
+  },
+  "activeDots": {
+    "message": "Aktif..."
+  },
+  "paused": {
+    "message": "DURAKLATILDI"
+  },
+  "elapsed": {
+    "message": "geçen süre"
+  },
+  "allowedSites": {
+    "message": "İzin Verilen Siteler"
+  },
+  "requiredForStrictMode": {
+    "message": "Katı Mod İçin Gereklidir"
+  },
+  "allowedSitesDesc": {
+    "message": "Katı odaklanma oturumları sırasında yalnızca bu web sitelerine erişilebilir kalacaktır."
+  },
+  "strictModeLabel": {
+    "message": "Katı Mod"
+  },
+  "ruleNameLabel": {
+    "message": "Kural Adı"
+  },
+  "eGRuleName": {
+    "message": "Örn: Çalışma Saatleri"
+  },
+  "addedLabel": {
+    "message": "Eklendi"
+  },
+  "addDomainOrPattern": {
+    "message": "Adres veya kalıp ekle..."
+  },
+  "usageLimit": {
+    "message": "Kullanım Limiti"
+  },
+  "promptForTimeOnOpen": {
+    "message": "Açılışta süre sor"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "Engellemeden hafifçe uyar"
+  },
+  "gentleReminderDesc": {
+    "message": "Odaklanman için dostça bir uyarı gösterir."
+  },
+  "focusAppTitle": {
+    "message": "Focus"
+  },
+  "joinTop1Percent": {
+    "message": "En üretken %1'lik dilime katıl."
+  },
+  "takeBackYourTime": {
+    "message": "Gelişmiş odaklanma özellikleri ile zamanının kontrolünü geri kazan."
+  },
+  "languageSettings": {
+    "message": "Dil Ayarları"
+  },
+  "paymentGatewayLoading": {
+    "message": "Ödeme sayfası yükleniyor. Lütfen birkaç saniye sonra tekrar dene."
+  },
+  "yesterdayFilter": {
+    "message": "Dün"
+  },
+  "set": {
+    "message": "ONAYLA"
+  },
+  "go": {
+    "message": "BAŞLA!!"
+  },
+  "active": {
+    "message": "AKTİF"
+  },
+  "extensionDescription": {
+    "message": "Dikkat dağıtan siteleri engellemek, odaklanmak, üretkenliği artırmak ve ekran süresini yönetmek için zaman takipçisi."
+  },
+  "taskPlaceholder": {
+    "message": "Şu anda ne üzerine çalışıyorsun? (İsteğe Bağlı)"
+  },
+  "uninstallProtection": {
+    "message": "Kaldırma Koruması"
+  },
+  "uninstallProtectionActive": {
+    "message": "Kaldırma koruması aktif (yönetici tarafından yüklendi)"
+  },
+  "uninstallProtectionDesc": {
+    "message": "Uzantının yanlışlıkla veya dürtüsel olarak kaldırılmasını önleyin"
+  },
+  "inviteShareMessage": {
+    "message": "Focus Shield'da bana katıl\n\nFocus Shield, bir web sitesi engelleyici ve zaman takibi Chrome uzantısıdır. Odaklanmana ve doomscrolling'i önlemene yardımcı olur.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nDavet Kodu: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} saat"
+  },
+  "speechHour": {
+    "message": "{count} saat"
+  },
+  "speechMinutes": {
+    "message": "{count} dakika"
+  },
+  "speechMinute": {
+    "message": "{count} dakika"
+  },
+  "speechSeconds": {
+    "message": "{count} saniye"
+  },
+  "speechSecond": {
+    "message": "{count} saniye"
+  },
+  "speechStartingFocus": {
+    "message": "{duration} odaklanma seansı başlıyor."
+  },
+  "speechFocusEndingSoon": {
+    "message": "Odaklanma seansınız yakında sona eriyor. On dakika uzatmak mı yoksa molanıza başlamak mı istersiniz?"
+  },
+  "speechFocusCompleted": {
+    "message": "İyi iş. Odaklanma seansı tamamlandı."
+  },
+  "speechFocusExtended": {
+    "message": "Odaklanma seansınız {duration} uzatıldı."
+  },
+  "speechShortBreakStarted": {
+    "message": "{duration} kısa mola başladı."
+  },
+  "speechLongBreakStarted": {
+    "message": "{duration} uzun mola başladı."
+  },
+  "speechBreakEndedStartNext": {
+    "message": "Mola sona erdi. Bir sonraki odaklanma seansını başlatın."
+  },
+  "speechBreakEndedReminder": {
+    "message": "Neredesiniz? Mola sona erdi. {duration} sürecek bir sonraki odaklanma seansını başlatın."
+  },
+  "speechFocusPaused": {
+    "message": "Odaklanma seansı duraklatıldı."
+  },
+  "speechFocusResumed": {
+    "message": "Odaklanma seansı devam ediyor."
+  },
+  "speechFocusCancelled": {
+    "message": "Odaklanma seansı iptal edildi."
+  },
+  "speechTimerReset": {
+    "message": "Zamanlayıcı sıfırlandı."
+  },
+  "voiceNotifications": {
+    "message": "Sesli Bildirimler"
+  },
+  "enableVoiceNotifications": {
+    "message": "Sesli Bildirimleri Etkinleştir"
+  },
+  "voiceSelection": {
+    "message": "Ses Seçimi"
+  },
+  "defaultVoice": {
+    "message": "Varsayılan Sistem Sesi"
+  },
+  "rateExperience": {
+    "message": "Deneyiminizi değerlendirin:"
+  }
+}

@@ -1,0 +1,10 @@
+name = "dodo-worker"
+main = "index.ts"
+compatibility_date = "2024-02-08"
+
+[vars]
+DODO_MODE = "DODO_TEST"
+# DODO_API_KEY_TEST = "..."
+# DODO_WEBHOOK_SECRET_TEST = "..."
+# DODO_API_KEY_LIVE = "..."
+# DODO_WEBHOOK_SECRET_LIVE = "..."

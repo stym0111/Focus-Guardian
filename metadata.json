@@ -1,0 +1,8 @@
+{
+  "name": "Focus Guardian",
+  "description": "A Chrome sidepanel extension for browser focus and productivity. Track site usage, set daily limits, and enter deep work sessions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

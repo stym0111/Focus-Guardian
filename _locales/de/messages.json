@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "Webseiten-Blocker & Zeittracker-Erweiterung"
+  },
+  "accessRestricted": {
+    "message": "Zugriff eingeschränkt"
+  },
+  "deepWorkActiveBlock": {
+    "message": "Deep Work-Sitzung ist aktiv. Nicht zwingend notwendige Seiten sind gesperrt, damit du fokussiert bleibst."
+  },
+  "dailyLimitReached": {
+    "message": "Du hast dein Tageslimit für $DOMAIN$ erreicht. Zeit für eine Pause!",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "$DOMAIN$ wird durch deine aktiven Regeln blockiert.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "Diesen Tab schließen"
+  },
+  "openDashboard": {
+    "message": "Dashboard öffnen"
+  },
+  "usageStats": {
+    "message": "Nutzungsstatistiken"
+  },
+  "usageLimits": {
+    "message": "Zeitlimits"
+  },
+  "deepWork": {
+    "message": "Deep Work"
+  },
+  "preparingShare": {
+    "message": "Teilen wird vorbereitet..."
+  },
+  "focusInterruption": {
+    "message": "Fokus unterbrochen"
+  },
+  "accessDenied": {
+    "message": "Zugriff verweigert"
+  },
+  "siteStrictlyBlocked": {
+    "message": "Diese Seite ist komplett gesperrt. Es gibt keine Ausnahmen."
+  },
+  "siteRestrictedFocus": {
+    "message": "Du versuchst, $DOMAIN$ zu öffnen. Diese Seite ist momentan gesperrt, um dir beim Fokussieren zu helfen.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "Zurück an die Arbeit"
+  },
+  "emergencyAccess": {
+    "message": "Notfallzugriff (5 Min.)"
+  },
+  "typeSentence": {
+    "message": "Tippe: \"$SENTENCE$\"",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "Tippe den obigen Satz ab..."
+  },
+  "unlockFor5Mins": {
+    "message": "Für 5 Minuten entsperren"
+  },
+  "whyOpeningThis": {
+    "message": "Warum öffnest du das?"
+  },
+  "reasonStudy": {
+    "message": "Lernen"
+  },
+  "reasonBreak": {
+    "message": "Pause"
+  },
+  "reasonHabit": {
+    "message": "Gute Gewohnheit"
+  },
+  "selectTimePeriod": {
+    "message": "Zeitraum auswählen"
+  },
+  "periodThisWeek": {
+    "message": "Diese Woche"
+  },
+  "periodThisMonth": {
+    "message": "Dieser Monat"
+  },
+  "periodToday": {
+    "message": "Heute"
+  },
+  "orPickARange": {
+    "message": "Oder wähle einen Bereich"
+  },
+  "startDate": {
+    "message": "Startdatum"
+  },
+  "endDate": {
+    "message": "Enddatum"
+  },
+  "addNewSite": {
+    "message": "Neue Website hinzufügen"
+  },
+  "domainName": {
+    "message": "Domain-Name"
+  },
+  "domainPlaceholder": {
+    "message": "beispiel.de"
+  },
+  "addSite": {
+    "message": "Website hinzufügen"
+  },
+  "resetAllData": {
+    "message": "Alle Daten löschen"
+  },
+  "resetDataWarning": {
+    "message": "Bist du dir sicher, dass du alle Daten zurücksetzen willst? Das löscht deinen Verlauf, deine Webseiten und die Einstellungen absolut unwiderruflich."
+  },
+  "cancel": {
+    "message": "Abbrechen"
+  },
+  "confirm": {
+    "message": "Bestätigen"
+  },
+  "reviewAllowedSites": {
+    "message": "Erlaubte Seiten überprüfen"
+  },
+  "warningStr": {
+    "message": "Warnung:"
+  },
+  "focusModeWarningDesc": {
+    "message": "Der Fokus-Modus blockiert alle Seiten außer den unten aufgeführten. Stelle sicher, dass du Seiten, die du wirklich brauchst, nicht vergisst."
+  },
+  "blockAllSitesExcept": {
+    "message": "Alle blockieren außer"
+  },
+  "allowedDomains": {
+    "message": "Erlaubte Domains"
+  },
+  "atLeastOneRequired": {
+    "message": "Mindestens eine ist erforderlich"
+  },
+  "startFocusedSession": {
+    "message": "Fokus-Sitzung starten"
+  },
+  "premiumFeature": {
+    "message": "Premium-Funktion"
+  },
+  "premiumFeatureDesc": {
+    "message": "Für diese Funktion brauchst du Focus Premium. Gründe ein Upgrade, um unbegrenzte Anzahl von Freunden, private Modi, unbegrenzte Regeln, eigene Sounds, den Strict-Modus und mehr freizuschalten!"
+  },
+  "maybeLater": {
+    "message": "Vielleicht später"
+  },
+  "viewPremium": {
+    "message": "Premium ansehen"
+  },
+  "newInvite": {
+    "message": "Neue Einladung"
+  },
+  "inviteFriends": {
+    "message": "Freunde einladen"
+  },
+  "invitedYou": {
+    "message": "$USER$ hat dich eingeladen!",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "Tritt der Focus Squad bei, teile deine Erfolge und bleibt gemeinsam produktiv."
+  },
+  "decline": {
+    "message": "Ablehnen"
+  },
+  "accepting": {
+    "message": "Wird angenommen..."
+  },
+  "acceptInvite": {
+    "message": "Einladung annehmen"
+  },
+  "haveInvitationCode": {
+    "message": "Hast du einen Einladungscode?"
+  },
+  "enterInviteCode": {
+    "message": "Code eingeben"
+  },
+  "apply": {
+    "message": "Anwenden"
+  },
+  "yourInviteCode": {
+    "message": "Dein Einladungscode"
+  },
+  "revokeNow": {
+    "message": "Jetzt widerrufen"
+  },
+  "copyCode": {
+    "message": "Code kopieren"
+  },
+  "duration": {
+    "message": "Dauer"
+  },
+  "minutes30": {
+    "message": "30 Minuten"
+  },
+  "hours6": {
+    "message": "6 Stunden"
+  },
+  "hours24": {
+    "message": "24 Stunden"
+  },
+  "days3": {
+    "message": "3 Tage"
+  },
+  "days7": {
+    "message": "7 Tage"
+  },
+  "generating": {
+    "message": "Wird erstellt..."
+  },
+  "generateInviteCode": {
+    "message": "Einladungscode erstellen"
+  },
+  "siteDetails": {
+    "message": "Webseiten-Details"
+  },
+  "today": {
+    "message": "Heute"
+  },
+  "dailyAvg": {
+    "message": "Tagesdurchschnitt"
+  },
+  "weeklyTotal": {
+    "message": "Woche gesamt"
+  },
+  "monthlyEst": {
+    "message": "Monat (geschätzt)"
+  },
+  "siteControls": {
+    "message": "Optionen der Website"
+  },
+  "blockSite": {
+    "message": "Website blockieren"
+  },
+  "blockSiteDesc": {
+    "message": "Zugriff auf diese Website blockieren"
+  },
+  "dailyLimit": {
+    "message": "Tägliches Limit"
+  },
+  "dailyLimitDesc": {
+    "message": "Automatisch blockieren, wenn die Zeit abgelaufen ist"
+  },
+  "off": {
+    "message": "Aus"
+  },
+  "min": {
+    "message": "Min."
+  },
+  "stopTrackingDomain": {
+    "message": "Nutzungsdaten löschen"
+  },
+  "enjoyingApp": {
+    "message": "Gefällt dir die App?"
+  },
+  "no": {
+    "message": "Nein"
+  },
+  "yes": {
+    "message": "Ja"
+  },
+  "thatsAmazing": {
+    "message": "Das ist toll!"
+  },
+  "rateAppDesc": {
+    "message": "Bitte bewerte die App oder schreibe uns eine nette Bewertung im Webstore."
+  },
+  "ok": {
+    "message": "OK"
+  },
+  "loveToImprove": {
+    "message": "Wir wollen uns wirklich verbessern"
+  },
+  "improveDesc": {
+    "message": "Sag uns einfach, was dir so gar nicht gefällt, wir korrigieren es gerne."
+  },
+  "personal": {
+    "message": "Persönlich"
+  },
+  "friends": {
+    "message": "Freunde"
+  },
+  "global": {
+    "message": "Global"
+  },
+  "usageOverview": {
+    "message": "Nutzungsübersicht"
+  },
+  "activeHours": {
+    "message": "Aktivitätszeiten"
+  },
+  "trendLine": {
+    "message": "Verlauf"
+  },
+  "distributionPie": {
+    "message": "Verteilung"
+  },
+  "noActivityData": {
+    "message": "Noch keine Aktivitätsdaten"
+  },
+  "websiteUsage": {
+    "message": "WEBSITENUTZUNG"
+  },
+  "manageAll": {
+    "message": "Alle verwalten"
+  },
+  "noSitesTracked": {
+    "message": "Bisher keine Seiten aufgezeichnet"
+  },
+  "exploreWebDesc": {
+    "message": "Erkunde das Internet, und deine Nutzungsstatistiken tauchen dann nach und nach hier auf."
+  },
+  "invite": {
+    "message": "Einladen"
+  },
+  "updating": {
+    "message": "Wird aktualisiert"
+  },
+  "goPrivate": {
+    "message": "Privat werden"
+  },
+  "goPublic": {
+    "message": "Öffentlich werden"
+  },
+  "accountabilityHack": {
+    "message": "Verantwortlichkeit ist der beste Produktivitäts-Hack"
+  },
+  "connecting": {
+    "message": "Verbinden..."
+  },
+  "continueWithGoogle": {
+    "message": "Mit Google fortfahren"
+  },
+  "syncing": {
+    "message": "Sychronisiere..."
+  },
+  "privateModeActive": {
+    "message": "Privater Modus ist aktiv"
+  },
+  "privateModeDesc": {
+    "message": "Im privaten Modus werden deine Statistiken nicht geteilt, aber du kannst auch die Daten deiner Freunde nicht sehen. Hol dir Premium, um privat zu bleiben und dennoch die Daten deiner Freunde sehen zu können!"
+  },
+  "goPublicToAccess": {
+    "message": "Stelle auf Öffentlich, um zuzugreifen"
+  },
+  "upgradeToPremium": {
+    "message": "Auf Premium upgraden"
+  },
+  "addFriendsToCompete": {
+    "message": "Füge Freunde hinzu, um gemeinsam fokussiert zu bleiben und sich etwas zu messen."
+  },
+  "unrestrict": {
+    "message": "Einschränkung aufheben"
+  },
+  "restrict": {
+    "message": "Einschränken"
+  },
+  "unblock": {
+    "message": "Entsperren"
+  },
+  "block": {
+    "message": "Sperren"
+  },
+  "remove": {
+    "message": "Entfernen"
+  },
+  "signingOut": {
+    "message": "Wird abgemeldet..."
+  },
+  "signOut": {
+    "message": "Abmelden"
+  },
+  "totalCommunityHours": {
+    "message": "Stunden der gesamten Community"
+  },
+  "activeSample": {
+    "message": "Aktive Benutzer"
+  },
+  "loadingGlobalInsights": {
+    "message": "Globale Einblicke werden geladen..."
+  },
+  "noDataForToday": {
+    "message": "Noch keine Daten für heute."
+  },
+  "rules": {
+    "message": "Regeln"
+  },
+  "general": {
+    "message": "Allgemein"
+  },
+  "activeRules": {
+    "message": "Aktive Regeln"
+  },
+  "importRules": {
+    "message": "Regeln importieren"
+  },
+  "createRule": {
+    "message": "Regel erstellen"
+  },
+  "newRule": {
+    "message": "Neue Regel"
+  },
+  "website": {
+    "message": "Website"
+  },
+  "websites": {
+    "message": "Websites"
+  },
+  "blockNow": {
+    "message": "Jetzt blockieren"
+  },
+  "scheduled": {
+    "message": "Nach Zeitplan"
+  },
+  "sessionLimit": {
+    "message": "Sitzungslimit"
+  },
+  "manualTimer": {
+    "message": "Manueller Timer"
+  },
+  "challengeGate": {
+    "message": "Herausforderung"
+  },
+  "interruptMode": {
+    "message": "Unterbrechungs-Modus"
+  },
+  "activeState": {
+    "message": "Aktiv"
+  },
+  "pausedState": {
+    "message": "Pausiert"
+  },
+  "noRulesDefined": {
+    "message": "Keine Regeln definiert"
+  },
+  "createRulesDesc": {
+    "message": "Erstelle Regeln, um Limits für Seiten zu setzen oder sie direkt zu blockieren."
+  },
+  "createFirstRule": {
+    "message": "Erstelle deine erste Regel"
+  },
+  "strictMode": {
+    "message": "Strikter Modus"
+  },
+  "disablingInSecs": {
+    "message": "Wird in $SECONDS$s deaktiviert...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "Limits können während eines Fokus nicht deaktiviert werden"
+  },
+  "safeSearch": {
+    "message": "Sichere Suche"
+  },
+  "enforceSafeSearch": {
+    "message": "Sichere Suche für allgemeine Suchmaschinen erzwingen"
+  },
+  "notifications": {
+    "message": "Benachrichtigungen"
+  },
+  "alertWhenLimitReached": {
+    "message": "Warnen, wenn das Limit erreicht ist"
+  },
+  "dataTitle": {
+    "message": "Daten"
+  },
+  "exportData": {
+    "message": "Daten exportieren"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Pro-Plan ist aktiv"
+  },
+  "thanksSupportingFocus": {
+    "message": "Vielen Dank, dass du Focus unterstützt!"
+  },
+  "manageBilling": {
+    "message": "Abrechnung verwalten"
+  },
+  "superchargeFocus": {
+    "message": "Bring deinen Fokus auf ein neues Level."
+  },
+  "premiumSubtitle": {
+    "message": "Schalte unbegrenzte Verantwortlichkeit, eigene Soundscapes und fortgeschrittene Anti-Ablenkungs-Tools frei, und hol dir so deine Zeit zurück."
+  },
+  "monthly": {
+    "message": "Monatlich"
+  },
+  "yearly": {
+    "message": "Jährlich"
+  },
+  "save50": {
+    "message": "Spare 50%"
+  },
+  "mostPopular": {
+    "message": "Einfach Top"
+  },
+  "sweetSpot": {
+    "message": "Jahresplan"
+  },
+  "perMonth": {
+    "message": "/ Monat"
+  },
+  "billedAnnually": {
+    "message": "Jährlich abgerechnet mit $AMOUNT$",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "Perfekt für Schüler, Studenten und Profis. Und im Ernst: Kostet weniger als ein Kaffee."
+  },
+  "everythingInFree": {
+    "message": "Alles aus der kostenlosen Version, plus:"
+  },
+  "startPremium": {
+    "message": "Starte mit Premium $PLAN$",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "Einmaliger Kauf"
+  },
+  "oneTimePayment": {
+    "message": "Bequeme Einmalzahlung"
+  },
+  "lifetimeDesc": {
+    "message": "Du magst keine Abos? Zahle einmalig und Focus Premium gehört für immer dir, inklusive alles, was in Zukunft an Updates veröffentlicht wird."
+  },
+  "includes": {
+    "message": "Auf jeden Fall inklusive:"
+  },
+  "allFeaturesForever": {
+    "message": "Alle Premium-Features für immer und ewig"
+  },
+  "neverPayFees": {
+    "message": "Zahle nie wieder irgendwelche monatlichen oder jährlichen Gebühren"
+  },
+  "freeUpgrades": {
+    "message": "Kostenloser Zugang zu allen tollen zukünftigen Upgrades"
+  },
+  "getLifetimeReturn": {
+    "message": "Hol dir den lebenslangen Zugang"
+  },
+  "guarantee7Day": {
+    "message": "7-Tage-Garantie"
+  },
+  "guaranteeDesc": {
+    "message": "Gefällt's dir nicht, gibt's dein Geld zurück. Ohne nervige Fragen."
+  },
+  "cancelAnytime": {
+    "message": "Jederzeit kündbar"
+  },
+  "cancelDesc": {
+    "message": "Keine Lust mehr? Du hast die volle Kontrolle, das Downgrade über die App vorzunehmen."
+  },
+  "faq": {
+    "message": "Gerne gestellte Fragen"
+  },
+  "stillHaveQuestions": {
+    "message": "Hast du noch irgendwelche Fragen?"
+  },
+  "weAreSmallTeam": {
+    "message": "Wir sind ein kleines Team, das sich gerne mit seinen Benutzern austauscht. Schreib' uns einfach, super gern."
+  },
+  "letsChat": {
+    "message": "Lass uns etwas quatschen"
+  },
+  "termsOfService": {
+    "message": "Nutzungsbedingungen"
+  },
+  "privacyPolicy": {
+    "message": "Datenschutzrichtlinien"
+  },
+  "fairUsage": {
+    "message": "Faire Nutzung"
+  },
+  "billingSecurely": {
+    "message": "Die Abrechnung erfolgt sicher über unseren Partner Dodo."
+  },
+  "unlimitedFriends": {
+    "message": "Unbegrenzte Freunde"
+  },
+  "unlimitedFriendsDesc": {
+    "message": "Füge über 10 Freunde zu deiner Rangliste hinzu"
+  },
+  "privatePeek": {
+    "message": "Privat & Spicken"
+  },
+  "privatePeekDesc": {
+    "message": "Sei im privaten Modus, aber verfolge trotzdem die Daten deiner Freunde mit Leichtigkeit"
+  },
+  "unlimitedRules": {
+    "message": "Unbegrenzte Regeln"
+  },
+  "unlimitedRulesDesc": {
+    "message": "Erstelle beliebig viele Regeln für Ausnahmen, wie es nur dir beliebt"
+  },
+  "customSounds": {
+    "message": "Du hast eigene Sounds?"
+  },
+  "customSoundsDesc": {
+    "message": "Logisch - lade deine eigenen MP3s für Deep Work Sessions hoch"
+  },
+  "strictModeDesc": {
+    "message": "Schließe dich selbst mit ins Zeug ein. Kein leichtes Widerrufen von Limits!"
+  },
+  "pomodoro": {
+    "message": "Pomodoro"
+  },
+  "history": {
+    "message": "Verlauf"
+  },
+  "settingsTitle": {
+    "message": "Einstellungen"
+  },
+  "breakTime": {
+    "message": "Pause"
+  },
+  "ready": {
+    "message": "BEREIT?"
+  },
+  "pause": {
+    "message": "Pause"
+  },
+  "startSessionPlay": {
+    "message": "Sitzung starten"
+  },
+  "noFocusHistory": {
+    "message": "Noch kein Fokus-Verlauf"
+  },
+  "completedSessionsAppearHere": {
+    "message": "Hier erscheinen irgendwann deine geschafften Sessions"
+  },
+  "todayLabel": {
+    "message": "HEUTE"
+  },
+  "yesterdayLabel": {
+    "message": "Gestern"
+  },
+  "sessionStr": {
+    "message": "Sitzung"
+  },
+  "sessionsStr": {
+    "message": "Sitzungen"
+  },
+  "hourShort": {
+    "message": "h"
+  },
+  "minShort": {
+    "message": "min"
+  },
+  "elapsedShort": {
+    "message": "vergangen"
+  },
+  "sessionDurations": {
+    "message": "Sitzungsdauer"
+  },
+  "focusMin": {
+    "message": "Fokus (Min.)"
+  },
+  "breakMin": {
+    "message": "Pause (Min.)"
+  },
+  "focusSoundscapes": {
+    "message": "Fokus-Klänge"
+  },
+  "volume": {
+    "message": "Lautstärke"
+  },
+  "soundSelection": {
+    "message": "Soundauswahl"
+  },
+  "uploadMp3": {
+    "message": "MP3 HOCHLADEN"
+  },
+  "focusModeRules": {
+    "message": "Fokus-Modus Regeln"
+  },
+  "blockAllExcept": {
+    "message": "Alles blockieren außer"
+  },
+  "allowedSitesList": {
+    "message": "Erlaubte Seiten"
+  },
+  "requiredForStrict": {
+    "message": "Wirklich notwendig für den strikten Modus"
+  },
+  "allowedSitesDescText": {
+    "message": "Auf diese Seiten hast du auch während einer Fokus-Sitzung ohne Weiteres Zugriff."
+  },
+  "ruleNotFound": {
+    "message": "Regel nicht gefunden"
+  },
+  "ruleNotFoundDesc": {
+    "message": "Leider fehlt diese Regel; sie wurde wohl gelöscht oder wird gerade synchronisiert."
+  },
+  "backToUsageLimits": {
+    "message": "Zurück zu unseren Zeitlimits"
+  },
+  "editRule": {
+    "message": "Regel verändern"
+  },
+  "exportRule": {
+    "message": "Regel exportieren"
+  },
+  "deleteRule": {
+    "message": "Regel wegwerfen"
+  },
+  "ruleName": {
+    "message": "Regel-Name"
+  },
+  "ruleNamePlaceholder": {
+    "message": "z.B. Nur reine Business-Seiten"
+  },
+  "ruleEnabled": {
+    "message": "Diese Regel einschalten"
+  },
+  "websitesAdded": {
+    "message": "$COUNT$ hinzugefügt",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "Tippe hier eine Domain rein (z.B. twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "Blockier-Auslöser"
+  },
+  "instantZeroAccess": {
+    "message": "Gar nicht erst drauf lassen"
+  },
+  "scheduledBlocking": {
+    "message": "Nach festem Zeitplan blockieren"
+  },
+  "timeBasedRestriction": {
+    "message": "Zeitbasierte Einschränkung"
+  },
+  "timeTo": {
+    "message": "bis"
+  },
+  "sunExt": {
+    "message": "So"
+  },
+  "monExt": {
+    "message": "Mo"
+  },
+  "tueExt": {
+    "message": "Di"
+  },
+  "wedExt": {
+    "message": "Mi"
+  },
+  "thuExt": {
+    "message": "Do"
+  },
+  "friExt": {
+    "message": "Fr"
+  },
+  "satExt": {
+    "message": "Sa"
+  },
+  "dailyAllowance": {
+    "message": "Tägliche Spanne"
+  },
+  "maxTimePerVisit": {
+    "message": "Maximale Zeit pro Besuch"
+  },
+  "durationMin": {
+    "message": "Dauer in Minuten"
+  },
+  "cooldownMin": {
+    "message": "Pause danach (Min.)"
+  },
+  "promptTimeOpen": {
+    "message": "Beim Öffnen der Seite nach der Zeit fragen"
+  },
+  "overuseReminder": {
+    "message": "Erinnerung bei Übernutzung"
+  },
+  "nudgeNoBlock": {
+    "message": "Sanft daran erinnern, anstatt blockieren zu lassen"
+  },
+  "firstReminderAfter": {
+    "message": "Erste sanfte Erinnerung nach"
+  },
+  "overuseDesc": {
+    "message": "Wir blenden nur ganz sanft eine kleine Benachrichtigung ein, ohne störend dazwischen zu blockieren."
+  },
+  "typeSentencesToEnter": {
+    "message": "Sätze abtippen, um Zugang zu erhalten"
+  },
+  "addSentence": {
+    "message": "Satz hinzufügen"
+  },
+  "randomFocusChecks": {
+    "message": "Zufällige kleine Fokus-Checks"
+  },
+  "everyMin": {
+    "message": "Jede Minute"
+  },
+  "waitSec": {
+    "message": "Warten auf (Sek.)"
+  },
+  "blockingBehavior": {
+    "message": "Blockier-Methoden"
+  },
+  "closeTab": {
+    "message": "Den Tab sofort schließen"
+  },
+  "redirectUrl": {
+    "message": "Gleich auf diese URL weiterleiten"
+  },
+  "showOverlay": {
+    "message": "Einfach einen Sperrbildschirm obendrüber legen"
+  },
+  "blockRequest": {
+    "message": "Gleich komplett die Anfrage ablehnen"
+  },
+  "browserNative": {
+    "message": "Direkt vom Browser erzwungen"
+  },
+  "usersReport": {
+    "message": "Bericht von $USER$",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "Gesamte Nutzungszeit"
+  },
+  "attentionDistribution": {
+    "message": "So viel Zeit verbringst du damit"
+  },
+  "focusStr": {
+    "message": "Fokus"
+  },
+  "nativeApp": {
+    "message": "Desktop App"
+  },
+  "joinTop1": {
+    "message": "Komm in die besten 1%"
+  },
+  "scanToGetFocus": {
+    "message": "Code abscannen\nFang ab jetzt wieder an, deine Zeit selbst zu bestimmen"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "Ändere deine Gewohnheiten, wenn du ab heute produktiver sein willst."
+  },
+  "quote2": {
+    "message": "Lass die Ablenkung hungern, füttere diesen Fokus deiner Konzentration."
+  },
+  "quote3": {
+    "message": "Deine bessere Zukunft entsteht durch das bewusste Handeln im Jetzt, und nicht erst ab morgen."
+  },
+  "quote4": {
+    "message": "Erledige zu erst die wichtigen Sachen."
+  },
+  "quote5": {
+    "message": "Gewinne eine ganz neue Leichtigkeit beim Lernen ohne Reue durch bewusste Entscheidungen."
+  },
+  "deepWorkNotAllowed": {
+    "message": "Du bist im Deep Work Modus. Diese Seite hast du aber zuvor leider nicht erlaubt."
+  },
+  "forcedCooldown": {
+    "message": "Für diese Seite machen wir gerade erst einmal eine kleine Pause."
+  },
+  "blockedByRules": {
+    "message": "Diese Internetseite ist derzeit wegen deiner Fokus-Regeln gesperrt."
+  },
+  "blockedByRuleName": {
+    "message": "Abgeriegelt durch: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "Oje, lass mich bitte ganz kurz 15s abspeichern!"
+  },
+  "challenge1": {
+    "message": "Ich habe diese Seite ja ganz bewusst angesteuert."
+  },
+  "challenge2": {
+    "message": "Mein Fokus ist wirklich meine treibende Kraft."
+  },
+  "challenge3": {
+    "message": "Ich achte jetzt einfach extrem stark darauf, wie viel Zeit ich dort vergeude."
+  },
+  "mindfulIntervention": {
+    "message": "Dürfen wir dich kurz aufwecken..."
+  },
+  "confirmIntention": {
+    "message": "Bevor wir der Seite $DOMAIN$ wieder freie Hand lassen, schreib uns einfach kurz diesen Satz hier drunter nieder.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "Einfach tippen..."
+  },
+  "cancelAndLeave": {
+    "message": "Abbrechen & Seite verlassen"
+  },
+  "unlockAccess": {
+    "message": "Mach mir den Zugang frei"
+  },
+  "unlocking": {
+    "message": "Schalte es direkt gleich für dich frei..."
+  },
+  "setIntention": {
+    "message": "Was war deine wahre Absicht?"
+  },
+  "howMuchTimeNeeded": {
+    "message": "Erzähl uns kurz, wie lange $DOMAIN$ voraussichtlich dein Begleiter bleiben muss.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 Min."
+  },
+  "min15": {
+    "message": "15 Min."
+  },
+  "min30": {
+    "message": "30 Min."
+  },
+  "hour1": {
+    "message": "1 Stunde"
+  },
+  "startSession": {
+    "message": "Session anwerfen"
+  },
+  "nevermindLeave": {
+    "message": "Mist, nein danke, ich pack es wirklich."
+  },
+  "committing": {
+    "message": "Das dauert jetzt nicht lange..."
+  },
+  "prepareBreathe": {
+    "message": "Atemholen"
+  },
+  "flowInterrupted": {
+    "message": "Oh! Da wurdest du aber gut unterbrochen"
+  },
+  "breatheSubtitle": {
+    "message": "Mach kurz Pause vom Bildschirm. Einfach mal kurz nachdenken, entspannen, abseits des Monitors."
+  },
+  "breatheIn": {
+    "message": "Tief einatmen"
+  },
+  "breatheHold": {
+    "message": "Luft für kurzen Moment anhalten"
+  },
+  "breatheOut": {
+    "message": "Pusten und schön locker ausatmen"
+  },
+  "shareStats": {
+    "message": "Meine super Statistiken mit jemanden teilen"
+  },
+  "secShort": {
+    "message": "s"
+  },
+  "percentOfTotal": {
+    "message": "$PERCENT$% Anteil am ganzen Tag",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "Sprache der Anwendung"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "Sprache für die Darstellung umstellen"
+  },
+  "generalTab": {
+    "message": "Allgemein"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "Ein perfekter Begleiter fürs exzessive Arbeiten"
+  },
+  "toWord": {
+    "message": "auf"
+  },
+  "minAbbr": {
+    "message": "Min."
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://khanacademy.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "Vielleicht ja google.com\nOder docs.new"
+  },
+  "removeTitle": {
+    "message": "Gleich ganz wegnehmen"
+  },
+  "premiumTitle": {
+    "message": "Focus Premium"
+  },
+  "premiumFeatureTitle": {
+    "message": "Ist in Premium enthalten"
+  },
+  "okBtn": {
+    "message": "OK"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "Diese Funktion erfordert Focus Premium. Upgrade jetzt, um unbegrenzte Regeln, Freunde, private Modi, eigene Sounds und den strikten Modus freizuschalten!"
+  },
+  "faq1q": {
+    "message": "Gibt es eine Geld-zurück-Garantie?"
+  },
+  "faq1a": {
+    "message": "Ja! Wir bieten eine 7-tägige Geld-zurück-Garantie ohne nervige Ausreden. Schreib uns einfach kurz."
+  },
+  "faq2q": {
+    "message": "Kann ich mein Abo kündigen?"
+  },
+  "faq2a": {
+    "message": "Na klar! Du kannst jederzeit direkt in deinem Dashboard mit einem simplen Klick kündigen."
+  },
+  "faq3q": {
+    "message": "Wie funktioniert die Lifetime-Option?"
+  },
+  "faq3a": {
+    "message": "Du zahlst nur einmal und Focus Premium gehört dir für immer – inklusive aller zukünftigen Premium-Features."
+  },
+  "faq4q": {
+    "message": "Was passiert mit meinen Daten, wenn ich kündige?"
+  },
+  "faq4a": {
+    "message": "Keine Panik! Deine Regeln und Datensätze bleiben alle noch, sie werden lediglich deaktiviert, bis du wieder auf den Pro-Plan wechselst."
+  },
+  "billingProcessedByPaddle": {
+    "message": "Die Abrechnung erfolgt sicher über unseren Partner Dodo. Steuern werden automatisch einberechnet."
+  },
+  "todayFilter": {
+    "message": "Heute"
+  },
+  "thisWeekFilter": {
+    "message": "Diese Woche"
+  },
+  "thisMonthFilter": {
+    "message": "Aktueller Monat"
+  },
+  "pomodoroTab": {
+    "message": "Pomodoro"
+  },
+  "historyTab": {
+    "message": "Verlauf"
+  },
+  "settingsTab": {
+    "message": "Einstellungen"
+  },
+  "readyActionMsg": {
+    "message": "Bereit?"
+  },
+  "personalTab": {
+    "message": "Persönlich"
+  },
+  "friendsTab": {
+    "message": "Freunde"
+  },
+  "globalTab": {
+    "message": "Global"
+  },
+  "rulesTab": {
+    "message": "Regeln"
+  },
+  "safeSearchTab": {
+    "message": "Sichere Suche"
+  },
+  "privateModeFriendsNotice": {
+    "message": "Im privaten Modus werden deine Daten verdeckt, aber du kannst auch die der Freunde nicht sehen. Hol dir das Premium-Upgrade, um inkognito zu bleiben, Daten deiner Freunde jedoch zu sehen!"
+  },
+  "lastWeekFilter": {
+    "message": "Letzte Woche"
+  },
+  "lastMonthFilter": {
+    "message": "Letzter Monat"
+  },
+  "weeksAgoFilter": {
+    "message": "Vor {N} Wochen"
+  },
+  "bgFocusControl": {
+    "message": "Fokus-Steuerung"
+  },
+  "bgBlockDomain": {
+    "message": "Diese Seite blockieren"
+  },
+  "bgSetQuickLimit": {
+    "message": "Schnelles tägliches Zeitlimit setzen"
+  },
+  "bg15Minutes": {
+    "message": "15 Minuten"
+  },
+  "bg30Minutes": {
+    "message": "30 Minuten"
+  },
+  "bg1Hour": {
+    "message": "1 Stunde"
+  },
+  "bgOpenDashboard": {
+    "message": "Focus Dashboard öffnen"
+  },
+  "bgSiteBlocked": {
+    "message": "Website blockiert"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "{domain} wurde zu deiner Sperrliste hinzugefügt."
+  },
+  "bgLimitSet": {
+    "message": "Limit festgelegt"
+  },
+  "bgLimitSetMsg": {
+    "message": "Das Limit von {domain} liegt ab sofort bei {minutes} Minuten."
+  },
+  "bgBreakComplete": {
+    "message": "Pause beendet"
+  },
+  "bgFocusSessionComplete": {
+    "message": "Fokus-Sitzung abgeschlossen"
+  },
+  "bgTimeGetBack": {
+    "message": "Weiter geht's, zurück zur Arbeit!"
+  },
+  "bgGreatJobSession": {
+    "message": "Super gemacht! Deine {mode}-Sitzung ist fertig. Entspann dich kurz und mach 'ne kleine Pause."
+  },
+  "bgOveruseReminder": {
+    "message": "Nutzungs-Erinnerung"
+  },
+  "bgSpentOverMinutes": {
+    "message": "Schau mal, du verbringst bereits über {minutes} Minuten auf {domain}."
+  },
+  "csQuote1": {
+    "message": "Nichts ändert sich, solange du nicht jeden Tag deine kleinen Gewohnheiten machst."
+  },
+  "csQuote2": {
+    "message": "Lass die Ablenkung verhungern, und füttere deinen puren Fokus."
+  },
+  "csQuote3": {
+    "message": "Deine Zukunft erschaffst du durch das, was du heute vorhast."
+  },
+  "csQuote4": {
+    "message": "Konzentriere dich darauf, mega produktiv zu sein, anstatt einfach nur sehr beschäftigt."
+  },
+  "csQuote5": {
+    "message": "Disziplin ist die Wahl zwischen dem was du genau jetzt willst, und dem was du wirklich willst."
+  },
+  "csDeepWorkActive": {
+    "message": "Deep Work ist im Gange. Diese Website gehört leider zu keiner Ausnahme."
+  },
+  "csSiteForcedCooldown": {
+    "message": "Diese Seite macht gerade erstmal eine kleine Zwangspause."
+  },
+  "csSiteBlockedRules": {
+    "message": "Diese Internetseite ist gerade wegen deinen strikten Fokus-Regeln blockiert."
+  },
+  "csBlockedByRule": {
+    "message": "Gesperrt durch die Regel: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "Gib mir nochmal 30 Sekunden zum klarkommen."
+  },
+  "csIntent1": {
+    "message": "Ich besuche diese Applikation hier völlig zurecht."
+  },
+  "csIntent2": {
+    "message": "Mein voller Fokus ist meine wichtigste Ressource."
+  },
+  "csIntent3": {
+    "message": "Ich pass extrem darauf auf, wie viel ich hier rein verschenke."
+  },
+  "csMindfulIntervention": {
+    "message": "Kleine kurze Frage dazu zur Achtsamkeit"
+  },
+  "csConfirmIntent": {
+    "message": "Bevor wir dich zu {domain} abliefern, wollen wir noch einmal kurz vergewissern. Schreib bitte den Satz unten exakt ab."
+  },
+  "csStartTyping": {
+    "message": "Genau hier einfach abschreiben..."
+  },
+  "csCancelLeave": {
+    "message": "Abbrechen & die Seite schließen"
+  },
+  "csUnlockAccess": {
+    "message": "Zum Zugang freischalten"
+  },
+  "csUnlocking": {
+    "message": "Es entsperrt gleich bald..."
+  },
+  "csSetIntention": {
+    "message": "Was wollst du überhaupt machen?"
+  },
+  "csTimeNeeded": {
+    "message": "Und wie viel Stunden oder Minuten brauchst du jetzt wirklich auf {domain}?"
+  },
+  "cs5Min": {
+    "message": "Die 5 Min."
+  },
+  "cs15Min": {
+    "message": "Nur 15 Min."
+  },
+  "cs30Min": {
+    "message": "Satte 30 Min."
+  },
+  "cs1Hour": {
+    "message": "Gezielt 1 Stunde"
+  },
+  "csStartSession": {
+    "message": "Sitzung jetzt anfangen"
+  },
+  "csNevermindLeave": {
+    "message": "Nicht wichtig. Mir ist im Ansatz eingefallen, dass ich Wichtigeres zu tun habe."
+  },
+  "csCommitting": {
+    "message": "Wird augenblicklich übernommen..."
+  },
+  "csPrepare": {
+    "message": "Mach dich ready"
+  },
+  "csFlowInterrupted": {
+    "message": "Achtung! Dein schöner Flow ist nun unterbrochen worden."
+  },
+  "csLookAway": {
+    "message": "Schau kurz mal vom Gerät weg. Gönn deinen Augen Erholung und mach mal einen ganz tiefen Atemzug."
+  },
+  "csBreatheIn": {
+    "message": "Langsam einatmen..."
+  },
+  "csHold": {
+    "message": "Schön verbleibend anhalten..."
+  },
+  "csBreatheOut": {
+    "message": "Lang und entspannt ausatmen..."
+  },
+  "safeSearchDesc": {
+    "message": "Den ganz strikten Filter für saubere Ergebnisse bei YouTube, Google & Co nutzen."
+  },
+  "usageStatsTab": {
+    "message": "Statistiken ansehen"
+  },
+  "usageLimitsTab": {
+    "message": "Zeitlimits einrichten"
+  },
+  "deepWorkTab": {
+    "message": "Deep Work einschalten"
+  },
+  "readyToFocus": {
+    "message": "Startklar, um richtig etwas zu fokussieren?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "Regeln und Vorgaben lassen sich bei einer Sitzung nie deaktivieren."
+  },
+  "unlockFor5Min": {
+    "message": "Mit einem Extra sich 5 Minuten holen ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "Aktive Sitzung"
+  },
+  "sessionsLabel": {
+    "message": "Die Sitzungen"
+  },
+  "activeDots": {
+    "message": "Sehr Aktiv..."
+  },
+  "paused": {
+    "message": "GERADE PAUSIERT"
+  },
+  "elapsed": {
+    "message": "Zeit ist abgelaufen"
+  },
+  "allowedSites": {
+    "message": "Die wirklich erlaubten Ausnahmen"
+  },
+  "requiredForStrictMode": {
+    "message": "Ist absolut wichtig für den strengen Fokus"
+  },
+  "allowedSitesDesc": {
+    "message": "Tatsächlich behüten dich vor einer Sperrung im Grunde nur die exakt hier hinterlegten Ausnahmen."
+  },
+  "strictModeLabel": {
+    "message": "Total strenger Modus"
+  },
+  "ruleNameLabel": {
+    "message": "Gib deiner Regel einen Namen"
+  },
+  "eGRuleName": {
+    "message": "z.B. Feste Arbeitszeiten"
+  },
+  "addedLabel": {
+    "message": "Das wäre hinterlegt"
+  },
+  "addDomainOrPattern": {
+    "message": "Hier eine neue Website eintragen..."
+  },
+  "usageLimit": {
+    "message": "Limit zur derseitigen Nutzung"
+  },
+  "promptForTimeOnOpen": {
+    "message": "Direkt am Anfang nach der Dauer fragen"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "Milde Hinweise, ohne eine knallharte Sperung einzuleiten!"
+  },
+  "gentleReminderDesc": {
+    "message": "Wir blenden einfach nur unauffällig einen Warnhinweis ein, statt die besuchte Seite zuzusperren."
+  },
+  "focusAppTitle": {
+    "message": "Focus - Gib dir exakt die Zeit zurück"
+  },
+  "joinTop1Percent": {
+    "message": "Schließ dich doch super gerne den erfolgreichen und extrem produktiven Leuten an."
+  },
+  "takeBackYourTime": {
+    "message": "Entdecke unendliche Leichtigkeit durch die Fokus-Palette, mit der du die Zeit freier erlebbar machst."
+  },
+  "languageSettings": {
+    "message": "Sprache wechseln"
+  },
+  "paymentGatewayLoading": {
+    "message": "Der Zahlungsanbieter rödelt noch etwas ganz im Hintergrund her. Schnapp dir kurz was zu trinken und probier's gleich erneut."
+  },
+  "yesterdayFilter": {
+    "message": "Zu Gestern"
+  },
+  "set": {
+    "message": "BESTÄTIGEN"
+  },
+  "go": {
+    "message": "LASS KRACHEN!"
+  },
+  "active": {
+    "message": "AKTIV SEIN"
+  },
+  "extensionDescription": {
+    "message": "Website-Blocker & Zeittracker zum Blockieren ablenkender Seiten, für mehr Fokus, Produktivität und Bildschirmzeit-Management."
+  },
+  "taskPlaceholder": {
+    "message": "Wofür verbrauchst du jetzt die wertvolle Zeit? (Optional)"
+  },
+  "uninstallProtection": {
+    "message": "Deinstallationsschutz"
+  },
+  "uninstallProtectionActive": {
+    "message": "Deinstallationsschutz ist aktiv (vom Administrator installiert)"
+  },
+  "uninstallProtectionDesc": {
+    "message": "Verhindert das versehentliche oder impulsive Entfernen der Erweiterung"
+  },
+  "inviteShareMessage": {
+    "message": "Schließe dich mir auf Focus Shield an\n\nFocus Shield ist eine Chrome-Erweiterung zum Blockieren von Websites & zur Zeiterfassung. Sie hilft dir, fokussiert zu bleiben und Doomscrolling zu verhindern.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nEinladung: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} Stunden"
+  },
+  "speechHour": {
+    "message": "{count} Stunde"
+  },
+  "speechMinutes": {
+    "message": "{count} Minuten"
+  },
+  "speechMinute": {
+    "message": "{count} Minute"
+  },
+  "speechSeconds": {
+    "message": "{count} Sekunden"
+  },
+  "speechSecond": {
+    "message": "{count} Sekunde"
+  },
+  "speechStartingFocus": {
+    "message": "Starte {duration} Fokus-Sitzung."
+  },
+  "speechFocusEndingSoon": {
+    "message": "Deine Fokus-Sitzung endet bald. Möchtest du sie um zehn Minuten verlängern oder deine Pause beginnen?"
+  },
+  "speechFocusCompleted": {
+    "message": "Gute Arbeit. Fokus-Sitzung abgeschlossen."
+  },
+  "speechFocusExtended": {
+    "message": "Deine Fokus-Sitzung wurde um {duration} verlängert."
+  },
+  "speechShortBreakStarted": {
+    "message": "{duration} kurze Pause gestartet."
+  },
+  "speechLongBreakStarted": {
+    "message": "{duration} lange Pause gestartet."
+  },
+  "speechBreakEndedStartNext": {
+    "message": "Die Pause ist beendet. Starte die nächste Fokus-Sitzung."
+  },
+  "speechBreakEndedReminder": {
+    "message": "Wo bist du? Die Pause ist beendet. Starte die nächste Fokus-Sitzung von {duration}."
+  },
+  "speechFocusPaused": {
+    "message": "Fokus-Sitzung pausiert."
+  },
+  "speechFocusResumed": {
+    "message": "Fokus-Sitzung fortgesetzt."
+  },
+  "speechFocusCancelled": {
+    "message": "Fokus-Sitzung abgebrochen."
+  },
+  "speechTimerReset": {
+    "message": "Timer zurückgesetzt."
+  },
+  "voiceNotifications": {
+    "message": "Sprachbenachrichtigungen"
+  },
+  "enableVoiceNotifications": {
+    "message": "Sprachbenachrichtigungen aktivieren"
+  },
+  "voiceSelection": {
+    "message": "Stimmauswahl"
+  },
+  "defaultVoice": {
+    "message": "Standard-Systemstimme"
+  },
+  "rateExperience": {
+    "message": "Bewerte deine Erfahrung:"
+  }
+}

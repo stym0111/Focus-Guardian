@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Uninstall Protection — Focus Shield</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --border: #e2e8f0;
+      --dark: #1e293b;
+      --dark-hover: #0f172a;
+      --code-bg: #f1f5f9;
+      --code-border: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      line-height: 1.6;
+      padding: 2.5rem 1rem;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 640px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 1.25rem;
+    }
+
+    header img {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      margin-top: 0.15rem;
+    }
+
+    /* Screen management */
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    /* Panels */
+    .panel {
+      padding: 1.25rem;
+      border-radius: 8px;
+      margin-bottom: 1.5rem;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: #000000;
+      font-weight: 500;
+    }
+
+    .panel-warning {
+      background-color: #fffbeb;
+      border-left: 4px solid #f59e0b;
+      border-top: 1px solid #fef3c7;
+      border-bottom: 1px solid #fef3c7;
+      border-right: 1px solid #fef3c7;
+    }
+
+    .panel-calm {
+      background-color: #f0fdf4;
+      border-left: 4px solid var(--primary);
+      border-top: 1px solid #ecfdf5;
+      border-bottom: 1px solid #ecfdf5;
+      border-right: 1px solid #ecfdf5;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 0.85rem 1.25rem;
+      font-size: 1rem;
+      font-weight: 700;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-dark {
+      background-color: var(--dark);
+      color: white;
+    }
+
+    .btn-dark:hover {
+      background-color: var(--dark-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* Steps */
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .step-item {
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    /* Clickable copyable badge */
+    .copy-badge {
+      display: inline-block;
+      background-color: var(--code-bg);
+      border: 1px solid var(--code-border);
+      border-radius: 4px;
+      padding: 0.15rem 0.45rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      transition: all 0.15s ease;
+      position: relative;
+      word-break: break-all;
+      white-space: normal;
+      max-width: 100%;
+    }
+
+    .copy-badge:hover {
+      background-color: #e2e8f0;
+      border-color: #94a3b8;
+    }
+
+    .copy-badge::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%) translateY(-4px);
+      background: var(--dark);
+      color: white;
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      z-index: 10;
+    }
+
+    .copy-badge:hover::after,
+    .copy-badge.copied::after {
+      opacity: 1;
+    }
+
+    .copy-badge.copied::after {
+      background-color: var(--primary);
+      content: "Copied!";
+    }
+
+    /* Notes */
+    .info-notes {
+      margin-top: 1.5rem;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 1rem;
+    }
+
+    .info-notes h4 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.5rem;
+    }
+
+    .info-notes p {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      margin-bottom: 0.25rem;
+    }
+
+    /* Switch Bottom link */
+    .nav-toggle {
+      display: flex;
+      justify-content: center;
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px dashed #e2e8f0;
+    }
+
+    .nav-toggle-btn {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .nav-toggle-btn:hover {
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="card">
+      <header>
+        <img src="icons/icon128.png" alt="Focus Shield Logo">
+        <div>
+          <h1 id="page-title">Uninstall Protection</h1>
+          <p class="subtitle" id="page-subtitle">Configure administrative settings to prevent extension removal</p>
+        </div>
+      </header>
+
+      <!-- SCREEN 1: ENABLE PRE-SCREEN -->
+      <section id="screen-enable-pre" class="screen">
+        <div class="panel panel-warning">
+          If you're enabling this because you tend to uninstall or disable the extension impulsively, it's best to ask a trusted friend, sibling, parent, or guardian with basic PC knowledge to complete the next few steps for you. Otherwise, you may simply disable this protection later, defeating its purpose.<br><br>The setup only takes about 2–5 minutes.
+        </div>
+        <button id="btn-enable-continue" class="btn btn-primary" disabled>Continue Setup (20s)</button>
+      </section>
+
+      <!-- SCREEN 2: ENABLE GUIDE -->
+      <section id="screen-enable-guide" class="screen">
+        <div class="steps">
+          <div class="step-item">
+            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy" data-copy="regedit">regedit</span>, and press Enter.
+          </div>
+
+          <div class="step-item">
+            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy" data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google</span>
+          </div>
+
+          <div class="step-item">
+            3. If the folder <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span> doesn't exist under "Google", right-click Google → <strong>New → Key</strong> and name it exactly: <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span>
+          </div>
+
+          <div class="step-item">
+            4. Right-click the <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span> folder → <strong>New → Key</strong> and name it exactly: <span class="copy-badge" data-tooltip="Click to copy" data-copy="ExtensionInstallForcelist">ExtensionInstallForcelist</span>
+          </div>
+
+          <div class="step-item">
+            5. Inside "ExtensionInstallForcelist", right-click the right-hand pane → select <strong>New → String Value</strong>. Name it <code>1</code>. Double-click <code>1</code>, and paste this into "Value data": <span class="copy-badge" data-tooltip="Click to copy" data-copy="fhdcogbongpehnmogknjmkoibfejjkdh;https://clients2.google.com/service/update2/crx">fhdcogbongpehnmogknjmkoibfejjkdh;https://clients2.google.com/service/update2/crx</span>
+          </div>
+
+          <div class="step-item">
+            6. Fully restart Chrome to apply the policy.
+          </div>
+        </div>
+
+        <div class="info-notes">
+          <h4>Requirements & Notes</h4>
+          <p>• Requires Administrator privileges on Windows.</p>
+          <p>• Applies machine-wide to all Chrome profiles on this computer.</p>
+          <p>• If "1" already exists, name the string value "2", "3", etc.</p>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: DISABLE PRE-SCREEN -->
+      <section id="screen-disable-pre" class="screen">
+        <div class="panel panel-calm">
+          Before you continue:<br><br>If you're here because of an impulse to uninstall or disable the extension, pause for a moment and take a few slow, deep breaths. Giving yourself even a minute to think can help you decide whether disabling this protection is really what you want.
+        </div>
+        <button id="btn-disable-continue" class="btn btn-dark" disabled>Show Guide (20s)</button>
+      </section>
+
+      <!-- SCREEN 4: DISABLE GUIDE -->
+      <section id="screen-disable-guide" class="screen">
+        <div class="steps">
+          <div class="step-item">
+            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy" data-copy="regedit">regedit</span>, and press Enter.
+          </div>
+
+          <div class="step-item">
+            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy" data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist</span>
+          </div>
+
+          <div class="step-item">
+            3. Delete the value named <code>1</code> (or whichever value holds our ID): <span class="copy-badge" data-tooltip="Click to copy" data-copy="fhdcogbongpehnmogknjmkoibfejjkdh">fhdcogbongpehnmogknjmkoibfejjkdh</span>
+          </div>
+
+          <div class="step-item">
+            4. Fully restart Chrome to remove the restriction.
+          </div>
+        </div>
+
+        <div class="info-notes">
+          <h4>How to Verify</h4>
+          <p>• Go to <code>chrome://extensions</code> and look for a regular "Remove" button.</p>
+          <p>• Go to <code>chrome://policy</code> and click "Reload policies" to confirm it is gone.</p>
+        </div>
+      </section>
+
+      <!-- Toggle footer -->
+      <div class="nav-toggle">
+        <button id="btn-toggle-view" class="nav-toggle-btn">Switch Guide</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="uninstall-protection.js"></script>
+</body>
+</html>

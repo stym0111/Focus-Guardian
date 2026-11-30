@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "GlobalStats": {
+      "title": "GlobalStats",
+      "description": "Aggregated usage statistics for the entire community.",
+      "type": "object",
+      "properties": {
+        "totalSeconds": { "type": "number", "description": "Total time tracked by all users." },
+        "activeUsersCount": { "type": "number", "description": "Number of users who contributed data." },
+        "lastUpdated": { "type": "string", "format": "date-time" },
+        "topSites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "domain": { "type": "string" },
+              "avgTime": { "type": "number" }
+            }
+          }
+        }
+      },
+      "required": ["totalSeconds", "activeUsersCount"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Anonymous log of site usage.",
+      "type": "object",
+      "properties": {
+        "domain": { "type": "string" },
+        "seconds": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["domain", "seconds", "timestamp"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Individual user profile.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "timezone": { "type": "string" },
+        "sharingPreferences": { 
+          "type": "object",
+          "properties": {
+            "shareTopSite": { "type": "boolean" },
+            "isPublic": { "type": "boolean" }
+          }
+        }
+      },
+      "required": ["displayName"]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "Friend relationship status.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["pending", "active", "blocked"] },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "addedAt"]
+    },
+    "DailyStats": {
+      "title": "DailyStats",
+      "description": "Daily aggregated stats.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "dateUTC": { "type": "string" },
+        "dateLocal": { "type": "string" },
+        "totalFocusTime": { "type": "number" },
+        "topSite": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateUTC", "dateLocal", "totalFocusTime"]
+    }
+  },
+  "firestore": {
+    "/stats/global_yesterday": {
+      "schema": "GlobalStats",
+      "description": "Finalized stats from the previous day."
+    },
+    "/stats/global_today": {
+      "schema": "GlobalStats",
+      "description": "Real-time stats for the current day."
+    },
+    "/usage_logs/{logId}": {
+      "schema": "UsageLog",
+      "description": "Raw usage logs for aggregation."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": "Friend",
+      "description": "Friends relationships."
+    },
+    "/dailyStats/{statId}": {
+      "schema": "DailyStats",
+      "description": "Public daily stats for leaderboard."
+    }
+  }
+}

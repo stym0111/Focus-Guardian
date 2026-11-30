@@ -1,0 +1,206 @@
+================================================================================
+ REAL-USER SIMULATION & EXPERIENCE REPORT: DIGITAL DISTRACTION & FOCUS EXTENSION
+================================================================================
+User Persona: Busy knowledge worker / student battling impulsive tab opening,
+social media relapse, YouTube binging, and digital fatigue. Goal: Save 2+ hours daily.
+Test Scope: Full extension simulation across typical days, high-stress work sessions,
+late-night relapses, and edge-case browsing behaviors.
+================================================================================
+
+--------------------------------------------------------------------------------
+1) WHERE I FELT FRUSTRATION FROM THE EXTENSION
+--------------------------------------------------------------------------------
+1.1 The "Rude" Tab-Closing Feature Nuked My Unsaved Work:
+    - Experience: I had an open tab where I was halfway through filling out a long form 
+      and researching on a forum. I had a rule that kicked in (usage limit reached), and 
+      the extension immediately closed the tab without a 10-second warning or draft saving.
+    - Emotion: Pure anger and panic. Instead of helping me focus, it destroyed actual work progress.
+
+1.2 Deep Work Closed My Reference Tabs Unforgivingly:
+    - Experience: I clicked "Start Deep Work" with "Block All Except Allowed" enabled. 
+      Within half a second, the extension scanned all my browser tabs and automatically 
+      closed 14 open tabs I had spent the morning researching.
+    - Emotion: Violated. I expected Deep Work to stop me from *navigating* to new distractions, 
+      not purge my open browser workspace. Even though they are restored later, losing them 
+      abruptly causes immense anxiety.
+
+1.3 Flow Interruption Breathing Hijacked an Active Video Call / Meeting:
+    - Experience: I configured the "Flow Interrupted" (4-7-8 breathing) method every 20 minutes. 
+      While presenting a screen or reviewing a document, a full-screen, un-dismissible breathing 
+      bubble took over my entire browser window for 15 seconds.
+    - Emotion: Extreme annoyance and embarrassment. There was no "Snooze for 5 minutes" or 
+      "I'm in a call / writing an email" escape hatch.
+
+1.4 Inability to Easily Allow Essential Subdomains:
+    - Experience: I blocked `google.com` to stop random searching, but it inadvertently blocked 
+      `accounts.google.com` and `docs.google.com`. When I tried to log into Figma or Slack 
+      using Google SSO, the popup window was blocked, leaving me stranded in a login loop.
+    - Emotion: High friction. The extension made my computer feel broken rather than protected.
+
+1.5 Rigid Timer Adjustments Mid-Session:
+    - Experience: I set a 45-minute Pomodoro. 30 minutes in, my manager asked for a quick 
+      10-minute sync. I wanted to add 10 minutes to the timer or pause without losing my flow stats. 
+      Pausing felt clunky, and adjusting timer settings wiped out the remaining minutes on the screen.
+    - Emotion: Frustrated by rigid mechanical rules that don't match unpredictable human schedules.
+
+1.6 Sudden Notification Chimes in Quiet Environments:
+    - Experience: Even when my system volume was low, speech alerts / TTS shouted 
+      "Starting focus session!" or notification banners made sharp sounds during a library session.
+    - Emotion: Self-conscious and rushed to find the mute button.
+
+--------------------------------------------------------------------------------
+2) DISAPPOINTMENTS: WHERE IT DID NOT WORK AS EXPECTED
+--------------------------------------------------------------------------------
+2.1 YouTube Shorts Redirect Just Transferred My Distraction to Long-Form Videos:
+    - Experience: I opened `youtube.com/shorts/xyz`. The extension faithfully redirected me 
+      to `youtube.com/watch?v=xyz`. But once on the regular watch page, the entire right sidebar 
+      was packed with clickbait thumbnails, algorithmic recommendations, and comment sections.
+    - Disappointment: I ended up watching 45 minutes of recommended YouTube videos anyway. 
+      Redirecting from a Short to a full Video didn't stop the binge; it just changed the aspect ratio.
+
+2.2 The "Peek" Button Allowed Infinite Cheating:
+    - Experience: When hitting a blocked site, there is a prominent text button: 
+      "Take 30 seconds to finish up." When I was craving a dopamine hit on Reddit or Twitter, 
+      I clicked "Peek". When the 30 seconds expired, the overlay returned... and I simply clicked 
+      "Peek" again! And again!
+    - Disappointment: There was no daily limit on peeks (e.g., max 2 per day) and no escalating 
+      delay (e.g., wait 30s before you can peek again). My impulse found an instant, effortless loophole.
+
+2.3 Unlocking via Password Granted 30 Minutes of Unrestricted Binging:
+    - Experience: I put a password on Twitter. When I needed to check a DM for work, I typed my 
+      password. The extension unlocked the site for 30 minutes. Once unlocked, there was no 
+      subtle timer badge, no 5-minute reminder, and no gentle warning. 
+    - Disappointment: Within 2 minutes of checking the DM, my brain reverted to mindless scrolling, 
+      and I wasted 28 minutes because the guardrails completely disappeared for half an hour.
+
+2.4 Challenge Gate Was Way Too Easy for a Touch Typist:
+    - Experience: The Mindfulness Challenge Gate asked me to type: "I am choosing to use this site intentionally." 
+      Because I type at 85 WPM, my fingers typed the phrase in under 4 seconds without my conscious 
+      brain even reading or absorbing the words.
+    - Disappointment: It felt like a minor captcha rather than a genuine mindfulness barrier. 
+      It didn't force a pause or self-reflection.
+
+2.5 Multiple Overlapping Blocking Concepts Caused Confusion:
+    - Experience: The extension offers "Quick Blocks", "Usage Limits", "Rule Editor", and "Deep Work". 
+      When a site was blocked, I couldn't immediately tell *which* system was blocking it: 
+      was it an active scheduled rule, a daily time limit, or strict Deep Work mode?
+    - Disappointment: I had to hunt through 3 different submenus in the side panel just to find 
+      where a specific domain was configured.
+
+2.6 Incognito Mode and Other Browsers Bypassed Everything:
+    - Experience: In a moment of weak willpower, I instinctively opened an Incognito window 
+      (where extension access was disabled in Chrome settings by default).
+    - Disappointment: The extension gave zero prompt on first install reminding me to check 
+      "Allow in Incognito", making the whole defense crumble under a single shortcut (`Ctrl+Shift+N`).
+
+--------------------------------------------------------------------------------
+3) WHY IT DIDN'T SUFFICIENTLY REDUCE DISTRACTION & TIME-WASTE
+--------------------------------------------------------------------------------
+3.1 Lack of Replacement Habit or Constructive Redirection:
+    - What Happened: When a site was blocked, I was greeted with a dark, static overlay showing 
+      a quote like "Starve your distractions, feed your focus." 
+    - Why it failed: My brain was in an active state of craving dopamine or seeking an answer. 
+      A static quote didn't give me an alternative action (e.g., "Do you want to open Notion?", 
+      "Drink a glass of water", or "Review your Top 3 daily tasks"). So I instinctively 
+      opened another tab and typed a different unblocked distracting site (e.g., moving from Twitter to LinkedIn).
+
+3.2 No Friction Against Modifying or Disabling Rules When Tempted:
+    - What Happened: At 4:00 PM, feeling exhausted, I opened the extension side panel and 
+      simply toggled the blocking rule switch to "OFF" with a single click.
+    - Why it failed: There was no "Nuclear / Locked Mode", no 60-second cool-off delay before 
+      disabling a rule, and no password required to modify rules. An addicting habit cannot be 
+      solved if the off-switch is a single zero-friction toggle.
+
+3.3 Passive Time-Tracking Didn't Create Urgency:
+    - What Happened: The usage stats showed I spent 2 hours on social media. 
+    - Why it failed: Seeing a bar chart *after* the time is already lost is passive retrospection. 
+      While I was actually browsing, there was no floating indicator or subtle reminder saying 
+      "You've been here 20 minutes; your goal was 10." Without real-time awareness, the waste continues.
+
+3.4 Shared Daily Limit Rule Discrepancy:
+    - What Happened: I set a 30-minute combined limit on Entertainment (YouTube + Netflix + Reddit). 
+      Because limits only synced periodically or on page refresh, I blew past the limit by 15 minutes 
+      while watching a full-screen stream.
+    - Why it failed: When a tab is in full-screen or uninterrupted video playback, users don't see 
+      the side panel or icon badges, so limits feel delayed.
+
+--------------------------------------------------------------------------------
+4) BUGS & FRICTION IN UX FLOW
+--------------------------------------------------------------------------------
+4.1 Side Panel Width Cramping (Responsive layout bugs):
+    - When the Chrome side panel is kept at the default narrow width (~320px):
+      * In the Rule Editor, website badges and schedule day buttons (M, T, W, T, F, S, S) wrap 
+        into awkward uneven rows.
+      * Big timer digits in Deep Work (`25:00`) push auxiliary control buttons below the fold, 
+        forcing vertical scrolling.
+      * Long domain names (e.g. `subdomain.longcompanyname.atlassian.net`) overlap or get clipped.
+
+4.2 Allowed Sites Textarea Formatting Glitch:
+    - When entering allowed sites in Deep Work Settings, typing a space or pressing Enter 
+      splits tokens abruptly or adds blank lines, making copy-pasting a list of URLs cumbersome.
+
+4.3 Exception URLs Logic Is Too Complex for Non-Technical Users:
+    - In Rule Editor exceptions, requiring users to understand URL wildcards (e.g. `youtube.com/watch*`) 
+      causes silent failures. Users type `youtube.com/watch` without wildcard or query params, 
+      and then wonder why YouTube videos remain blocked.
+
+4.4 Soundscapes Don't Mute Instantly on Stop/Reset:
+    - Pausing or resetting the Pomodoro timer occasionally left ambient audio (rain/white noise) 
+      playing for 1-2 seconds, or restarting audio caused a sudden audio pop/crackle.
+
+4.5 "Peek" Overlay Cleanup Race Condition:
+    - Clicking "Take 30 seconds to finish up" removes the overlay, but if the user immediately 
+      clicks a link within the site that changes the route via SPA, the content script's URL 
+      checker re-triggers and drops the block overlay right back onto the screen before the 30s is up.
+
+4.6 Password Visibility Toggle Doesn't Retain Focus:
+    - On the block screen, clicking the eye icon to view the typed password drops focus from 
+      the password `<input>`, requiring an extra click before you can hit Enter.
+
+--------------------------------------------------------------------------------
+5) WHAT I WANTED TO BE BETTER (CONCRETE WISHES & RECOMMENDATIONS)
+--------------------------------------------------------------------------------
+5.1 Strict "Nuclear Mode" (Anti-Tamper Lockout):
+    - What I want: An option to lock active focus sessions or blocking rules so that they 
+      CANNOT be disabled, edited, or uninstalled until the session timer expires or until 
+      tomorrow morning. 
+    - Why: Self-control fluctuates. When motivation drops at 3 PM, the extension must protect me from myself.
+
+5.2 Smart YouTube Focus Mode (Rather than just Shorts redirection):
+    - What I want: An option to hide YouTube recommendations, home feed, comments, and sidebars, 
+      allowing YouTube ONLY for search results and specific educational tutorials without the dopamine feed.
+    - Why: Many people need YouTube for tutorials, lectures, and documentation. Blocking shorts 
+      is useless if the home feed traps them.
+
+5.3 Configurable Peek Rules:
+    - What I want:
+      * Option to disable the "Peek" button completely in settings.
+      * If enabled, strictly limit peeks to 1 or 2 per domain per day.
+      * Add a mandatory 10-second breath/countdown *before* the peek starts so it's not an impulsive click.
+
+5.4 "Next Best Action" Redirection (Productive Landing Page):
+    - What I want: Instead of a dark block screen saying "Blocked", let me choose where to be 
+      redirected (e.g., redirect me to my Todoist, Notion, Google Calendar, or a personal memo).
+    - Why: Replacing a bad habit with a good habit is 10x more effective than hitting a dead wall.
+
+5.5 Friction Delays Before Unblocking (The 30-Second Rule):
+    - What I want: If I decide to disable a rule or unblock a site, make me wait 30-60 seconds 
+      with a countdown timer. 
+    - Why: Impulsive dopamine urges typically fade after 20-30 seconds. A deliberate delay 
+      gives the prefrontal cortex time to re-engage.
+
+5.6 Real-Time In-Tab Floating Pill / Time Spent Indicator:
+    - What I want: An optional tiny, unobtrusive badge in the corner of tracked sites showing: 
+      "12m / 20m spent today".
+    - Why: Awareness in the moment prevents mindlessness before a block screen even needs to fire.
+
+5.7 Onboarding Wizard for Permission & Incognito Support:
+    - What I want: On first launch, a warm 3-step setup:
+      1. What are your top 3 time-wasting sites? (Pre-populate with 1 click).
+      2. Set your daily goal (e.g., max 30m social media).
+      3. Enable Incognito access guide so you don't cheat.
+
+5.8 Smart Meeting / Presentation Detection:
+    - What I want: If full-screen video is detected or Google Meet / Zoom tab is open, 
+      automatically suppress aggressive breathing interruptions and TTS voice chimes.
+================================================================================

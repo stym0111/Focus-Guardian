@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "ウェブサイトブロッカー＆タイムトラッカー"
+  },
+  "accessRestricted": {
+    "message": "アクセス制限あり"
+  },
+  "deepWorkActiveBlock": {
+    "message": "ディープワークセッションがアクティブです。集中力維持のため、不要なサイトは現在ブロックされています。"
+  },
+  "dailyLimitReached": {
+    "message": "$DOMAIN$の1日の制限に達しました。休憩しましょう！",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "$DOMAIN$はアクティブなフォーカスルールによってブロックされています。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "このタブを閉じる"
+  },
+  "openDashboard": {
+    "message": "ダッシュボードを開く"
+  },
+  "usageStats": {
+    "message": "使用統計"
+  },
+  "usageLimits": {
+    "message": "使用制限"
+  },
+  "deepWork": {
+    "message": "ディープワーク"
+  },
+  "preparingShare": {
+    "message": "共有の準備中..."
+  },
+  "focusInterruption": {
+    "message": "集中の妨げ"
+  },
+  "accessDenied": {
+    "message": "アクセス拒否"
+  },
+  "siteStrictlyBlocked": {
+    "message": "このサイトは完全にブロックされています。例外は許可されません。"
+  },
+  "siteRestrictedFocus": {
+    "message": "$DOMAIN$にアクセスしようとしています。このサイトは現在、集中を維持するために制限されています。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "作業に戻る"
+  },
+  "emergencyAccess": {
+    "message": "緊急アクセス（5分）"
+  },
+  "typeSentence": {
+    "message": "入力：「$SENTENCE$」",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "上の文章を入力してください..."
+  },
+  "unlockFor5Mins": {
+    "message": "5分間ブロックを解除"
+  },
+  "whyOpeningThis": {
+    "message": "なぜこのページを開くのですか？"
+  },
+  "reasonStudy": {
+    "message": "学習"
+  },
+  "reasonBreak": {
+    "message": "休憩"
+  },
+  "reasonHabit": {
+    "message": "習慣"
+  },
+  "selectTimePeriod": {
+    "message": "期間を選択"
+  },
+  "periodThisWeek": {
+    "message": "今週"
+  },
+  "periodThisMonth": {
+    "message": "今月"
+  },
+  "periodToday": {
+    "message": "今日"
+  },
+  "orPickARange": {
+    "message": "または期間を指定"
+  },
+  "startDate": {
+    "message": "開始日"
+  },
+  "endDate": {
+    "message": "終了日"
+  },
+  "addNewSite": {
+    "message": "新しいサイトを追加"
+  },
+  "domainName": {
+    "message": "ドメイン名"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "addSite": {
+    "message": "サイトを追加"
+  },
+  "resetAllData": {
+    "message": "すべてのデータをリセット"
+  },
+  "resetDataWarning": {
+    "message": "すべてのデータを本当にリセットしますか？これにより、履歴、サイト、設定が消去されます。元に戻すことはできません。"
+  },
+  "cancel": {
+    "message": "キャンセル"
+  },
+  "confirm": {
+    "message": "確認"
+  },
+  "reviewAllowedSites": {
+    "message": "許可されたサイトを確認"
+  },
+  "warningStr": {
+    "message": "警告："
+  },
+  "focusModeWarningDesc": {
+    "message": "フォーカスモードは、以下のリスト以外のすべてのサイトをブロックします。作業内容が失われないよう、アクティブな仕事やリサーチのためのサイトが含まれていることを確認してください。"
+  },
+  "blockAllSitesExcept": {
+    "message": "次を除くすべてのサイトをブロック"
+  },
+  "allowedDomains": {
+    "message": "許可されたドメイン"
+  },
+  "atLeastOneRequired": {
+    "message": "少なくとも1つ必要です"
+  },
+  "startFocusedSession": {
+    "message": "フォーカスセッションを開始"
+  },
+  "premiumFeature": {
+    "message": "プレミアム機能"
+  },
+  "premiumFeatureDesc": {
+    "message": "この機能にはFocus Premiumが必要です。無制限のフレンド、プライベートモード、無制限のルール、カスタムサウンド、厳格モードなどをアンロックしましょう！"
+  },
+  "maybeLater": {
+    "message": "後で"
+  },
+  "viewPremium": {
+    "message": "Premiumを見る"
+  },
+  "newInvite": {
+    "message": "新しい招待"
+  },
+  "inviteFriends": {
+    "message": "友達を招待"
+  },
+  "invitedYou": {
+    "message": "$USER$さんがあなたを招待しました！",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "フォーカススクワッドに参加して、進捗を共有し、一緒に生産性を高めましょう。"
+  },
+  "decline": {
+    "message": "拒否"
+  },
+  "accepting": {
+    "message": "承認中..."
+  },
+  "acceptInvite": {
+    "message": "招待を承認"
+  },
+  "haveInvitationCode": {
+    "message": "招待コードをお持ちですか？"
+  },
+  "enterInviteCode": {
+    "message": "招待コードを入力"
+  },
+  "apply": {
+    "message": "適用"
+  },
+  "yourInviteCode": {
+    "message": "あなたの招待コード"
+  },
+  "revokeNow": {
+    "message": "今すぐ無効化"
+  },
+  "copyCode": {
+    "message": "コードをコピー"
+  },
+  "duration": {
+    "message": "期間"
+  },
+  "minutes30": {
+    "message": "30分"
+  },
+  "hours6": {
+    "message": "6時間"
+  },
+  "hours24": {
+    "message": "24時間"
+  },
+  "days3": {
+    "message": "3日間"
+  },
+  "days7": {
+    "message": "7日間"
+  },
+  "generating": {
+    "message": "生成中..."
+  },
+  "generateInviteCode": {
+    "message": "招待コードを生成"
+  },
+  "siteDetails": {
+    "message": "サイトの詳細"
+  },
+  "today": {
+    "message": "今日"
+  },
+  "dailyAvg": {
+    "message": "1日平均"
+  },
+  "weeklyTotal": {
+    "message": "今週の合計"
+  },
+  "monthlyEst": {
+    "message": "今月の推定"
+  },
+  "siteControls": {
+    "message": "サイト制限"
+  },
+  "blockSite": {
+    "message": "サイトをブロック"
+  },
+  "blockSiteDesc": {
+    "message": "このドメインへのアクセスを禁止する"
+  },
+  "dailyLimit": {
+    "message": "1日の制限"
+  },
+  "dailyLimitDesc": {
+    "message": "制限時間を過ぎると自動ブロック"
+  },
+  "off": {
+    "message": "オフ"
+  },
+  "min": {
+    "message": "分"
+  },
+  "stopTrackingDomain": {
+    "message": "利用データを消去"
+  },
+  "enjoyingApp": {
+    "message": "アプリを楽しんでいますか？"
+  },
+  "no": {
+    "message": "いいえ"
+  },
+  "yes": {
+    "message": "はい"
+  },
+  "thatsAmazing": {
+    "message": "それは素晴らしいですね！"
+  },
+  "rateAppDesc": {
+    "message": "よろしければ、ウェブストアでアプリの評価やレビューをお願いします。"
+  },
+  "ok": {
+    "message": "OK"
+  },
+  "loveToImprove": {
+    "message": "改善にご協力ください"
+  },
+  "improveDesc": {
+    "message": "お気に召さなかった点をお聞かせください。喜んで改善・修正いたします。"
+  },
+  "personal": {
+    "message": "個人"
+  },
+  "friends": {
+    "message": "友達"
+  },
+  "global": {
+    "message": "グローバル"
+  },
+  "usageOverview": {
+    "message": "使用状況の概要"
+  },
+  "activeHours": {
+    "message": "アクティブな時間"
+  },
+  "trendLine": {
+    "message": "トレンド分析"
+  },
+  "distributionPie": {
+    "message": "使用比率"
+  },
+  "noActivityData": {
+    "message": "アクティビティデータがまだありません"
+  },
+  "websiteUsage": {
+    "message": "ウェブサイト使用状況"
+  },
+  "manageAll": {
+    "message": "すべて管理"
+  },
+  "noSitesTracked": {
+    "message": "追跡されたサイトはまだありません"
+  },
+  "exploreWebDesc": {
+    "message": "ウェブを閲覧すると、ここに自動的に使用状況が表示されます。"
+  },
+  "invite": {
+    "message": "招待"
+  },
+  "updating": {
+    "message": "更新中"
+  },
+  "goPrivate": {
+    "message": "プライベートにする"
+  },
+  "goPublic": {
+    "message": "公開にする"
+  },
+  "accountabilityHack": {
+    "message": "監視の目は最高の生産性向上ハックです"
+  },
+  "connecting": {
+    "message": "接続中..."
+  },
+  "continueWithGoogle": {
+    "message": "Googleで続行"
+  },
+  "syncing": {
+    "message": "同期中..."
+  },
+  "privateModeActive": {
+    "message": "プライベートモードが有効"
+  },
+  "privateModeDesc": {
+    "message": "プライベートモードでは、あなたのデータは共有されませんが、友達のデータも見ることができなくなります。Premiumにアップグレードすると、プライバシーを保ちながら友達のデータを見ることができます！"
+  },
+  "goPublicToAccess": {
+    "message": "アクセスするには公開にしてください"
+  },
+  "upgradeToPremium": {
+    "message": "Premiumにアップグレード"
+  },
+  "addFriendsToCompete": {
+    "message": "友達を追加して、一緒に集中力を競い合いましょう。"
+  },
+  "unrestrict": {
+    "message": "制限解除"
+  },
+  "restrict": {
+    "message": "制限"
+  },
+  "unblock": {
+    "message": "ブロック解除"
+  },
+  "block": {
+    "message": "ブロック"
+  },
+  "remove": {
+    "message": "削除"
+  },
+  "signingOut": {
+    "message": "サインアウト中..."
+  },
+  "signOut": {
+    "message": "サインアウト"
+  },
+  "totalCommunityHours": {
+    "message": "コミュニティ合計時間"
+  },
+  "activeSample": {
+    "message": "アクティブサンプル"
+  },
+  "loadingGlobalInsights": {
+    "message": "グローバルな知見をロード中..."
+  },
+  "noDataForToday": {
+    "message": "今日のデータはまだありません。"
+  },
+  "rules": {
+    "message": "ルール"
+  },
+  "general": {
+    "message": "一般"
+  },
+  "activeRules": {
+    "message": "アクティブなルール"
+  },
+  "importRules": {
+    "message": "ルールをインポート"
+  },
+  "createRule": {
+    "message": "ルールを作成"
+  },
+  "newRule": {
+    "message": "新しいルール"
+  },
+  "website": {
+    "message": "ウェブサイト"
+  },
+  "websites": {
+    "message": "ウェブサイト"
+  },
+  "blockNow": {
+    "message": "今すぐブロック"
+  },
+  "scheduled": {
+    "message": "スケジュール"
+  },
+  "sessionLimit": {
+    "message": "セッション制限"
+  },
+  "manualTimer": {
+    "message": "手動タイマー"
+  },
+  "challengeGate": {
+    "message": "チャレンジゲート"
+  },
+  "interruptMode": {
+    "message": "割り込みモード"
+  },
+  "activeState": {
+    "message": "有効"
+  },
+  "pausedState": {
+    "message": "一時停止"
+  },
+  "noRulesDefined": {
+    "message": "ルールが定義されていません"
+  },
+  "createRulesDesc": {
+    "message": "ウェブサイトの制限とブロックを管理するルールを作成します。"
+  },
+  "createFirstRule": {
+    "message": "最初のルールを作成"
+  },
+  "strictMode": {
+    "message": "厳格モード"
+  },
+  "disablingInSecs": {
+    "message": "$SECONDS$秒後に無効化...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "集中セッション中は制限を無効にできません"
+  },
+  "safeSearch": {
+    "message": "セーフサーチ"
+  },
+  "enforceSafeSearch": {
+    "message": "検索エンジンのセーフサーチを強制する"
+  },
+  "notifications": {
+    "message": "通知"
+  },
+  "alertWhenLimitReached": {
+    "message": "制限に達したときに通知する"
+  },
+  "dataTitle": {
+    "message": "データ"
+  },
+  "exportData": {
+    "message": "データのエクスポート"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Proプランが有効"
+  },
+  "thanksSupportingFocus": {
+    "message": "Focusをご支援いただきありがとうございます！"
+  },
+  "manageBilling": {
+    "message": "請求を管理"
+  },
+  "superchargeFocus": {
+    "message": "集中力を最大限に引き出す。"
+  },
+  "premiumSubtitle": {
+    "message": "制限のない友人数の追加、カスタム環境音、高度な気晴らし防止ツールをアンロックして、自分の時間を取り戻しましょう。"
+  },
+  "monthly": {
+    "message": "月払い"
+  },
+  "yearly": {
+    "message": "年払い"
+  },
+  "save50": {
+    "message": "50%節約"
+  },
+  "mostPopular": {
+    "message": "一番人気"
+  },
+  "sweetSpot": {
+    "message": "年額プラン"
+  },
+  "perMonth": {
+    "message": " / 月"
+  },
+  "billedAnnually": {
+    "message": "年間$AMOUNT$を一括請求",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "学生や社会人に最適。コーヒー1杯以下の価格です。"
+  },
+  "everythingInFree": {
+    "message": "無料版のすべての機能に加えて："
+  },
+  "startPremium": {
+    "message": "Premium $PLAN$を始める",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "1回限りの購入"
+  },
+  "oneTimePayment": {
+    "message": "買い切り"
+  },
+  "lifetimeDesc": {
+    "message": "サブスクリプションが嫌いですか？一度お支払いいただくだけで、将来のすべてのアップデートを含め、Focus Premiumを永久に所有できます。"
+  },
+  "includes": {
+    "message": "含まれる内容："
+  },
+  "allFeaturesForever": {
+    "message": "すべてのPremium機能への永久アクセス"
+  },
+  "neverPayFees": {
+    "message": "月額や年額の料金は一切不要"
+  },
+  "freeUpgrades": {
+    "message": "今後のすべてのメジャーアップデートへの無料アクセス"
+  },
+  "getLifetimeReturn": {
+    "message": "永久アクセス権を取得"
+  },
+  "guarantee7Day": {
+    "message": "7日間の返金保証"
+  },
+  "guaranteeDesc": {
+    "message": "ご満足いただけない場合は、理由を問わず全額返金いたします。"
+  },
+  "cancelAnytime": {
+    "message": "いつでも解約可能"
+  },
+  "cancelDesc": {
+    "message": "アプリから直接、シームレスに無料プランにダウングレードできます。"
+  },
+  "faq": {
+    "message": "よくある質問"
+  },
+  "stillHaveQuestions": {
+    "message": "もっと質問がありますか？"
+  },
+  "weAreSmallTeam": {
+    "message": "私たちは少数精鋭のチームです。いつでもお問い合わせください。"
+  },
+  "letsChat": {
+    "message": "チャットを始める"
+  },
+  "termsOfService": {
+    "message": "利用規約"
+  },
+  "privacyPolicy": {
+    "message": "プライバシーポリシー"
+  },
+  "fairUsage": {
+    "message": "フェアユース"
+  },
+  "billingSecurely": {
+    "message": "請求はDodoによって安全に処理されます。各国の税金は自動で計算されます。"
+  },
+  "unlimitedFriends": {
+    "message": "友達無制限"
+  },
+  "unlimitedFriendsDesc": {
+    "message": "リーダーボードに10人以上の友達を追加"
+  },
+  "privatePeek": {
+    "message": "プライベート＆覗き見"
+  },
+  "privatePeekDesc": {
+    "message": "自分のデータは隠しながら友達のデータを見ることができます"
+  },
+  "unlimitedRules": {
+    "message": "ルール無制限"
+  },
+  "unlimitedRulesDesc": {
+    "message": "無制限のルールで複雑な制限を作成できます"
+  },
+  "customSounds": {
+    "message": "カスタムサウンド"
+  },
+  "customSoundsDesc": {
+    "message": "集中するためにMP3をアップロードできます"
+  },
+  "strictModeDesc": {
+    "message": "強制的に制限し、簡単に解除できないようにします"
+  },
+  "pomodoro": {
+    "message": "ポモドーロ"
+  },
+  "history": {
+    "message": "履歴"
+  },
+  "settingsTitle": {
+    "message": "設定"
+  },
+  "breakTime": {
+    "message": "休憩時間"
+  },
+  "ready": {
+    "message": "準備完了？"
+  },
+  "pause": {
+    "message": "一時停止"
+  },
+  "startSessionPlay": {
+    "message": "セッションを開始"
+  },
+  "noFocusHistory": {
+    "message": "まだ完了したセッションはありません"
+  },
+  "completedSessionsAppearHere": {
+    "message": "完了したセッションはここに表示されます"
+  },
+  "todayLabel": {
+    "message": "今日"
+  },
+  "yesterdayLabel": {
+    "message": "昨日"
+  },
+  "sessionStr": {
+    "message": "セッション"
+  },
+  "sessionsStr": {
+    "message": "セッション"
+  },
+  "hourShort": {
+    "message": "時間"
+  },
+  "minShort": {
+    "message": "分"
+  },
+  "elapsedShort": {
+    "message": "経過"
+  },
+  "sessionDurations": {
+    "message": "セッションの期間"
+  },
+  "focusMin": {
+    "message": "集中（分）"
+  },
+  "breakMin": {
+    "message": "休憩（分）"
+  },
+  "focusSoundscapes": {
+    "message": "環境音"
+  },
+  "volume": {
+    "message": "音量"
+  },
+  "soundSelection": {
+    "message": "サウンドの選択"
+  },
+  "uploadMp3": {
+    "message": "MP3をアップロード"
+  },
+  "focusModeRules": {
+    "message": "フォーカスモードのルール"
+  },
+  "blockAllExcept": {
+    "message": "次を除くすべてをブロック"
+  },
+  "allowedSitesList": {
+    "message": "許可されたサイト"
+  },
+  "requiredForStrict": {
+    "message": "厳格モードに必要"
+  },
+  "allowedSitesDescText": {
+    "message": "これらのサイトは集中セッション中もアクセス可能です。"
+  },
+  "ruleNotFound": {
+    "message": "ルールが見つかりません"
+  },
+  "ruleNotFoundDesc": {
+    "message": "このルールは削除されたか、現在同期中の可能性があります。"
+  },
+  "backToUsageLimits": {
+    "message": "使用制限に戻る"
+  },
+  "editRule": {
+    "message": "ルールを編集"
+  },
+  "exportRule": {
+    "message": "ルールをエクスポート"
+  },
+  "deleteRule": {
+    "message": "ルールを削除"
+  },
+  "ruleName": {
+    "message": "ルール名"
+  },
+  "ruleNamePlaceholder": {
+    "message": "例: SNSブロック"
+  },
+  "ruleEnabled": {
+    "message": "ルールが有効"
+  },
+  "websitesAdded": {
+    "message": "$COUNT$個追加済み",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "ドメインを追加 (例: twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "ブロックのトリガー"
+  },
+  "instantZeroAccess": {
+    "message": "即座にアクセスを無効化"
+  },
+  "scheduledBlocking": {
+    "message": "スケジュールされたブロック"
+  },
+  "timeBasedRestriction": {
+    "message": "時間帯に基づく制限"
+  },
+  "timeTo": {
+    "message": "～"
+  },
+  "sunExt": {
+    "message": "日"
+  },
+  "monExt": {
+    "message": "月"
+  },
+  "tueExt": {
+    "message": "火"
+  },
+  "wedExt": {
+    "message": "水"
+  },
+  "thuExt": {
+    "message": "木"
+  },
+  "friExt": {
+    "message": "金"
+  },
+  "satExt": {
+    "message": "土"
+  },
+  "dailyAllowance": {
+    "message": "1日あたりの許容量"
+  },
+  "maxTimePerVisit": {
+    "message": "1回あたりの最大時間"
+  },
+  "durationMin": {
+    "message": "期間（分）"
+  },
+  "cooldownMin": {
+    "message": "クールダウン（分）"
+  },
+  "promptTimeOpen": {
+    "message": "アクセス時に利用時間を尋ねる"
+  },
+  "overuseReminder": {
+    "message": "使いすぎリマインダー"
+  },
+  "nudgeNoBlock": {
+    "message": "ブロックせずに通知する"
+  },
+  "firstReminderAfter": {
+    "message": "初回の通知"
+  },
+  "overuseDesc": {
+    "message": "アクセスをブロックするのではなく、長時間の使用をリマインドする控えめな通知が表示されます。"
+  },
+  "typeSentencesToEnter": {
+    "message": "文章を入力してアクセス"
+  },
+  "addSentence": {
+    "message": "文章を追加"
+  },
+  "randomFocusChecks": {
+    "message": "ランダムな集中チェック"
+  },
+  "everyMin": {
+    "message": "間隔（分）"
+  },
+  "waitSec": {
+    "message": "待機（秒）"
+  },
+  "blockingBehavior": {
+    "message": "ブロック方法"
+  },
+  "closeTab": {
+    "message": "タブを閉じる"
+  },
+  "redirectUrl": {
+    "message": "URLにリダイレクト"
+  },
+  "showOverlay": {
+    "message": "ブロック画面を表示"
+  },
+  "blockRequest": {
+    "message": "リクエストをブロック (DNR)"
+  },
+  "browserNative": {
+    "message": "ブラウザネイティブ"
+  },
+  "usersReport": {
+    "message": "$USER$さんのレポート",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "記録された合計時間"
+  },
+  "attentionDistribution": {
+    "message": "アテンション分布"
+  },
+  "focusStr": {
+    "message": "集中"
+  },
+  "nativeApp": {
+    "message": "ネイティブアプリ"
+  },
+  "joinTop1": {
+    "message": "トップ1%の仲間入りを"
+  },
+  "scanToGetFocus": {
+    "message": "スキャンしてFocusを入手\n自分の時間を取り戻そう"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "日常的に行っている何かを変えなければ、あなたの人生は決して変わりません。"
+  },
+  "quote2": {
+    "message": "気を散らすものを減らし、集中力を養いましょう。"
+  },
+  "quote3": {
+    "message": "あなたの未来は明日ではなく、今日何をすべきかによって作られます。"
+  },
+  "quote4": {
+    "message": "忙しく見せるのではなく、生産的であることに集中しましょう。"
+  },
+  "quote5": {
+    "message": "規律とは、今欲しいものと本当に欲しいものとの間の選択です。"
+  },
+  "deepWorkNotAllowed": {
+    "message": "ディープワークモードが有効です。このサイトは許可リストにありません。"
+  },
+  "forcedCooldown": {
+    "message": "このサイトは強制クールダウン中です。"
+  },
+  "blockedByRules": {
+    "message": "このサイトは現在、フォーカスルールによってブロックされています。"
+  },
+  "blockedByRuleName": {
+    "message": "ブロックしたルール: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "作業を保存するため、15秒だけ確認させてください"
+  },
+  "challenge1": {
+    "message": "私は意図的にこのサイトを利用することを選択しています。"
+  },
+  "challenge2": {
+    "message": "集中力こそが私の最も貴重なリソースです。"
+  },
+  "challenge3": {
+    "message": "ここで過ごす時間を常に意識します。"
+  },
+  "mindfulIntervention": {
+    "message": "マインドフルな介入"
+  },
+  "confirmIntention": {
+    "message": "$DOMAIN$にアクセスする前に、下記の文章を入力して利用の意志を確認してください。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "ここに入力..."
+  },
+  "cancelAndLeave": {
+    "message": "アクセスをやめる"
+  },
+  "unlockAccess": {
+    "message": "アクセスを許可"
+  },
+  "unlocking": {
+    "message": "ロック解除中..."
+  },
+  "setIntention": {
+    "message": "目的を設定"
+  },
+  "howMuchTimeNeeded": {
+    "message": "$DOMAIN$に本当に必要な時間はどれくらいですか？",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5分"
+  },
+  "min15": {
+    "message": "15分"
+  },
+  "min30": {
+    "message": "30分"
+  },
+  "hour1": {
+    "message": "1時間"
+  },
+  "startSession": {
+    "message": "利用を開始"
+  },
+  "nevermindLeave": {
+    "message": "やっぱりやめる"
+  },
+  "committing": {
+    "message": "設定中..."
+  },
+  "prepareBreathe": {
+    "message": "準備"
+  },
+  "flowInterrupted": {
+    "message": "集中が途切れました"
+  },
+  "breatheSubtitle": {
+    "message": "画面から目を離して、目を休めましょう。深呼吸してください。"
+  },
+  "breatheIn": {
+    "message": "息を吸って"
+  },
+  "breatheHold": {
+    "message": "止めて"
+  },
+  "breatheOut": {
+    "message": "息を吐いて"
+  },
+  "shareStats": {
+    "message": "統計を共有"
+  },
+  "secShort": {
+    "message": "秒"
+  },
+  "percentOfTotal": {
+    "message": "全体の$PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "App Language"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "Change UI display language"
+  },
+  "generalTab": {
+    "message": "General"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "Made for deep work"
+  },
+  "toWord": {
+    "message": "to"
+  },
+  "minAbbr": {
+    "message": "min"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://khanacademy.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "e.g. google.com\ndocs.new"
+  },
+  "removeTitle": {
+    "message": "Remove"
+  },
+  "premiumTitle": {
+    "message": "Premium"
+  },
+  "premiumFeatureTitle": {
+    "message": "Premium Feature"
+  },
+  "okBtn": {
+    "message": "OK"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "This feature requires Focus Premium. Upgrade to unlock unlimited friends, private modes, unlimited rules, custom sounds, strict mode, and more!"
+  },
+  "faq1q": {
+    "message": "Is there a money-back guarantee?"
+  },
+  "faq1a": {
+    "message": "Yes! We offer a no-questions-asked 7-day money-back guarantee. Just email us."
+  },
+  "faq2q": {
+    "message": "Can I cancel my subscription?"
+  },
+  "faq2a": {
+    "message": "Absolutely. You can cancel anytime from your billing dashboard with one click."
+  },
+  "faq3q": {
+    "message": "How does the Lifetime plan work?"
+  },
+  "faq3a": {
+    "message": "Pay once, get Premium forever. This includes any future Premium features we add."
+  },
+  "faq4q": {
+    "message": "What happens to my data if I downgrade?"
+  },
+  "faq4a": {
+    "message": "Your extra rules and friends stay saved but will be deactivated until you upgrade again."
+  },
+  "billingProcessedByPaddle": {
+    "message": "Billing securely processed by Dodo. Global taxes handled automatically."
+  },
+  "todayFilter": {
+    "message": "Today"
+  },
+  "thisWeekFilter": {
+    "message": "This Week"
+  },
+  "thisMonthFilter": {
+    "message": "This Month"
+  },
+  "pomodoroTab": {
+    "message": "Pomodoro"
+  },
+  "historyTab": {
+    "message": "History"
+  },
+  "settingsTab": {
+    "message": "Settings"
+  },
+  "readyActionMsg": {
+    "message": "READY?"
+  },
+  "personalTab": {
+    "message": "Personal"
+  },
+  "friendsTab": {
+    "message": "Friends"
+  },
+  "globalTab": {
+    "message": "Global"
+  },
+  "rulesTab": {
+    "message": "Rules"
+  },
+  "safeSearchTab": {
+    "message": "Safe Search"
+  },
+  "privateModeFriendsNotice": {
+    "message": "In Private Mode, your stats aren't shared, but you also can't see your friends' data. Upgrade to Premium to see friends' data while remaining private!"
+  },
+  "lastWeekFilter": {
+    "message": "Last Week"
+  },
+  "lastMonthFilter": {
+    "message": "Last Month"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} Weeks Ago"
+  },
+  "bgFocusControl": {
+    "message": "Focus Control"
+  },
+  "bgBlockDomain": {
+    "message": "Block this Domain"
+  },
+  "bgSetQuickLimit": {
+    "message": "Set Quick Daily Limit"
+  },
+  "bg15Minutes": {
+    "message": "15 Minutes"
+  },
+  "bg30Minutes": {
+    "message": "30 Minutes"
+  },
+  "bg1Hour": {
+    "message": "1 Hour"
+  },
+  "bgOpenDashboard": {
+    "message": "Open Focus Dashboard"
+  },
+  "bgSiteBlocked": {
+    "message": "Site Blocked"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "{domain} has been added to your block list."
+  },
+  "bgLimitSet": {
+    "message": "Limit Set"
+  },
+  "bgLimitSetMsg": {
+    "message": "{domain} daily limit set to {minutes} minutes."
+  },
+  "bgBreakComplete": {
+    "message": "Break Complete"
+  },
+  "bgFocusSessionComplete": {
+    "message": "Focus Session Complete"
+  },
+  "bgTimeGetBack": {
+    "message": "Time to get back to work!"
+  },
+  "bgGreatJobSession": {
+    "message": "Great job! Your {mode} session has ended. Time for a break."
+  },
+  "bgOveruseReminder": {
+    "message": "Overuse Reminder"
+  },
+  "bgSpentOverMinutes": {
+    "message": "You've spent over {minutes} minutes on {domain}."
+  },
+  "csQuote1": {
+    "message": "You will never change your life until you change something you do daily."
+  },
+  "csQuote2": {
+    "message": "Starve your distractions, feed your focus."
+  },
+  "csQuote3": {
+    "message": "Your future is created by what you do today, not tomorrow."
+  },
+  "csQuote4": {
+    "message": "Focus on being productive instead of busy."
+  },
+  "csQuote5": {
+    "message": "Discipline is choosing between what you want now and what you want most."
+  },
+  "csDeepWorkActive": {
+    "message": "Deep Work mode is active. This site is not on your allowed list."
+  },
+  "csSiteForcedCooldown": {
+    "message": "This site is on a forced cooldown."
+  },
+  "csSiteBlockedRules": {
+    "message": "This site is currently blocked by your focus rules."
+  },
+  "csBlockedByRule": {
+    "message": "Blocked by rule: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "Take 30 seconds to finish up."
+  },
+  "csIntent1": {
+    "message": "I am choosing to use this site intentionally."
+  },
+  "csIntent2": {
+    "message": "My focus is my most valuable resource."
+  },
+  "csIntent3": {
+    "message": "I will be mindful of my time spent here."
+  },
+  "csMindfulIntervention": {
+    "message": "Mindful Intervention"
+  },
+  "csConfirmIntent": {
+    "message": "Before proceeding to {domain}, confirm your intention by typing the phrase below."
+  },
+  "csStartTyping": {
+    "message": "Start typing here..."
+  },
+  "csCancelLeave": {
+    "message": "Cancel & Leave"
+  },
+  "csUnlockAccess": {
+    "message": "Unlock Access"
+  },
+  "csUnlocking": {
+    "message": "Unlocking..."
+  },
+  "csSetIntention": {
+    "message": "Set Intention"
+  },
+  "csTimeNeeded": {
+    "message": "How much time do you actually need on {domain}?"
+  },
+  "cs5Min": {
+    "message": "5 Min"
+  },
+  "cs15Min": {
+    "message": "15 Min"
+  },
+  "cs30Min": {
+    "message": "30 Min"
+  },
+  "cs1Hour": {
+    "message": "1 Hour"
+  },
+  "csStartSession": {
+    "message": "Start Session"
+  },
+  "csNevermindLeave": {
+    "message": "Nevermind, leave site."
+  },
+  "csCommitting": {
+    "message": "Committing..."
+  },
+  "csPrepare": {
+    "message": "Prepare"
+  },
+  "csFlowInterrupted": {
+    "message": "Flow Interrupted"
+  },
+  "csLookAway": {
+    "message": "Look away from the screen. Rest your eyes. Let's take a deep breath."
+  },
+  "csBreatheIn": {
+    "message": "Breathe In"
+  },
+  "csHold": {
+    "message": "Hold"
+  },
+  "csBreatheOut": {
+    "message": "Breathe Out"
+  },
+  "safeSearchDesc": {
+    "message": "Force strict safe search on Google, Bing, and YouTube."
+  },
+  "usageStatsTab": {
+    "message": "Usage Stats"
+  },
+  "usageLimitsTab": {
+    "message": "Usage Limits"
+  },
+  "deepWorkTab": {
+    "message": "Deep Work"
+  },
+  "readyToFocus": {
+    "message": "Ready?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "Cannot disable limits during focus"
+  },
+  "unlockFor5Min": {
+    "message": "Unlock for 5 mins ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "Session"
+  },
+  "sessionsLabel": {
+    "message": "Sessions"
+  },
+  "activeDots": {
+    "message": "Active..."
+  },
+  "paused": {
+    "message": "PAUSED"
+  },
+  "elapsed": {
+    "message": "elapsed"
+  },
+  "allowedSites": {
+    "message": "Allowed Sites"
+  },
+  "requiredForStrictMode": {
+    "message": "Required for Strict Mode"
+  },
+  "allowedSitesDesc": {
+    "message": "Only these sites will be accessible during strict focus sessions."
+  },
+  "strictModeLabel": {
+    "message": "Strict Mode"
+  },
+  "ruleNameLabel": {
+    "message": "Rule Name"
+  },
+  "eGRuleName": {
+    "message": "e.g. Work Hours"
+  },
+  "addedLabel": {
+    "message": "Added"
+  },
+  "addDomainOrPattern": {
+    "message": "Add domain or pattern..."
+  },
+  "usageLimit": {
+    "message": "Usage Limit"
+  },
+  "promptForTimeOnOpen": {
+    "message": "Prompt for time on open"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "Nudge without blocking"
+  },
+  "gentleReminderDesc": {
+    "message": "A gentle reminder to stay on track."
+  },
+  "focusAppTitle": {
+    "message": "Focus App"
+  },
+  "joinTop1Percent": {
+    "message": "Join the top 1% of productive people."
+  },
+  "takeBackYourTime": {
+    "message": "Take back your time with advanced focus tools."
+  },
+  "languageSettings": {
+    "message": "Language Settings"
+  },
+  "paymentGatewayLoading": {
+    "message": "Payment gateway is loading, please try again in a moment."
+  },
+  "yesterdayFilter": {
+    "message": "Yesterday"
+  },
+  "set": {
+    "message": "SET"
+  },
+  "go": {
+    "message": "GO!!"
+  },
+  "active": {
+    "message": "ACTIVE"
+  },
+  "extensionDescription": {
+    "message": "気を散らすサイトをブロックし、集中力を高め、生産性を向上させて画面時間を管理するブロッカー＆タイムトラッカー。"
+  },
+  "taskPlaceholder": {
+    "message": "What are you working on? (Optional)"
+  },
+  "uninstallProtection": {
+    "message": "アンインストール保護"
+  },
+  "uninstallProtectionActive": {
+    "message": "アンインストール保護が有効です（強制インストール）"
+  },
+  "uninstallProtectionDesc": {
+    "message": "拡張機能の誤った削除や衝動的な削除を防ぎます"
+  },
+  "inviteShareMessage": {
+    "message": "Focus Shieldで一緒に集中しましょう\n\nFocus Shieldはウェブサイトブロッカー＆タイムトラッカーのChrome拡張機能です。集中力を維持し、ドゥームスクロールを防ぐのに役立ちます。\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\n招待コード: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} 時間"
+  },
+  "speechHour": {
+    "message": "{count} 時間"
+  },
+  "speechMinutes": {
+    "message": "{count} 分"
+  },
+  "speechMinute": {
+    "message": "{count} 分"
+  },
+  "speechSeconds": {
+    "message": "{count} 秒"
+  },
+  "speechSecond": {
+    "message": "{count} 秒"
+  },
+  "speechStartingFocus": {
+    "message": "{duration}のフォーカスセッションを開始します。"
+  },
+  "speechFocusEndingSoon": {
+    "message": "フォーカスセッションがまもなく終了します。10分間延長しますか、それとも休憩に入りますか？"
+  },
+  "speechFocusCompleted": {
+    "message": "お疲れ様でした。フォーカスセッションが完了しました。"
+  },
+  "speechFocusExtended": {
+    "message": "フォーカスセッションが{duration}延長されました。"
+  },
+  "speechShortBreakStarted": {
+    "message": "{duration}の短い休憩が始まりました。"
+  },
+  "speechLongBreakStarted": {
+    "message": "{duration}の長い休憩が始まりました。"
+  },
+  "speechBreakEndedStartNext": {
+    "message": "休憩が終了しました。次のフォーカスセッションを開始してください。"
+  },
+  "speechBreakEndedReminder": {
+    "message": "休憩が終わっていますよ。{duration}の次のフォーカスセッションを開始してください。"
+  },
+  "speechFocusPaused": {
+    "message": "フォーカスセッションを一時停止しました。"
+  },
+  "speechFocusResumed": {
+    "message": "フォーカスセッションを再開しました。"
+  },
+  "speechFocusCancelled": {
+    "message": "フォーカスセッションをキャンセルしました。"
+  },
+  "speechTimerReset": {
+    "message": "タイマーをリセットしました。"
+  },
+  "voiceNotifications": {
+    "message": "音声通知"
+  },
+  "enableVoiceNotifications": {
+    "message": "音声通知を有効にする"
+  },
+  "voiceSelection": {
+    "message": "音声の選択"
+  },
+  "defaultVoice": {
+    "message": "デフォルトのシステム音声"
+  },
+  "rateExperience": {
+    "message": "エクスペリエンスを評価:"
+  }
+}

@@ -1,0 +1,30 @@
+# Chrome Web Store Permissions Justification
+
+The "Focus" extension requests the following permissions to provide its core productivity and site-blocking functionalities. 
+
+### `sidePanel`
+**Justification:** Focus is designed as a Side Panel application to provide a persistent, non-intrusive UI alongside the user's browsing experience. This permission is required to host our main application interface (`index.html`) in the Chrome side panel.
+
+### `storage`
+**Justification:** Required to save user preferences, blocklists, daily time limits, and locally tracked time-spent data. This ensures the extension works quickly and effectively without requiring a constant internet connection, protecting user privacy by keeping primary data local.
+
+### `tabs` and `activeTab`
+**Justification:** As a time-tracking and productivity extension, Focus must know which website the user is currently viewing to accurately calculate the time spent on specific domains. It monitors tab URL changes and active states to increment the time-spent counters for the user's analytic dashboard.
+
+### `declarativeNetRequest`
+**Justification:** The core feature of Focus is the ability to restrict access to distracting websites (like social media or video streaming platforms) based on user-defined rules and daily limits. This permission is required to dynamically intercept and block network requests to domains that the user has added to their blocklist or exhausted their daily time allowance for.
+
+### `alarms`
+**Justification:** Required to run reliable background timers for our Pomodoro / Deep Work Session features, and to trigger daily background resets of time allowances at midnight.
+
+### `contextMenus`
+**Justification:** Used to add convenient right-click shortcuts for users (e.g., "Block this site") directly from the web page they are viewing, streamlining the process of adding new sites to their blocklist without needing to manually copy/paste URLs.
+
+### `notifications`
+**Justification:** Required to alert the user when their Pomodoro or Deep Work session has ended, or to warn them when they are approaching or have reached their daily time limit for a specific distracting website.
+
+### `identity`
+**Justification:** Focus offers optional cloud synchronization, cross-device leaderboards, and social accountability features. This permission powers the "Login with Google" flow via the Chrome Identity API, allowing users to securely back up their data to our servers.
+
+### `host_permissions: ["<all_urls>"]`
+**Justification:** To provide accurate aggregate time tracking across all websites a user visits, and to ensure that dynamic blocking rules (via declarativeNetRequest or Content Scripts) can be applied to any arbitrary URL the user chooses to block, the extension must have permission to run on all URLs. Focus cannot predict which specific URLs a user will find distracting and choose to add to their personal limits list.

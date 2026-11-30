@@ -1,0 +1,27 @@
+🧠 Reclaim Your Attention with Focus
+
+The modern web is built to steal your attention. Every day, hours are lost to doom-scrolling, algorithms, and endless feeds. Focus is your personal shield against digital distraction—a minimalist, comprehensive productivity suite that lives right inside your Chrome side panel.
+
+Experience the joy of uninterrupted deep work.
+
+Why use Focus?
+We know that relying on sheer willpower to ignore distractions doesn’t work. Focus acts as a programmable barrier between you and your bad habits, allowing you to build a healthier relationship with your screen time. It’s not just a site-blocker; it’s an all-in-one productivity assistant.
+
+🔥 CORE CAPABILITIES
+
+📊 Visualize Your Day: 
+Focus passively logs your browsing activity and visualizes your daily screen time. Quickly identify time sinks and make data-driven decisions about your digital habits.
+
+🚫 Dynamic Distraction Blocking:
+Create a personalized blocklist. Give yourself 30 minutes of YouTube a day, but strictly block Twitter. Once your allowance is up, the site is gone.
+
+⏰ Deep Work Mode: 
+When it’s time to grind, activate a deep work session using our built-in Pomodoro timer. Focus locks down the web, leaving you alone with your work. 
+
+🎯 Community & Leaderboards:
+Join a community of thousands striving for better focus. Add friends to share your deep work achievements, or climb the global "Active Focus" leaderboard. Success loves accountability.
+
+🔒 Privacy-First & Lightweight:
+Focus securely syncs your profile via Google Login so you never lose your data. It operates efficiently in the background without draining your battery or slowing down your browser.
+
+Transform your browser from an endless source of distraction into a powerful engine for productivity. Add Focus to Chrome and take the first step towards a more targeted, intentional daily routine.

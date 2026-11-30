@@ -1,0 +1,33 @@
+🚀 Focus: The Ultimate Deep Work & Productivity Side Panel
+
+Regain control of your time, defeat distractions, and unlock your true productivity potential with Focus—a powerful, beautifully designed Chrome side panel extension. Focus helps you seamlessly track how you spend your time online, set ironclad limits on distracting websites, and engage in uninterrupted deep work sessions.
+
+🌟 KEY FEATURES
+
+⏱️ Automated Time Tracking
+Understanding your habits is the first step to changing them. Focus automatically tracks how much time you spend on every website and provides beautiful, insightful analytics directly in your side panel. No manual entry needed.
+
+🛡️ Smart Website Blocking & Limits
+Set daily time allowances for distracting sites (like YouTube, Reddit, or Twitter), or block them permanently. Once your limit is reached, Focus steps in with a gentle but firm block page to keep you on track. 
+
+🍅 Pomodoro & Deep Work Sessions
+Ready to crush your to-do list? Start a Focus Session right from the side panel. Choose the Pomodoro technique or set a custom timer. During your session, your designated "distracting" sites are strictly blocked until the timer rings.
+
+🏆 Social Accountability & Leaderboards
+Productivity is better together. Connect with friends, see how you stack up on the global leaderboard, and share your pristine "Focus History" to stay accountable.
+
+☁️ Seamless Cloud Sync
+Log in with Google to securely sync your stats, settings, and friends list to the cloud, ensuring your data is safe and available across all your Chrome browsers.
+
+🎨 Sleek, Delightful UI
+Built with a stunning, modern dark/light mode interface. Focus lives in your side panel so it never covers your content and is always just a click away when you need it.
+
+---
+
+Who is Focus for?
+• Students studying for finals who need to stay off social media.
+• Remote Workers wanting to visualize their work day vs. break time.
+• Developers, Designers, and Creators who need uninterrupted blocks of "Deep Work".
+• ADHDers looking for a frictionless tool to manage "time blindness" and doom-scrolling.
+
+Install Focus today to take back your attention and start doing your best work!

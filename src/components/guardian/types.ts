@@ -1,0 +1,57 @@
+export type GuardianMode = 'balanced' | 'strict' | 'gentle';
+
+export type MessageRole = 'user' | 'assistant';
+
+export type ContextIntent = 'goal' | 'urgent' | 'site-context';
+
+export interface ContextAttachment {
+  id: string;
+  intent: ContextIntent;
+  label: string;
+  detail: string;
+}
+
+export type ActionCardKind = 'goal' | 'exception' | 'guardrail' | 'session';
+
+export type ActionCardStatus = 'pending' | 'applied' | 'dismissed';
+
+export interface GuardianActionCard {
+  id: string;
+  kind: ActionCardKind;
+  title: string;
+  summary: string;
+  meta: string[];
+  primaryLabel: string;
+  secondaryLabel?: string;
+  status: ActionCardStatus;
+  goalText?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  content: string;
+  timestamp: number;
+  status?: 'streaming' | 'complete' | 'stopped';
+  contextAttachment?: ContextAttachment;
+  actionCard?: GuardianActionCard;
+  feedback?: 'up' | 'down' | null;
+  edited?: boolean;
+}
+
+export interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: number;
+  mode: GuardianMode;
+  pinnedGoal?: string;
+  messages: ChatMessage[];
+}
+
+export interface StarterPrompt {
+  id: string;
+  title: string;
+  subtitle: string;
+  prompt: string;
+  intent?: ContextIntent;
+}

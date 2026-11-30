@@ -1,0 +1,1484 @@
+{
+  "extensionName": {
+    "message": "वेबसाइट ब्लॉकर और टाइम ट्रैकर"
+  },
+  "accessRestricted": {
+    "message": "पहुंच प्रतिबंधित है"
+  },
+  "deepWorkActiveBlock": {
+    "message": "डीप वर्क सेशन चालू है। आपका ध्यान भटकने से बचाने के लिए गैर-ज़रूरी साइटें लॉक हैं।"
+  },
+  "dailyLimitReached": {
+    "message": "आपने $DOMAIN$ की अपनी दैनिक सीमा पूरी कर ली है। अब ब्रेक लेने का समय है!",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "$DOMAIN$ आपके एक्टिव फ़ोकस नियमों द्वारा ब्लॉक है।",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "यह टैब बंद करें"
+  },
+  "openDashboard": {
+    "message": "डैशबोर्ड खोलें"
+  },
+  "usageStats": {
+    "message": "उपयोग के आंकड़े"
+  },
+  "usageLimits": {
+    "message": "उपयोग की सीमा"
+  },
+  "deepWork": {
+    "message": "डीप वर्क"
+  },
+  "preparingShare": {
+    "message": "शेयर करने की तैयारी हो रही है..."
+  },
+  "focusInterruption": {
+    "message": "फ़ोकस में रुकावट"
+  },
+  "accessDenied": {
+    "message": "पहुंच अस्वीकृत"
+  },
+  "siteStrictlyBlocked": {
+    "message": "यह साइट पूरी तरह से ब्लॉक है। कोई छूट नहीं मिलेगी।"
+  },
+  "siteRestrictedFocus": {
+    "message": "आप $DOMAIN$ खोलने की कोशिश कर रहे हैं। आपके फ़ोकस के लिए यह साइट अभी ब्लॉक है।",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "काम पर वापस जाएं"
+  },
+  "emergencyAccess": {
+    "message": "इमरजेंसी एक्सेस (5 मिनट)"
+  },
+  "typeSentence": {
+    "message": "टाइप करें: \"$SENTENCE$\"",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "ऊपर दिया गया वाक्य टाइप करें..."
+  },
+  "unlockFor5Mins": {
+    "message": "5 मिनट के लिए अनलॉक करें"
+  },
+  "whyOpeningThis": {
+    "message": "आप इसे क्यों खोल रहे हैं?"
+  },
+  "reasonStudy": {
+    "message": "पढ़ाई"
+  },
+  "reasonBreak": {
+    "message": "ब्रेक"
+  },
+  "reasonHabit": {
+    "message": "आदत"
+  },
+  "selectTimePeriod": {
+    "message": "समय अवधि चुनें"
+  },
+  "periodThisWeek": {
+    "message": "इस हफ़्ते"
+  },
+  "periodThisMonth": {
+    "message": "इस महीने"
+  },
+  "periodToday": {
+    "message": "आज"
+  },
+  "orPickARange": {
+    "message": "या एक सीमा चुनें"
+  },
+  "startDate": {
+    "message": "शुरू की तारीख"
+  },
+  "endDate": {
+    "message": "खत्म होने की तारीख"
+  },
+  "addNewSite": {
+    "message": "नई साइट जोड़ें"
+  },
+  "domainName": {
+    "message": "डोमेन का नाम"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "addSite": {
+    "message": "साइट जोड़ें"
+  },
+  "resetAllData": {
+    "message": "सभी डेटा रीसेट करें"
+  },
+  "resetDataWarning": {
+    "message": "क्या आप वाकई सभी डेटा रीसेट करना चाहते हैं? इससे आपकी हिस्ट्री, साइटें और सेटिंग्स मिट जाएंगी। इसे वापस नहीं लाया जा सकेगा।"
+  },
+  "cancel": {
+    "message": "रद्द करें"
+  },
+  "confirm": {
+    "message": "पुष्टि करें"
+  },
+  "reviewAllowedSites": {
+    "message": "अल्लॉउड साइटें जांचें"
+  },
+  "warningStr": {
+    "message": "चेतावनी:"
+  },
+  "focusModeWarningDesc": {
+    "message": "फ़ोकस मोड नीचे दी गई साइटों को छोड़कर बाकी सबको ब्लॉक कर देगा। पक्का कर लें कि आपके काम की साइटें इसमें शामिल हैं।"
+  },
+  "blockAllSitesExcept": {
+    "message": "इनके अलावा बाकी सब ब्लॉक करें"
+  },
+  "allowedDomains": {
+    "message": "अल्लॉउड डोमेन"
+  },
+  "atLeastOneRequired": {
+    "message": "कम से कम एक ज़रूरी है"
+  },
+  "startFocusedSession": {
+    "message": "फ़ोकस सेशन शुरू करें"
+  },
+  "premiumFeature": {
+    "message": "प्रीमियम फ़ीचर"
+  },
+  "premiumFeatureDesc": {
+    "message": "इस फ़ीचर के लिए Focus Premium चाहिए। अनलिमिटेड दोस्त, प्राइवेट मोड, नियम, कस्टम साउंड्स और बहुत कुछ पाने के लिए अपग्रेड करें!"
+  },
+  "maybeLater": {
+    "message": "शायद बाद में"
+  },
+  "viewPremium": {
+    "message": "प्रीमियम देखें"
+  },
+  "newInvite": {
+    "message": "नया इनवाइट"
+  },
+  "inviteFriends": {
+    "message": "दोस्तों को इनवाइट करें"
+  },
+  "invitedYou": {
+    "message": "$USER$ ने आपको इनवाइट किया है!",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "प्रोग्रेस शेयर करने और एक साथ प्रोडक्टिव रहने के लिए उनके फ़ोकस स्क्वाड से जुड़ें।"
+  },
+  "decline": {
+    "message": "मना करें"
+  },
+  "accepting": {
+    "message": "स्वीकार किया जा रहा है..."
+  },
+  "acceptInvite": {
+    "message": "इनवाइट स्वीकार करें"
+  },
+  "haveInvitationCode": {
+    "message": "क्या आपके पास इनवाइट कोड है?"
+  },
+  "enterInviteCode": {
+    "message": "इनवाइट कोड डालें"
+  },
+  "apply": {
+    "message": "अप्लाई करें"
+  },
+  "yourInviteCode": {
+    "message": "आपका इनवाइट कोड"
+  },
+  "revokeNow": {
+    "message": "अभी रद्द करें"
+  },
+  "copyCode": {
+    "message": "कोड कॉपी करें"
+  },
+  "duration": {
+    "message": "अवधि"
+  },
+  "minutes30": {
+    "message": "30 मिनट"
+  },
+  "hours6": {
+    "message": "6 घंटे"
+  },
+  "hours24": {
+    "message": "24 घंटे"
+  },
+  "days3": {
+    "message": "3 दिन"
+  },
+  "days7": {
+    "message": "7 दिन"
+  },
+  "generating": {
+    "message": "बनाया जा रहा है..."
+  },
+  "generateInviteCode": {
+    "message": "इनवाइट कोड बनाएं"
+  },
+  "siteDetails": {
+    "message": "साइट की जानकारी"
+  },
+  "today": {
+    "message": "आज"
+  },
+  "dailyAvg": {
+    "message": "रोज़ का औसत"
+  },
+  "weeklyTotal": {
+    "message": "हफ़्ते का कुल समय"
+  },
+  "monthlyEst": {
+    "message": "महीने का अनुमान"
+  },
+  "siteControls": {
+    "message": "साइट कंट्रोल"
+  },
+  "blockSite": {
+    "message": "साइट ब्लॉक करें"
+  },
+  "blockSiteDesc": {
+    "message": "इस डोमेन को ब्लॉक करें"
+  },
+  "dailyLimit": {
+    "message": "दैनिक सीमा"
+  },
+  "dailyLimitDesc": {
+    "message": "समय सीमा के बाद ऑटो-ब्लॉक"
+  },
+  "off": {
+    "message": "बंद"
+  },
+  "min": {
+    "message": "मिनट"
+  },
+  "stopTrackingDomain": {
+    "message": "उपयोग डेटा साफ़ करें"
+  },
+  "enjoyingApp": {
+    "message": "क्या आपको ऐप पसंद आ रहा है?"
+  },
+  "no": {
+    "message": "नहीं"
+  },
+  "yes": {
+    "message": "हाँ"
+  },
+  "thatsAmazing": {
+    "message": "यह बहुत बढ़िया है!"
+  },
+  "rateAppDesc": {
+    "message": "कृपया ऐप को रेट करें या वेबस्टोर पर रिव्यू लिखें।"
+  },
+  "ok": {
+    "message": "ओके"
+  },
+  "loveToImprove": {
+    "message": "हम इसमें सुधार करना चाहते हैं"
+  },
+  "improveDesc": {
+    "message": "कृपया बताएं कि आपको क्या पसंद नहीं आया, हमें इसे सुधारने में खुशी होगी।"
+  },
+  "personal": {
+    "message": "अपनी"
+  },
+  "friends": {
+    "message": "दोस्त"
+  },
+  "global": {
+    "message": "दुनिया"
+  },
+  "usageOverview": {
+    "message": "उपयोग का अवलोकन"
+  },
+  "activeHours": {
+    "message": "सक्रिय घंटे"
+  },
+  "trendLine": {
+    "message": "ट्रेंड लाइन"
+  },
+  "distributionPie": {
+    "message": "चार्ट"
+  },
+  "noActivityData": {
+    "message": "अभी तक कोई एक्टिविटी नहीं"
+  },
+  "websiteUsage": {
+    "message": "वेबसाइट का उपयोग"
+  },
+  "manageAll": {
+    "message": "सभी मैनेज करें"
+  },
+  "noSitesTracked": {
+    "message": "अभी तक कोई साइट ट्रैक नहीं की गई"
+  },
+  "exploreWebDesc": {
+    "message": "वेबसाइट्स ब्राउज़ करें, आपके उपयोग के आंकड़े यहां अपने आप दिखने लगेंगे।"
+  },
+  "invite": {
+    "message": "इनवाइट करें"
+  },
+  "updating": {
+    "message": "अपडेट हो रहा है..."
+  },
+  "goPrivate": {
+    "message": "प्राइवेट करें"
+  },
+  "goPublic": {
+    "message": "पब्लिक करें"
+  },
+  "accountabilityHack": {
+    "message": "सबसे बड़ा प्रोडक्टिविटी हैक: जवाबदेही"
+  },
+  "connecting": {
+    "message": "कनेक्ट हो रहा है..."
+  },
+  "continueWithGoogle": {
+    "message": "Google के साथ जारी रखें"
+  },
+  "syncing": {
+    "message": "सिंक हो रहा है..."
+  },
+  "privateModeActive": {
+    "message": "प्राइवेट मोड चालू है"
+  },
+  "privateModeDesc": {
+    "message": "प्राइवेट मोड में, आपके आंकड़े शेयर नहीं होते, लेकिन आप दोस्तों का डेटा भी नहीं देख सकते। प्राइवेट रहकर भी दोस्तों का डेटा देखने के लिए प्रीमियम लें!"
+  },
+  "goPublicToAccess": {
+    "message": "एक्सेस के लिए पब्लिक करें"
+  },
+  "upgradeToPremium": {
+    "message": "प्रीमियम में अपग्रेड करें"
+  },
+  "addFriendsToCompete": {
+    "message": "मिलकर फ़ोकस करने और मुकाबला करने के लिए दोस्तों को जोड़ें।"
+  },
+  "unrestrict": {
+    "message": "प्रतिबंध हटाएं"
+  },
+  "restrict": {
+    "message": "प्रतिबंधित करें"
+  },
+  "unblock": {
+    "message": "ब्लॉक हटाएं"
+  },
+  "block": {
+    "message": "ब्लॉक करें"
+  },
+  "remove": {
+    "message": "हटाएं"
+  },
+  "signingOut": {
+    "message": "साइन आउट हो रहा है..."
+  },
+  "signOut": {
+    "message": "साइन आउट करें"
+  },
+  "totalCommunityHours": {
+    "message": "कम्युनिटी के कुल घंटे"
+  },
+  "activeSample": {
+    "message": "एक्टिव लोग"
+  },
+  "loadingGlobalInsights": {
+    "message": "ग्लोबल डेटा लोड हो रहा है..."
+  },
+  "noDataForToday": {
+    "message": "आज के लिए अभी कोई डेटा नहीं है।"
+  },
+  "rules": {
+    "message": "नियम"
+  },
+  "general": {
+    "message": "सामान्य"
+  },
+  "activeRules": {
+    "message": "चालू नियम"
+  },
+  "importRules": {
+    "message": "नियम इम्पोर्ट करें"
+  },
+  "createRule": {
+    "message": "नियम बनाएं"
+  },
+  "newRule": {
+    "message": "नया नियम"
+  },
+  "website": {
+    "message": "वेबसाइट"
+  },
+  "websites": {
+    "message": "वेबसाइटें"
+  },
+  "blockNow": {
+    "message": "अभी ब्लॉक करें"
+  },
+  "scheduled": {
+    "message": "शेड्यूल किया गया"
+  },
+  "sessionLimit": {
+    "message": "सेशन की सीमा"
+  },
+  "manualTimer": {
+    "message": "मैनुअल टाइमर"
+  },
+  "challengeGate": {
+    "message": "चैलेंज"
+  },
+  "interruptMode": {
+    "message": "इंटरप्ट मोड"
+  },
+  "activeState": {
+    "message": "चालू"
+  },
+  "pausedState": {
+    "message": "रोका गया"
+  },
+  "noRulesDefined": {
+    "message": "कोई नियम नहीं बना है"
+  },
+  "createRulesDesc": {
+    "message": "वेबसाइट्स पर सीमाएं और ब्लॉक लगाने के लिए नियम बनाएं।"
+  },
+  "createFirstRule": {
+    "message": "अपना पहला नियम बनाएं"
+  },
+  "strictMode": {
+    "message": "स्ट्रिक्ट मोड"
+  },
+  "disablingInSecs": {
+    "message": "$SECONDS$ सेकंड में बंद किया जा रहा है...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "फ़ोकस के दौरान सीमाएं नहीं हटा सकते"
+  },
+  "safeSearch": {
+    "message": "सेफ़ सर्च (Safe Search)"
+  },
+  "enforceSafeSearch": {
+    "message": "सर्च इंजन पर सेफ़ सर्च लागू करें"
+  },
+  "notifications": {
+    "message": "नोटिफ़िकेशन"
+  },
+  "alertWhenLimitReached": {
+    "message": "लिमिट पूरी होने पर अलर्ट करें"
+  },
+  "dataTitle": {
+    "message": "डेटा"
+  },
+  "exportData": {
+    "message": "डेटा एक्सपोर्ट करें"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Pro प्लान एक्टिव है"
+  },
+  "thanksSupportingFocus": {
+    "message": "Focus को सपोर्ट करने के लिए धन्यवाद!"
+  },
+  "manageBilling": {
+    "message": "बिलिंग मैनेज करें"
+  },
+  "superchargeFocus": {
+    "message": "अपने फ़ोकस को सुपरचार्ज करें।"
+  },
+  "premiumSubtitle": {
+    "message": "अपना समय वापस पाने के लिए अनलिमिटेड जवाबदेही, कस्टम साउंड्स और एडवांस फ़ीचर्स अनलॉक करें।"
+  },
+  "monthly": {
+    "message": "हर महीने"
+  },
+  "yearly": {
+    "message": "सालाना"
+  },
+  "save50": {
+    "message": "50% बचाएं"
+  },
+  "mostPopular": {
+    "message": "सबसे लोकप्रिय"
+  },
+  "sweetSpot": {
+    "message": "वार्षिक प्लान"
+  },
+  "perMonth": {
+    "message": "/ महीना"
+  },
+  "billedAnnually": {
+    "message": "सालाना $AMOUNT$ का बिल",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "छात्रों और प्रोफेशनल्स के लिए बेस्ट। एक कप कॉफ़ी से भी कम कीमत में।"
+  },
+  "everythingInFree": {
+    "message": "फ़्री की सभी सुविधाओं के साथ:"
+  },
+  "startPremium": {
+    "message": "$PLAN$ प्रीमियम शुरू करें",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "वन-टाइम ख़रीदारी"
+  },
+  "oneTimePayment": {
+    "message": "एकमुश्त भुगतान"
+  },
+  "lifetimeDesc": {
+    "message": "सब्सक्रिप्शन पसंद नहीं? एक बार पैसे चुकाएं और हमेशा के लिए Focus Premium आपका।"
+  },
+  "includes": {
+    "message": "शामिल हैं:"
+  },
+  "allFeaturesForever": {
+    "message": "सभी प्रीमियम फ़ीचर्स हमेशा के लिए"
+  },
+  "neverPayFees": {
+    "message": "कभी दोबारा हर महीने या साल के पैसे न दें"
+  },
+  "freeUpgrades": {
+    "message": "भविष्य के सभी बड़े अपडेट फ़्री"
+  },
+  "getLifetimeReturn": {
+    "message": "लाइफ़टाइम एक्सेस पाएं"
+  },
+  "guarantee7Day": {
+    "message": "7-दिन की गारंटी"
+  },
+  "guaranteeDesc": {
+    "message": "अगर संतुष्ट नहीं हैं, तो 100% पैसे वापस, बिना कोई सवाल पूछे।"
+  },
+  "cancelAnytime": {
+    "message": "कभी भी कैंसिल करें"
+  },
+  "cancelDesc": {
+    "message": "ऐप से ही आसानी से वापस फ़्री प्लान पर आ सकते हैं।"
+  },
+  "faq": {
+    "message": "अक्सर पूछे जाने वाले सवाल"
+  },
+  "stillHaveQuestions": {
+    "message": "क्या अभी भी कोई सवाल है?"
+  },
+  "weAreSmallTeam": {
+    "message": "हम एक छोटी सी टीम हैं जो आपकी परवाह करती है। कभी भी हमसे संपर्क करें।"
+  },
+  "letsChat": {
+    "message": "आइए बात करें"
+  },
+  "termsOfService": {
+    "message": "सेवा की शर्तें"
+  },
+  "privacyPolicy": {
+    "message": "प्राइवेसी पॉलिसी"
+  },
+  "fairUsage": {
+    "message": "उचित उपयोग"
+  },
+  "billingSecurely": {
+    "message": "बिलिंग सुरक्षित रूप से Dodo द्वारा की जाती है। टैक्स अपने आप जुड़ जाते हैं।"
+  },
+  "unlimitedFriends": {
+    "message": "अनलिमिटेड दोस्त"
+  },
+  "unlimitedFriendsDesc": {
+    "message": "अपने लीडरबोर्ड पर 10+ दोस्तों को जगह दें"
+  },
+  "privatePeek": {
+    "message": "प्राइवेट रहकर देखें"
+  },
+  "privatePeekDesc": {
+    "message": "प्राइवेट रहें लेकिन फिर भी दोस्तों का डेटा देखते रहें"
+  },
+  "unlimitedRules": {
+    "message": "अनलिमिटेड नियम"
+  },
+  "unlimitedRulesDesc": {
+    "message": "अपनी ज़रूरत के हिसाब से जटिल नियम बनाएं"
+  },
+  "customSounds": {
+    "message": "कस्टम साउंड्स"
+  },
+  "customSoundsDesc": {
+    "message": "फ़ोकस के लिए अपनी पसंद की MP3 अपलोड करें"
+  },
+  "strictModeDesc": {
+    "message": "खुद को लॉक करें; नियम आसानी से तोड़ नहीं पाएंगे"
+  },
+  "pomodoro": {
+    "message": "पोमोडोरो (Pomodoro)"
+  },
+  "history": {
+    "message": "हिस्ट्री"
+  },
+  "settingsTitle": {
+    "message": "सेटिंग्स"
+  },
+  "breakTime": {
+    "message": "ब्रेक का समय"
+  },
+  "ready": {
+    "message": "तैयार?"
+  },
+  "pause": {
+    "message": "रोकें"
+  },
+  "startSessionPlay": {
+    "message": "सेशन शुरू करें"
+  },
+  "noFocusHistory": {
+    "message": "अभी कोई फ़ोकस हिस्ट्री नहीं है"
+  },
+  "completedSessionsAppearHere": {
+    "message": "आपके पूरे किए हुए सेशन यहाँ दिखेंगे"
+  },
+  "todayLabel": {
+    "message": "आज"
+  },
+  "yesterdayLabel": {
+    "message": "कल (बीता हुआ)"
+  },
+  "sessionStr": {
+    "message": "सेशन"
+  },
+  "sessionsStr": {
+    "message": "सेशन"
+  },
+  "hourShort": {
+    "message": "घंटे"
+  },
+  "minShort": {
+    "message": "मिनट"
+  },
+  "elapsedShort": {
+    "message": "बीत गया"
+  },
+  "sessionDurations": {
+    "message": "सेशन का समय"
+  },
+  "focusMin": {
+    "message": "फ़ोकस (मिनट)"
+  },
+  "breakMin": {
+    "message": "ब्रेक (मिनट)"
+  },
+  "focusSoundscapes": {
+    "message": "फ़ोकस साउंड्स"
+  },
+  "volume": {
+    "message": "वॉल्यूम (आवाज़)"
+  },
+  "soundSelection": {
+    "message": "साउंड चुनें"
+  },
+  "uploadMp3": {
+    "message": "MP3 अपलोड करें"
+  },
+  "focusModeRules": {
+    "message": "फ़ोकस मोड के नियम"
+  },
+  "blockAllExcept": {
+    "message": "इनके अलावा सब ब्लॉक करें"
+  },
+  "allowedSitesList": {
+    "message": "अल्लॉउड साइटें"
+  },
+  "requiredForStrict": {
+    "message": "स्ट्रिक्ट मोड के लिए ज़रूरी"
+  },
+  "allowedSitesDescText": {
+    "message": "ये साइटें फ़ोकस सेशन के दौरान चलाई जा सकेंगी।"
+  },
+  "ruleNotFound": {
+    "message": "नियम नहीं मिला"
+  },
+  "ruleNotFoundDesc": {
+    "message": "शायद यह नियम हटा दिया गया है या सिंक हो रहा है।"
+  },
+  "backToUsageLimits": {
+    "message": "उपयोग की सीमा पर वापस जाएं"
+  },
+  "editRule": {
+    "message": "नियम एडिट करें"
+  },
+  "exportRule": {
+    "message": "नियम एक्सपोर्ट करें"
+  },
+  "deleteRule": {
+    "message": "नियम हटाएं"
+  },
+  "ruleName": {
+    "message": "नियम का नाम"
+  },
+  "ruleNamePlaceholder": {
+    "message": "उदा., काम के समय सोशल मीडिया बंद"
+  },
+  "ruleEnabled": {
+    "message": "नियम चालू है"
+  },
+  "websitesAdded": {
+    "message": "$COUNT$ जुड़ गए",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "डोमेन जोड़ें (उदा. twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "ब्लॉकिंग ट्रिगर"
+  },
+  "instantZeroAccess": {
+    "message": "पूरी तरह ब्लॉक"
+  },
+  "scheduledBlocking": {
+    "message": "शेड्यूल किया गया ब्लॉक"
+  },
+  "timeBasedRestriction": {
+    "message": "समय आधारित पाबंदी"
+  },
+  "timeTo": {
+    "message": "से"
+  },
+  "sunExt": {
+    "message": "रवि"
+  },
+  "monExt": {
+    "message": "सोम"
+  },
+  "tueExt": {
+    "message": "मंगल"
+  },
+  "wedExt": {
+    "message": "बुध"
+  },
+  "thuExt": {
+    "message": "गुरु"
+  },
+  "friExt": {
+    "message": "शुक्र"
+  },
+  "satExt": {
+    "message": "शनि"
+  },
+  "dailyAllowance": {
+    "message": "दैनिक छूट"
+  },
+  "maxTimePerVisit": {
+    "message": "हर बार देखने का अधिकतम समय"
+  },
+  "durationMin": {
+    "message": "अवधि (मिनट)"
+  },
+  "cooldownMin": {
+    "message": "कूलडाउन (मिनट)"
+  },
+  "promptTimeOpen": {
+    "message": "खोलने पर समय पूछें"
+  },
+  "overuseReminder": {
+    "message": "ज़्यादा इस्तेमाल की याद दिलाना"
+  },
+  "nudgeNoBlock": {
+    "message": "बिना ब्लॉक किए याद दिलाएं"
+  },
+  "firstReminderAfter": {
+    "message": "पहली याद इसके बाद"
+  },
+  "overuseDesc": {
+    "message": "आपको आपकी तय लिमिट याद दिलाने के लिए एक हल्का नोटिफ़िकेशन आएगा, बिना साइट ब्लॉक किए।"
+  },
+  "typeSentencesToEnter": {
+    "message": "एक्सेस के लिए यह वाक्य टाइप करें"
+  },
+  "addSentence": {
+    "message": "नया वाक्य जोड़ें"
+  },
+  "randomFocusChecks": {
+    "message": "रैंडम फ़ोकस चेक"
+  },
+  "everyMin": {
+    "message": "हर (मिनट)"
+  },
+  "waitSec": {
+    "message": "प्रतीक्षा (सेकंड)"
+  },
+  "blockingBehavior": {
+    "message": "ब्लॉकिंग के तरीके"
+  },
+  "closeTab": {
+    "message": "टैब बंद कर दें"
+  },
+  "redirectUrl": {
+    "message": "इस URL पर भेज दें"
+  },
+  "showOverlay": {
+    "message": "स्क्रीन पर ब्लॉक ओवरले दिखाएं"
+  },
+  "blockRequest": {
+    "message": "रिक्वेस्ट ही ब्लॉक करें (DNR)"
+  },
+  "browserNative": {
+    "message": "ब्राउज़र नेटिव"
+  },
+  "usersReport": {
+    "message": "$USER$ की रिपोर्ट",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "कुल रिकॉर्ड किया गया समय"
+  },
+  "attentionDistribution": {
+    "message": "किन साइटों पर ध्यान दिया"
+  },
+  "focusStr": {
+    "message": "फ़ोकस"
+  },
+  "nativeApp": {
+    "message": "नेटिव ऐप"
+  },
+  "joinTop1": {
+    "message": "टॉप 1% में शामिल हों"
+  },
+  "scanToGetFocus": {
+    "message": "Focus पाने के लिए स्कैन करें\nअपना समय वापस लें"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "जब तक आप अपनी रोज़ की आदतें नहीं बदलते, जिंदगी नहीं बदलती।"
+  },
+  "quote2": {
+    "message": "अपने काम पर ध्यान दें, भटकावों को दूर रखें।"
+  },
+  "quote3": {
+    "message": "आपका कल इस बात पर निर्भर करता है कि आप आज क्या करते हैं।"
+  },
+  "quote4": {
+    "message": "सिर्फ़ व्यस्त न रहें, कुछ प्रोडक्टिव काम करें।"
+  },
+  "quote5": {
+    "message": "अनुशासन का मतलब है कि जो आपको अभी चाहिए और जो आपको असल में चाहिए, उसमें से सही को चुनना।"
+  },
+  "deepWorkNotAllowed": {
+    "message": "डीप वर्क मोड चालू है। यह साइट आपके काम की चीज़ों में शामिल नहीं है।"
+  },
+  "forcedCooldown": {
+    "message": "यह साइट अभी कूलडाउन (ब्रेक) पर है।"
+  },
+  "blockedByRules": {
+    "message": "यह साइट आपके फ़ोकस नियमों की वजह से ब्लॉक है।"
+  },
+  "blockedByRuleName": {
+    "message": "इस नियम ने ब्लॉक किया: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "मुझे घबराहट हो रही है, काम सेव करने के लिए बस 15 सेकंड दें"
+  },
+  "challenge1": {
+    "message": "मैं अपनी मर्जी से इस साइट को चला रहा हूँ।"
+  },
+  "challenge2": {
+    "message": "फ़ोकस मेरा सबसे कीमती हथियार है।"
+  },
+  "challenge3": {
+    "message": "मैं यहाँ जो भी समय बिताऊंगा, उसे ध्यान में रखूंगा।"
+  },
+  "mindfulIntervention": {
+    "message": "माइंडफुलनेस चेक"
+  },
+  "confirmIntention": {
+    "message": "$DOMAIN$ पर जाने से पहले, नीचे लिखा वाक्य टाइप करके अपना इरादा बताएं।",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "यहां टाइप करना शुरू करें..."
+  },
+  "cancelAndLeave": {
+    "message": "कैंसिल करें और बाहर आएं"
+  },
+  "unlockAccess": {
+    "message": "पहुंच अनलॉक करें"
+  },
+  "unlocking": {
+    "message": "अनलॉक किया जा रहा है..."
+  },
+  "setIntention": {
+    "message": "इरादा पक्का करें"
+  },
+  "howMuchTimeNeeded": {
+    "message": "आपको सच में $DOMAIN$ पर कितना समय चाहिए?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 मिनट"
+  },
+  "min15": {
+    "message": "15 मिनट"
+  },
+  "min30": {
+    "message": "30 मिनट"
+  },
+  "hour1": {
+    "message": "1 घंटा"
+  },
+  "startSession": {
+    "message": "सत्र शुरू करें"
+  },
+  "nevermindLeave": {
+    "message": "रहने दो, इस साइट को छोड़ते हैं।"
+  },
+  "committing": {
+    "message": "अप्लाई किया जा रहा है..."
+  },
+  "prepareBreathe": {
+    "message": "तैयार हो जाएं"
+  },
+  "flowInterrupted": {
+    "message": "काम में रुकावट"
+  },
+  "breatheSubtitle": {
+    "message": "स्क्रीन से नज़र हटाएँ। अपनी आँखों को थोड़ा आराम दें। चलिए एक गहरी साँस लेते हैं।"
+  },
+  "breatheIn": {
+    "message": "सांस अंदर खींचें"
+  },
+  "breatheHold": {
+    "message": "रोकें"
+  },
+  "breatheOut": {
+    "message": "सांस छोड़ें"
+  },
+  "shareStats": {
+    "message": "आंकड़े शेयर करें"
+  },
+  "secShort": {
+    "message": "s"
+  },
+  "percentOfTotal": {
+    "message": "कुल का $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "faq1q": {
+    "message": "क्या पैसे वापस करने की गारंटी है?"
+  },
+  "faq1a": {
+    "message": "हां! हम बिना सवाल पूछे 7-दिन की मनी-बैक गारंटी देते हैं। बस हमें ईमेल करें।"
+  },
+  "faq2q": {
+    "message": "क्या मैं अपना सब्सक्रिप्शन रद्द कर सकता हूँ?"
+  },
+  "faq2a": {
+    "message": "बिल्कुल। आप अपने बिलिंग डैशबोर्ड से एक क्लिक से किसी भी समय रद्द कर सकते हैं।"
+  },
+  "faq3q": {
+    "message": "लाइफटाइम प्लान कैसे काम करता है?"
+  },
+  "faq3a": {
+    "message": "एक बार भुगतान करें, हमेशा के लिए प्रीमियम प्राप्त करें। इसमें भविष्य की कोई भी प्रीमियम सुवधिाएं शामिल होंगी।"
+  },
+  "faq4q": {
+    "message": "अगर मैं डाउनग्रेड करता हूँ तो मेरे डेटा का क्या होगा?"
+  },
+  "faq4a": {
+    "message": "आपके अतिरिक्त नियम और दोस्त सहेजे रहेंगे लेकिन तब तक अक्रिय रहेंगे जब तक आप फिर से अपग्रेड नहीं करते।"
+  },
+  "billingProcessedByPaddle": {
+    "message": "बिलिंग को सुरक्षित रूप से Dodo द्वारा प्रोसेस किया गया है। ग्लोबल टैक्स अपने आप हैंडल होते हैं।"
+  },
+  "todayFilter": {
+    "message": "आज"
+  },
+  "thisWeekFilter": {
+    "message": "इस हफ़्ते"
+  },
+  "thisMonthFilter": {
+    "message": "इस महीने"
+  },
+  "pomodoroTab": {
+    "message": "पोमोडोरो"
+  },
+  "historyTab": {
+    "message": "हिस्ट्री"
+  },
+  "settingsTab": {
+    "message": "सेटिंग्स"
+  },
+  "readyActionMsg": {
+    "message": "तैयार?"
+  },
+  "personalTab": {
+    "message": "अपना डेटा"
+  },
+  "friendsTab": {
+    "message": "दोस्त"
+  },
+  "globalTab": {
+    "message": "ग्लोबल"
+  },
+  "rulesTab": {
+    "message": "नियम"
+  },
+  "safeSearchTab": {
+    "message": "सेफ़ सर्च"
+  },
+  "madeForDeepWork": {
+    "message": "डीप वर्क के लिए खास"
+  },
+  "privateModeFriendsNotice": {
+    "message": "प्राइवेट मोड में, आपके आंकड़े शेयर नहीं होते, लेकिन आप दोस्तों का डेटा भी नहीं देख सकते। प्राइवेट रहकर भी दोस्तों का डेटा देखने के लिए प्रीमियम लें!"
+  },
+  "lastWeekFilter": {
+    "message": "पिछले हफ़्ते"
+  },
+  "lastMonthFilter": {
+    "message": "पिछले महीने"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} हफ़्ते पहले"
+  },
+  "bgFocusControl": {
+    "message": "फ़ोकस कंट्रोल"
+  },
+  "bgBlockDomain": {
+    "message": "इस डोमेन को ब्लॉक करें"
+  },
+  "bgSetQuickLimit": {
+    "message": "जल्दी से दैनिक सीमा सेट करें"
+  },
+  "bg15Minutes": {
+    "message": "15 मिनट"
+  },
+  "bg30Minutes": {
+    "message": "30 मिनट"
+  },
+  "bg1Hour": {
+    "message": "1 घंटा"
+  },
+  "bgOpenDashboard": {
+    "message": "फ़ोकस डैशबोर्ड खोलें"
+  },
+  "bgSiteBlocked": {
+    "message": "साइट ब्लॉक कर दी गई"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "{domain} को आपकी ब्लॉक लिस्ट में डाल दिया गया है।"
+  },
+  "bgLimitSet": {
+    "message": "सीमा सेट हो गई"
+  },
+  "bgLimitSetMsg": {
+    "message": "{domain} के लिए {minutes} मिनट की लिमिट सेट हो गई।"
+  },
+  "bgBreakComplete": {
+    "message": "ब्रेक पूरा हुआ"
+  },
+  "bgFocusSessionComplete": {
+    "message": "फ़ोकस सेशन पूरा हुआ"
+  },
+  "bgTimeGetBack": {
+    "message": "वापस काम पर लगने का समय!"
+  },
+  "bgGreatJobSession": {
+    "message": "बहुत बढ़िया! आपका {mode} सेशन खत्म हो गया है। अब ब्रेक लें।"
+  },
+  "bgOveruseReminder": {
+    "message": "ज़्यादा इस्तेमाल की याद"
+  },
+  "bgSpentOverMinutes": {
+    "message": "आपने {domain} पर {minutes} मिनट से ज़्यादा समय बिता दिया है।"
+  },
+  "csQuote1": {
+    "message": "जब तक आप दैनिक रूप से कुछ नहीं बदलते, आप अपना जीवन नहीं बदलेंगे।"
+  },
+  "csQuote2": {
+    "message": "अपनी विकर्षणों को भूखा रखें, अपने फ़ोकस को खिलाएं।"
+  },
+  "csQuote3": {
+    "message": "आपका भविष्य इस बात पर निर्भर करता है कि आप आज क्या करते हैं, कल नहीं।"
+  },
+  "csQuote4": {
+    "message": "व्यस्त रहने के बजाय उत्पादक होने पर ध्यान केंद्रित करें।"
+  },
+  "csQuote5": {
+    "message": "अनुशासन वह चुनना है जो आप अभी चाहते हैं और जो आप सबसे ज्यादा चाहते हैं।"
+  },
+  "csDeepWorkActive": {
+    "message": "डीप वर्क मोड सक्रिय है। यह साइट आपकी अनुमति प्राप्त सूची में नहीं है।"
+  },
+  "csSiteForcedCooldown": {
+    "message": "यह साइट एक मजबूर कूलडाउन पर है।"
+  },
+  "csSiteBlockedRules": {
+    "message": "यह साइट वर्तमान में आपके फ़ोकस नियमों द्वारा ब्लॉक की गई है।"
+  },
+  "csBlockedByRule": {
+    "message": "नियम द्वारा ब्लॉक किया गया: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "मुझे घबराहट हो रही है, काम बचाने के लिए 15 सेकंड देखने दें"
+  },
+  "csIntent1": {
+    "message": "मैं जानबूझकर इस साइट का उपयोग करना चुन रहा हूँ।"
+  },
+  "csIntent2": {
+    "message": "मेरा फ़ोकस मेरा सबसे मूल्यवान संसाधन है।"
+  },
+  "csIntent3": {
+    "message": "मैं यहाँ बिताए गए समय के प्रति सचेत रहूँगा।"
+  },
+  "csMindfulIntervention": {
+    "message": "सचेत हस्तक्षेप"
+  },
+  "csConfirmIntent": {
+    "message": "{domain} पर आगे बढ़ने से पहले, नीचे दिए गए वाक्यांश को टाइप करके अपने इरादे की पुष्टि करें।"
+  },
+  "csStartTyping": {
+    "message": "यहां टाइप करना शुरू करें..."
+  },
+  "csCancelLeave": {
+    "message": "रद्द करें और छोड़ें"
+  },
+  "csUnlockAccess": {
+    "message": "अनलॉक एक्सेस"
+  },
+  "csUnlocking": {
+    "message": "अनलॉक किया जा रहा है..."
+  },
+  "csSetIntention": {
+    "message": "इरादा तय करें"
+  },
+  "csTimeNeeded": {
+    "message": "आपको वास्तव में {domain} पर कितना समय चाहिए?"
+  },
+  "cs5Min": {
+    "message": "5 मिनट"
+  },
+  "cs15Min": {
+    "message": "15 मिनट"
+  },
+  "cs30Min": {
+    "message": "30 मिनट"
+  },
+  "cs1Hour": {
+    "message": "1 घंटा"
+  },
+  "csStartSession": {
+    "message": "सत्र शुरू करें"
+  },
+  "csNevermindLeave": {
+    "message": "रहने दो, साइट छोड़ दो।"
+  },
+  "csCommitting": {
+    "message": "प्रतिबद्ध किया जा रहा है..."
+  },
+  "csPrepare": {
+    "message": "तैयारी करें"
+  },
+  "csFlowInterrupted": {
+    "message": "प्रवाह बाधित"
+  },
+  "csLookAway": {
+    "message": "स्क्रीन से दूर देखें। अपनी आँखों को आराम दें। चलिए एक गहरी सांस लेते हैं।"
+  },
+  "csBreatheIn": {
+    "message": "सांस अंदर लें"
+  },
+  "csHold": {
+    "message": "रुकें"
+  },
+  "csBreatheOut": {
+    "message": "सांस छोड़ें"
+  },
+  "generalTab": {
+    "message": "सामान्य"
+  },
+  "safeSearchDesc": {
+    "message": "Google, Bing, और YouTube पर सेफ़ सर्च (Safe Search) लागू करें।"
+  },
+  "usageStatsTab": {
+    "message": "उपयोग के आंकड़े"
+  },
+  "usageLimitsTab": {
+    "message": "उपयोग की सीमा"
+  },
+  "deepWorkTab": {
+    "message": "डीप वर्क"
+  },
+  "readyToFocus": {
+    "message": "तैयार?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "फ़ोकस के दौरान लिमिट बंद नहीं कर सकते"
+  },
+  "unlockFor5Min": {
+    "message": "5 मिनट के लिए अनलॉक करें ($0.50)"
+  },
+  "googleDocsPlaceholder": {
+    "message": "docs.google.com"
+  },
+  "premiumFeatureTitle": {
+    "message": "प्रीमियम फ़ीचर"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "इस फ़ीचर के लिए प्रीमियम सब्सक्रिप्शन चाहिए।"
+  },
+  "okBtn": {
+    "message": "ओके (OK)"
+  },
+  "sessionLabel": {
+    "message": "सेशन"
+  },
+  "sessionsLabel": {
+    "message": "सेशन"
+  },
+  "activeDots": {
+    "message": "एक्टिव..."
+  },
+  "paused": {
+    "message": "रोका गया"
+  },
+  "elapsed": {
+    "message": "बीत गया"
+  },
+  "allowedSites": {
+    "message": "अल्लॉउड साइटें"
+  },
+  "requiredForStrictMode": {
+    "message": "स्ट्रिक्ट मोड के लिए ज़रूरी"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com, notion.so"
+  },
+  "allowedSitesDesc": {
+    "message": "स्ट्रिक्ट मोड में बस इन्हीं साइटों को खुलने की इजाज़त होगी।"
+  },
+  "strictModeLabel": {
+    "message": "स्ट्रिक्ट मोड"
+  },
+  "ruleNameLabel": {
+    "message": "नियम का नाम"
+  },
+  "eGRuleName": {
+    "message": "उदा. काम के घंटे"
+  },
+  "addedLabel": {
+    "message": "जमा किया गया"
+  },
+  "addDomainOrPattern": {
+    "message": "डोमेन या पैटर्न डालें..."
+  },
+  "toWord": {
+    "message": "से"
+  },
+  "usageLimit": {
+    "message": "इस्तेमाल की सीमा"
+  },
+  "minAbbr": {
+    "message": "मिनट"
+  },
+  "promptForTimeOnOpen": {
+    "message": "खोलने पर समय पूछें"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "बिना ब्लॉक किए टोकें"
+  },
+  "gentleReminderDesc": {
+    "message": "सही राह पर रहने के लिए एक हल्का अनुस्मारक।"
+  },
+  "urlPlaceholder": {
+    "message": "example.com"
+  },
+  "focusAppTitle": {
+    "message": "फ़ोकस ऐप"
+  },
+  "joinTop1Percent": {
+    "message": "टॉप 1% काम के प्रति ईमानदार लोगों में शामिल हों।"
+  },
+  "takeBackYourTime": {
+    "message": "एडवांस फ़ोकस टूल्स की मदद से अपना समय वापस पाएं।"
+  },
+  "languageSettings": {
+    "message": "भाषा"
+  },
+  "appLanguage": {
+    "message": "ऐप की भाषा"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "अपनी पसंद की भाषा चुनें।"
+  },
+  "focusVersionLabel": {
+    "message": "फ़ोकस वर्ज़न"
+  },
+  "removeTitle": {
+    "message": "हटाएं"
+  },
+  "paymentGatewayLoading": {
+    "message": "पेमेंट गेटवे लोड हो रहा है, कृपया थोड़ा इंतज़ार करें।"
+  },
+  "yesterdayFilter": {
+    "message": "कल"
+  },
+  "set": {
+    "message": "सेट"
+  },
+  "go": {
+    "message": "जाओ!!"
+  },
+  "active": {
+    "message": "एक्टिव"
+  },
+  "extensionDescription": {
+    "message": "वेबसाइट ब्लॉकर और टाइम ट्रैकर ताकि आप ध्यान भटकाने वाली साइट्स ब्लॉक कर सकें, केंद्रित रहें और स्क्रीन टाइम प्रबंधित करें।"
+  },
+  "taskPlaceholder": {
+    "message": "आप किस पर काम कर रहे हैं? (वैकल्पिक)"
+  },
+  "uninstallProtection": {
+    "message": "अनइंस्टॉल सुरक्षा"
+  },
+  "uninstallProtectionActive": {
+    "message": "अनइंस्टॉल सुरक्षा सक्रिय है (व्यवस्थापक द्वारा स्थापित)"
+  },
+  "uninstallProtectionDesc": {
+    "message": "एक्सटेंशन को गलती से या आवेगी रूप से हटाने से रोकें"
+  },
+  "inviteShareMessage": {
+    "message": "Focus Shield पर मेरे साथ जुड़ें\n\nFocus Shield एक वेबसाइट ब्लॉकर और टाइम ट्रैकर क्रोम एक्सटेंशन है। यह आपको फ़ोकस रहने और डूमस्क्रॉलिंग से बचने में मदद करता है।\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nइनवाइट कोड: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} घंटे"
+  },
+  "speechHour": {
+    "message": "{count} घंटा"
+  },
+  "speechMinutes": {
+    "message": "{count} मिनट"
+  },
+  "speechMinute": {
+    "message": "{count} मिनट"
+  },
+  "speechSeconds": {
+    "message": "{count} सेकंड"
+  },
+  "speechSecond": {
+    "message": "{count} सेकंड"
+  },
+  "speechStartingFocus": {
+    "message": "{duration} का फोकस सत्र शुरू हो रहा है।"
+  },
+  "speechFocusEndingSoon": {
+    "message": "आपका फोकस सत्र जल्द ही समाप्त हो रहा है। क्या आप इसे दस मिनट बढ़ाना चाहेंगे या अपना ब्रेक शुरू करेंगे?"
+  },
+  "speechFocusCompleted": {
+    "message": "बहुत बढ़िया। फोकस सत्र पूरा हुआ।"
+  },
+  "speechFocusExtended": {
+    "message": "आपका फोकस सत्र {duration} बढ़ा दिया गया है।"
+  },
+  "speechShortBreakStarted": {
+    "message": "{duration} का छोटा ब्रेक शुरू हुआ।"
+  },
+  "speechLongBreakStarted": {
+    "message": "{duration} का लंबा ब्रेक शुरू हुआ।"
+  },
+  "speechBreakEndedStartNext": {
+    "message": "ब्रेक खत्म हो गया है। अगला फोकस सत्र शुरू करें।"
+  },
+  "speechBreakEndedReminder": {
+    "message": "आप कहाँ हैं? ब्रेक खत्म हो गया है। {duration} का अगला फोकस सत्र शुरू करें।"
+  },
+  "speechFocusPaused": {
+    "message": "फोकस सत्र रुक गया।"
+  },
+  "speechFocusResumed": {
+    "message": "फोकस सत्र फिर से शुरू हुआ।"
+  },
+  "speechFocusCancelled": {
+    "message": "फोकस सत्र रद्द किया गया।"
+  },
+  "speechTimerReset": {
+    "message": "टाइमर रीसेट किया गया।"
+  },
+  "voiceNotifications": {
+    "message": "आवाज़ सूचनाएं"
+  },
+  "enableVoiceNotifications": {
+    "message": "आवाज़ सूचनाएं सक्षम करें"
+  },
+  "voiceSelection": {
+    "message": "आवाज़ चयन"
+  },
+  "defaultVoice": {
+    "message": "डिफ़ॉल्ट सिस्टम आवाज़"
+  },
+  "rateExperience": {
+    "message": "अपना अनुभव रेट करें:"
+  }
+}

@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "блокировщик сайтов и таймер"
+  },
+  "accessRestricted": {
+    "message": "Доступ ограничен"
+  },
+  "deepWorkActiveBlock": {
+    "message": "Режим глубокой концентрации активен. Чтобы вы не отвлекались, доступ к развлекательным ресурсам временно ограничен."
+  },
+  "dailyLimitReached": {
+    "message": "Вы исчерпали дневной лимит для $DOMAIN$. Время сделать перерыв!",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "Сайт $DOMAIN$ заблокирован вашими правилами фокусировки.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "Закрыть вкладку"
+  },
+  "openDashboard": {
+    "message": "Открыть панель управления"
+  },
+  "usageStats": {
+    "message": "Статистика"
+  },
+  "usageLimits": {
+    "message": "Лимиты"
+  },
+  "deepWork": {
+    "message": "Концентрация"
+  },
+  "preparingShare": {
+    "message": "Подготовка..."
+  },
+  "focusInterruption": {
+    "message": "Перерыв в фокусе"
+  },
+  "accessDenied": {
+    "message": "Доступ ограничен"
+  },
+  "siteStrictlyBlocked": {
+    "message": "Этот сайт строго заблокирован без возможности исключений."
+  },
+  "siteRestrictedFocus": {
+    "message": "Вы пытаетесь открыть $DOMAIN$. Этот ресурс временно ограничен, чтобы помочь вам сосредоточиться.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "Вернуться к работе"
+  },
+  "emergencyAccess": {
+    "message": "Экстренный доступ (5 мин)"
+  },
+  "typeSentence": {
+    "message": "Введите: «$SENTENCE$»",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "Введите текст здесь..."
+  },
+  "unlockFor5Mins": {
+    "message": "Разблокировать на 5 минут"
+  },
+  "whyOpeningThis": {
+    "message": "Какова цель вашего визита на этот сайт?"
+  },
+  "reasonStudy": {
+    "message": "Учеба и работа"
+  },
+  "reasonBreak": {
+    "message": "Перерыв"
+  },
+  "reasonHabit": {
+    "message": "Автоматическая привычка"
+  },
+  "selectTimePeriod": {
+    "message": "Выберите период"
+  },
+  "periodThisWeek": {
+    "message": "На этой неделе"
+  },
+  "periodThisMonth": {
+    "message": "В этом месяце"
+  },
+  "periodToday": {
+    "message": "Сегодня"
+  },
+  "orPickARange": {
+    "message": "Или задайте диапазон дат"
+  },
+  "startDate": {
+    "message": "Дата начала"
+  },
+  "endDate": {
+    "message": "Дата окончания"
+  },
+  "addNewSite": {
+    "message": "Добавить сайт"
+  },
+  "domainName": {
+    "message": "Домен"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "addSite": {
+    "message": "Добавить"
+  },
+  "resetAllData": {
+    "message": "Сбросить все данные"
+  },
+  "resetDataWarning": {
+    "message": "Вы уверены, что хотите сбросить все данные? Это безвозвратно удалит вашу историю, списки сайтов и настройки."
+  },
+  "cancel": {
+    "message": "Отмена"
+  },
+  "confirm": {
+    "message": "Подтвердить"
+  },
+  "reviewAllowedSites": {
+    "message": "Разрешенные сайты"
+  },
+  "warningStr": {
+    "message": "Внимание:"
+  },
+  "focusModeWarningDesc": {
+    "message": "Режим фокусировки заблокирует все сайты, кроме добавленных в список разрешенных. Убедитесь, что все нужные ресурсы внесены, чтобы не прерывать рабочий процесс."
+  },
+  "blockAllSitesExcept": {
+    "message": "Блокировать все сайты, кроме:"
+  },
+  "allowedDomains": {
+    "message": "Разрешенные домены"
+  },
+  "atLeastOneRequired": {
+    "message": "Требуется хотя бы один домен"
+  },
+  "startFocusedSession": {
+    "message": "Начать сессию"
+  },
+  "premiumFeature": {
+    "message": "Премиум-функция"
+  },
+  "premiumFeatureDesc": {
+    "message": "Эта функция доступна только в версии Focus Premium. Обновите подписку, чтобы разблокировать совместную фокусировку, приватный режим, неограниченные правила, кастомные звуки и супер-строгий режим!"
+  },
+  "maybeLater": {
+    "message": "Позже"
+  },
+  "viewPremium": {
+    "message": "Посмотреть Премиум"
+  },
+  "newInvite": {
+    "message": "Новое приглашение"
+  },
+  "inviteFriends": {
+    "message": "Пригласить друзей"
+  },
+  "invitedYou": {
+    "message": "$USER$ приглашает вас!",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "Присоединяйтесь к совместной сессии, чтобы делиться прогрессом и мотивировать друг друга."
+  },
+  "decline": {
+    "message": "Отклонить"
+  },
+  "accepting": {
+    "message": "Принятие..."
+  },
+  "acceptInvite": {
+    "message": "Принять"
+  },
+  "haveInvitationCode": {
+    "message": "Есть код приглашения?"
+  },
+  "enterInviteCode": {
+    "message": "Введите код"
+  },
+  "apply": {
+    "message": "Применить"
+  },
+  "yourInviteCode": {
+    "message": "Ваш код приглашения"
+  },
+  "revokeNow": {
+    "message": "Отозвать"
+  },
+  "copyCode": {
+    "message": "Скопировать"
+  },
+  "duration": {
+    "message": "Длительность"
+  },
+  "minutes30": {
+    "message": "30 минут"
+  },
+  "hours6": {
+    "message": "6 часов"
+  },
+  "hours24": {
+    "message": "24 часа"
+  },
+  "days3": {
+    "message": "3 дня"
+  },
+  "days7": {
+    "message": "7 дней"
+  },
+  "generating": {
+    "message": "Создание..."
+  },
+  "generateInviteCode": {
+    "message": "Создать код"
+  },
+  "siteDetails": {
+    "message": "Детали сайта"
+  },
+  "today": {
+    "message": "Сегодня"
+  },
+  "dailyAvg": {
+    "message": "В среднем за день"
+  },
+  "weeklyTotal": {
+    "message": "Всего за неделю"
+  },
+  "monthlyEst": {
+    "message": "Прогноз на месяц"
+  },
+  "siteControls": {
+    "message": "Управление сайтом"
+  },
+  "blockSite": {
+    "message": "Заблокировать сайт"
+  },
+  "blockSiteDesc": {
+    "message": "Запретить доступ к этому домену"
+  },
+  "dailyLimit": {
+    "message": "Дневной лимит"
+  },
+  "dailyLimitDesc": {
+    "message": "Блокировать автоматически при превышении времени"
+  },
+  "off": {
+    "message": "Выкл"
+  },
+  "min": {
+    "message": "мин"
+  },
+  "stopTrackingDomain": {
+    "message": "Сбросить статистику сайта"
+  },
+  "enjoyingApp": {
+    "message": "Вам нравится приложение?"
+  },
+  "no": {
+    "message": "Не особо"
+  },
+  "yes": {
+    "message": "Да, супер!"
+  },
+  "thatsAmazing": {
+    "message": "Отлично!"
+  },
+  "rateAppDesc": {
+    "message": "Пожалуйста, уделите минуту, чтобы оценить нас в магазине расширений."
+  },
+  "ok": {
+    "message": "ОК"
+  },
+  "loveToImprove": {
+    "message": "Мы хотим стать лучше"
+  },
+  "improveDesc": {
+    "message": "Напишите, что нам стоит улучшить или исправить."
+  },
+  "personal": {
+    "message": "Личная"
+  },
+  "friends": {
+    "message": "Друзья"
+  },
+  "global": {
+    "message": "Глобальная"
+  },
+  "usageOverview": {
+    "message": "Обзор активности"
+  },
+  "activeHours": {
+    "message": "Активные часы"
+  },
+  "trendLine": {
+    "message": "Динамика"
+  },
+  "distributionPie": {
+    "message": "Распределение времени"
+  },
+  "noActivityData": {
+    "message": "Нет данных об активности"
+  },
+  "websiteUsage": {
+    "message": "Экранное время сайтов"
+  },
+  "manageAll": {
+    "message": "Управлять всеми"
+  },
+  "noSitesTracked": {
+    "message": "Статистика пока пуста"
+  },
+  "exploreWebDesc": {
+    "message": "Продолжайте пользоваться интернетом, и здесь появится аналитика."
+  },
+  "invite": {
+    "message": "Пригласить"
+  },
+  "updating": {
+    "message": "Обновление..."
+  },
+  "goPrivate": {
+    "message": "Скрыть профиль"
+  },
+  "goPublic": {
+    "message": "Сделать публичным"
+  },
+  "accountabilityHack": {
+    "message": "Взаимная поддержка — лучший способ оставаться продуктивным"
+  },
+  "connecting": {
+    "message": "Подключение..."
+  },
+  "continueWithGoogle": {
+    "message": "Войти через Google"
+  },
+  "syncing": {
+    "message": "Синхронизация..."
+  },
+  "privateModeActive": {
+    "message": "Приватный режим включен"
+  },
+  "privateModeDesc": {
+    "message": "В приватном режиме ваша статистика скрыта от друзей, но вы также не видите их прогресс. Перейдите на Премиум, чтобы сохранять конфиденциальность и оставаться в курсе успехов друзей!"
+  },
+  "goPublicToAccess": {
+    "message": "Сделайте профиль публичным для доступа"
+  },
+  "upgradeToPremium": {
+    "message": "Перейти на Премиум"
+  },
+  "addFriendsToCompete": {
+    "message": "Добавьте друзей, чтобы соревноваться и мотивировать друг друга!"
+  },
+  "unrestrict": {
+    "message": "Снять ограничение"
+  },
+  "restrict": {
+    "message": "Ограничить"
+  },
+  "unblock": {
+    "message": "Разблокировать"
+  },
+  "block": {
+    "message": "Заблокировать"
+  },
+  "remove": {
+    "message": "Удалить"
+  },
+  "signingOut": {
+    "message": "Выход..."
+  },
+  "signOut": {
+    "message": "Выйти"
+  },
+  "totalCommunityHours": {
+    "message": "Часов сфокусировано в сообществе"
+  },
+  "activeSample": {
+    "message": "Активные сессии"
+  },
+  "loadingGlobalInsights": {
+    "message": "Загрузка глобальной аналитики..."
+  },
+  "noDataForToday": {
+    "message": "На сегодня данных пока нет."
+  },
+  "rules": {
+    "message": "Правила"
+  },
+  "general": {
+    "message": "Общие"
+  },
+  "activeRules": {
+    "message": "Активные правила"
+  },
+  "importRules": {
+    "message": "Импортировать правила"
+  },
+  "createRule": {
+    "message": "Создать правило"
+  },
+  "newRule": {
+    "message": "Новое правило"
+  },
+  "website": {
+    "message": "Сайт"
+  },
+  "websites": {
+    "message": "Сайты"
+  },
+  "blockNow": {
+    "message": "Блокировать сейчас"
+  },
+  "scheduled": {
+    "message": "По расписанию"
+  },
+  "sessionLimit": {
+    "message": "Лимит сессии"
+  },
+  "manualTimer": {
+    "message": "Ручной таймер"
+  },
+  "challengeGate": {
+    "message": "Проверка концентрации"
+  },
+  "interruptMode": {
+    "message": "Режим предупреждений"
+  },
+  "activeState": {
+    "message": "Активно"
+  },
+  "pausedState": {
+    "message": "На паузе"
+  },
+  "noRulesDefined": {
+    "message": "Правила еще не настроены"
+  },
+  "createRulesDesc": {
+    "message": "Настройте правила, чтобы контролировать лимиты времени и автоблокировку отвлекающих сайтов."
+  },
+  "createFirstRule": {
+    "message": "Создать первое правило"
+  },
+  "strictMode": {
+    "message": "Строгий режим"
+  },
+  "disablingInSecs": {
+    "message": "Отключение через $SECONDS$ сек...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "Нельзя отключить лимиты во время фокусировки"
+  },
+  "safeSearch": {
+    "message": "Безопасный поиск"
+  },
+  "enforceSafeSearch": {
+    "message": "Принудительный безопасный поиск в поисковиках"
+  },
+  "notifications": {
+    "message": "Уведомления"
+  },
+  "alertWhenLimitReached": {
+    "message": "Уведомлять при достижении лимита"
+  },
+  "dataTitle": {
+    "message": "Данные"
+  },
+  "exportData": {
+    "message": "Экспортировать данные"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Премиум-план активен"
+  },
+  "thanksSupportingFocus": {
+    "message": "Спасибо за поддержку Focus!"
+  },
+  "manageBilling": {
+    "message": "Управление подпиской"
+  },
+  "superchargeFocus": {
+    "message": "Включите фокус на максимум."
+  },
+  "premiumSubtitle": {
+    "message": "Откройте неограниченную поддержку друзей, кастомные звуки и умные инструменты борьбы с прокрастинацией."
+  },
+  "monthly": {
+    "message": "Ежемесячно"
+  },
+  "yearly": {
+    "message": "Ежегодно"
+  },
+  "save50": {
+    "message": "Скидка 50%"
+  },
+  "mostPopular": {
+    "message": "Популярно"
+  },
+  "sweetSpot": {
+    "message": "Годовой план"
+  },
+  "perMonth": {
+    "message": "/ мес."
+  },
+  "billedAnnually": {
+    "message": "Списывается ежегодно: $AMOUNT$",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "Идеально для студентов и профессионалов. Дешевле чашки кофе."
+  },
+  "everythingInFree": {
+    "message": "Все функции бесплатной версии, а также:"
+  },
+  "startPremium": {
+    "message": "Начать подписку $PLAN$ Premium",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "Разовая покупка"
+  },
+  "oneTimePayment": {
+    "message": "Один платеж"
+  },
+  "lifetimeDesc": {
+    "message": "Не любите подписки? Оплатите один раз и получите пожизненный доступ к Focus Premium со всеми будущими обновлениями."
+  },
+  "includes": {
+    "message": "Включает:"
+  },
+  "allFeaturesForever": {
+    "message": "Все премиум-функции навсегда"
+  },
+  "neverPayFees": {
+    "message": "Никаких скрытых или регулярных платежей"
+  },
+  "freeUpgrades": {
+    "message": "Бесплатные обновления версий"
+  },
+  "getLifetimeReturn": {
+    "message": "Купить навсегда"
+  },
+  "guarantee7Day": {
+    "message": "7 дней гарантии возврата"
+  },
+  "guaranteeDesc": {
+    "message": "Не понравится — вернем всю сумму в течение 7 дней без лишних вопросов."
+  },
+  "cancelAnytime": {
+    "message": "Отмена в любой момент"
+  },
+  "cancelDesc": {
+    "message": "Вы можете в любое время вернуться на бесплатный тариф."
+  },
+  "faq": {
+    "message": "Часто задаваемые вопросы"
+  },
+  "stillHaveQuestions": {
+    "message": "Остались вопросы?"
+  },
+  "weAreSmallTeam": {
+    "message": "Мы — небольшая независимая команда. Напишите нам, и мы с радостью ответим."
+  },
+  "letsChat": {
+    "message": "Связаться с нами"
+  },
+  "termsOfService": {
+    "message": "Условия использования"
+  },
+  "privacyPolicy": {
+    "message": "Политика конфиденциальности"
+  },
+  "fairUsage": {
+    "message": "Правила честного использования"
+  },
+  "billingSecurely": {
+    "message": "Оплата безопасно обрабатывается Dodo. Налоги включены."
+  },
+  "moreThan10Friends": {
+    "message": "Более 10 друзей"
+  },
+  "moreThan10FriendsDesc": {
+    "message": "Добавьте более 10 друзей в список лидеров"
+  },
+  "pomodoroTimer": {
+    "message": "Таймер Помодоро"
+  },
+  "pomodoroTimerDesc": {
+    "message": "Кастомизация таймера Помодоро и подробный журнал фокуса"
+  },
+  "unlimitedRules": {
+    "message": "Безлимитные правила"
+  },
+  "unlimitedRulesDesc": {
+    "message": "Создавайте сколько угодно правил фокусировки"
+  },
+  "customSounds": {
+    "message": "Кастомные звуки"
+  },
+  "customSoundsDesc": {
+    "message": "Загружайте свои аудиофайлы в формате MP3 для фонового шума"
+  },
+  "strictModeDesc": {
+    "message": "Блокирует изменение настроек во время активной сессии"
+  },
+  "pomodoro": {
+    "message": "Помодоро"
+  },
+  "history": {
+    "message": "История"
+  },
+  "settingsTitle": {
+    "message": "Настройки"
+  },
+  "breakTime": {
+    "message": "Время перерыва"
+  },
+  "ready": {
+    "message": "Готовы начать?"
+  },
+  "pause": {
+    "message": "Пауза"
+  },
+  "startSessionPlay": {
+    "message": "Старт"
+  },
+  "noFocusHistory": {
+    "message": "История сессий пуста"
+  },
+  "completedSessionsAppearHere": {
+    "message": "Здесь будут отображаться ваши завершенные сессии фокусировки"
+  },
+  "todayLabel": {
+    "message": "Сегодня"
+  },
+  "yesterdayLabel": {
+    "message": "Вчера"
+  },
+  "sessionStr": {
+    "message": "сессия"
+  },
+  "sessionsStr": {
+    "message": "сессий"
+  },
+  "hourShort": {
+    "message": "ч."
+  },
+  "minShort": {
+    "message": "мин."
+  },
+  "elapsedShort": {
+    "message": "Прошло"
+  },
+  "sessionDurations": {
+    "message": "Длительность сессий"
+  },
+  "focusMin": {
+    "message": "Минуты фокуса"
+  },
+  "breakMin": {
+    "message": "Минуты отдыха"
+  },
+  "focusSoundscapes": {
+    "message": "Звуки для концентрации"
+  },
+  "volume": {
+    "message": "Громкость"
+  },
+  "soundSelection": {
+    "message": "Выбор звука"
+  },
+  "uploadMp3": {
+    "message": "Загрузить MP3"
+  },
+  "focusModeRules": {
+    "message": "Правила режима фокусировки"
+  },
+  "blockAllExcept": {
+    "message": "Блокировать все, кроме"
+  },
+  "allowedSitesList": {
+    "message": "Список разрешенных сайтов"
+  },
+  "requiredForStrict": {
+    "message": "Необходимо для строгого режима"
+  },
+  "allowedSitesDescText": {
+    "message": "Вы сможете посещать эти сайты во время фокусировки."
+  },
+  "ruleNotFound": {
+    "message": "Правило не найдено"
+  },
+  "ruleNotFoundDesc": {
+    "message": "Это правило могло быть удалено или еще не синхронизировалось."
+  },
+  "backToUsageLimits": {
+    "message": "Назад к лимитам"
+  },
+  "editRule": {
+    "message": "Редактировать правило"
+  },
+  "exportRule": {
+    "message": "Экспортировать"
+  },
+  "deleteRule": {
+    "message": "Удалить правило"
+  },
+  "ruleName": {
+    "message": "Название правила"
+  },
+  "ruleNamePlaceholder": {
+    "message": "Например: Работа без соцсетей"
+  },
+  "ruleEnabled": {
+    "message": "Правило активно"
+  },
+  "websitesAdded": {
+    "message": "Добавлено сайтов: $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "Введите домен (например, twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "Способ блокировки"
+  },
+  "instantZeroAccess": {
+    "message": "Мгновенная блокировка"
+  },
+  "scheduledBlocking": {
+    "message": "Блокировка по расписанию"
+  },
+  "timeBasedRestriction": {
+    "message": "Ограничение по времени"
+  },
+  "timeTo": {
+    "message": "до"
+  },
+  "sunExt": {
+    "message": "Вс"
+  },
+  "monExt": {
+    "message": "Пн"
+  },
+  "tueExt": {
+    "message": "Вт"
+  },
+  "wedExt": {
+    "message": "Ср"
+  },
+  "thuExt": {
+    "message": "Чт"
+  },
+  "friExt": {
+    "message": "Пт"
+  },
+  "satExt": {
+    "message": "Сб"
+  },
+  "dailyAllowance": {
+    "message": "Дневной лимит времени"
+  },
+  "maxTimePerVisit": {
+    "message": "Макс. время за одно посещение"
+  },
+  "durationMin": {
+    "message": "Длительность сессии (мин)"
+  },
+  "cooldownMin": {
+    "message": "Время перерыва (мин)"
+  },
+  "promptTimeOpen": {
+    "message": "Запрашивать цель и время при входе"
+  },
+  "overuseReminder": {
+    "message": "Напоминание о затянувшемся визите"
+  },
+  "nudgeNoBlock": {
+    "message": "Только напоминать, не блокировать"
+  },
+  "firstReminderAfter": {
+    "message": "Первое напоминание через:"
+  },
+  "overuseDesc": {
+    "message": "Мы покажем ненавязчивое фоновое уведомление о том, что вы засиделись на сайте, но не будем перекрывать доступ."
+  },
+  "typeSentencesToEnter": {
+    "message": "Защитные фразы для разблокировки"
+  },
+  "addSentence": {
+    "message": "Добавить фразу"
+  },
+  "randomFocusChecks": {
+    "message": "Случайные проверки осознанности"
+  },
+  "everyMin": {
+    "message": "Каждые (мин)"
+  },
+  "waitSec": {
+    "message": "Ожидание (сек)"
+  },
+  "blockingBehavior": {
+    "message": "Поведение при блокировке"
+  },
+  "closeTab": {
+    "message": "Закрывать вкладку"
+  },
+  "redirectUrl": {
+    "message": "Перенаправлять на URL"
+  },
+  "showOverlay": {
+    "message": "Показывать экран блокировки"
+  },
+  "blockRequest": {
+    "message": "Тихая блокировка запроса (DNR)"
+  },
+  "browserNative": {
+    "message": "Системные уведомления"
+  },
+  "usersReport": {
+    "message": "Отчет пользователя $USER$",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "Зафиксированное время"
+  },
+  "attentionDistribution": {
+    "message": "Распределение внимания"
+  },
+  "focusStr": {
+    "message": "Фокус"
+  },
+  "nativeApp": {
+    "message": "Десктопное приложение"
+  },
+  "joinTop1": {
+    "message": "Войдите в 1% самых продуктивных"
+  },
+  "scanToGetFocus": {
+    "message": "Сканируйте, чтобы скачать Focus\nи вернуть контроль над временем"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "Ваша жизнь не изменится, пока вы не измените свои ежедневные привычки."
+  },
+  "quote2": {
+    "message": "Избавьтесь от всех отвлекающих факторов и сосредоточьтесь на главном."
+  },
+  "quote3": {
+    "message": "Будущее создается тем, что вы делаете сегодня, а не завтра."
+  },
+  "quote4": {
+    "message": "Лучше быть продуктивным, чем просто занятым."
+  },
+  "quote5": {
+    "message": "Самодисциплина — это выбор между тем, чего хочется прямо сейчас, и тем, чего хочется больше всего."
+  },
+  "deepWorkNotAllowed": {
+    "message": "Режим глубокой концентрации активен. Этого сайта нет в вашем разрешенном списке."
+  },
+  "forcedCooldown": {
+    "message": "Этот сайт сейчас находится в режиме обязательного перерыва."
+  },
+  "blockedByRules": {
+    "message": "Этот сайт временно заблокирован вашими правилами фокусировки."
+  },
+  "blockedByRuleName": {
+    "message": "Заблокировано правилом: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "Экстренная ситуация! Дайте мне 15 секунд сохранить работу"
+  },
+  "challenge1": {
+    "message": "Я открываю этот сайт осознанно."
+  },
+  "challenge2": {
+    "message": "Мое внимание — это моя главная ценность."
+  },
+  "challenge3": {
+    "message": "Я буду следить за временем, проведенным здесь."
+  },
+  "mindfulIntervention": {
+    "message": "Осознанная пауза"
+  },
+  "confirmIntention": {
+    "message": "Прежде чем продолжить на $DOMAIN$, введите фразу ниже для подтверждения намерений.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "Начните вводить здесь..."
+  },
+  "cancelAndLeave": {
+    "message": "Отмена и выход"
+  },
+  "unlockAccess": {
+    "message": "Открыть доступ"
+  },
+  "unlocking": {
+    "message": "Открытие..."
+  },
+  "setIntention": {
+    "message": "Установите намерение"
+  },
+  "howMuchTimeNeeded": {
+    "message": "Сколько времени вам действительно нужно на $DOMAIN$?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 минут"
+  },
+  "min15": {
+    "message": "15 минут"
+  },
+  "min30": {
+    "message": "30 минут"
+  },
+  "hour1": {
+    "message": "1 час"
+  },
+  "startSession": {
+    "message": "Начать сессию"
+  },
+  "nevermindLeave": {
+    "message": "Неважно, я ухожу"
+  },
+  "committing": {
+    "message": "Запуск..."
+  },
+  "prepareBreathe": {
+    "message": "Приготовиться"
+  },
+  "flowInterrupted": {
+    "message": "Поток прерван"
+  },
+  "breatheSubtitle": {
+    "message": "Отведите взгляд от экрана. Закройте глаза и сделайте глубокий вдох вместе со мной."
+  },
+  "breatheIn": {
+    "message": "Вдох"
+  },
+  "breatheHold": {
+    "message": "Задержка дыхания"
+  },
+  "breatheOut": {
+    "message": "Выдох"
+  },
+  "shareStats": {
+    "message": "Поделиться статистикой"
+  },
+  "secShort": {
+    "message": "сек"
+  },
+  "percentOfTotal": {
+    "message": "$PERCENT$% от общего времени",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "Язык интерфейса"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "Изменить язык отображения приложения"
+  },
+  "generalTab": {
+    "message": "Общие"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "Создано для глубокой концентрации"
+  },
+  "toWord": {
+    "message": "до"
+  },
+  "minAbbr": {
+    "message": "мин"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://wikipedia.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "например, google.com\ndocs.new"
+  },
+  "removeTitle": {
+    "message": "Удалить"
+  },
+  "premiumTitle": {
+    "message": "Премиум"
+  },
+  "premiumFeatureTitle": {
+    "message": "Премиум-функция"
+  },
+  "okBtn": {
+    "message": "ОК"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "Эта функция доступна только в версии Focus Premium. Обновите подписку, чтобы разблокировать совместную фокусировку, приватный режим, неограниченные правила, кастомные звуки и супер-строгий режим!"
+  },
+  "faq1q": {
+    "message": "Есть ли гарантия возврата средств?"
+  },
+  "faq1a": {
+    "message": "Да, конечно! Мы предоставляем 7-дневную безусловную гарантию возврата денег. Просто напишите нашей команде поддержки."
+  },
+  "faq2q": {
+    "message": "Могу ли я отменить подписку в любое время?"
+  },
+  "faq2a": {
+    "message": "Да, абсолютно. Вы можете отменить автопродление подписки в один клик в своем личном кабинете."
+  },
+  "faq3q": {
+    "message": "Как работает пожизненный доступ?"
+  },
+  "faq3a": {
+    "message": "Вы платите один раз и получаете пожизненный доступ к версии Premium, включая все последующие обновления и новые функции без доплат."
+  },
+  "faq4q": {
+    "message": "Что произойдет с моими данными при переходе на бесплатный тариф?"
+  },
+  "faq4a": {
+    "message": "Все ваши настроенные правила и списки друзей сохранятся, но будут временно деактивированы до повторной активации подписки."
+  },
+  "billingProcessedByPaddle": {
+    "message": "Оплата безопасно обрабатывается Dodo. Налоги включены."
+  },
+  "todayFilter": {
+    "message": "Сегодня"
+  },
+  "thisWeekFilter": {
+    "message": "На этой неделе"
+  },
+  "thisMonthFilter": {
+    "message": "В этом месяце"
+  },
+  "pomodoroTab": {
+    "message": "Помодоро"
+  },
+  "historyTab": {
+    "message": "История"
+  },
+  "settingsTab": {
+    "message": "Настройки"
+  },
+  "readyActionMsg": {
+    "message": "Готовы к работе?"
+  },
+  "personalTab": {
+    "message": "Личная"
+  },
+  "friendsTab": {
+    "message": "Друзья"
+  },
+  "globalTab": {
+    "message": "Глобальная"
+  },
+  "rulesTab": {
+    "message": "Правила"
+  },
+  "safeSearchTab": {
+    "message": "Безопасный поиск"
+  },
+  "privateModeFriendsNotice": {
+    "message": "В приватном режиме ваша статистика скрыта от друзей, но вы также не видите их прогресс. Перейдите на Премиум, чтобы сохранять конфиденциальность и оставаться в курсе успехов друзей!"
+  },
+  "lastWeekFilter": {
+    "message": "Прошлая неделя"
+  },
+  "lastMonthFilter": {
+    "message": "Прошлый месяц"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} нед. назад"
+  },
+  "bgFocusControl": {
+    "message": "Фокусировка"
+  },
+  "bgBlockDomain": {
+    "message": "Заблокировать домен"
+  },
+  "bgSetQuickLimit": {
+    "message": "Установить быстрый лимит"
+  },
+  "bg15Minutes": {
+    "message": "15 минут"
+  },
+  "bg30Minutes": {
+    "message": "30 минут"
+  },
+  "bg1Hour": {
+    "message": "1 час"
+  },
+  "bgOpenDashboard": {
+    "message": "Открыть панель Focus"
+  },
+  "bgSiteBlocked": {
+    "message": "Сайт заблокирован"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "Сайт {domain} добавлен в ваш список блокировки."
+  },
+  "bgLimitSet": {
+    "message": "Лимит установлен"
+  },
+  "bgLimitSetMsg": {
+    "message": "Дневной лимит для {domain} установлен на {minutes} минут."
+  },
+  "bgBreakComplete": {
+    "message": "Время перерыва истекло"
+  },
+  "bgFocusSessionComplete": {
+    "message": "Сессия фокусировки завершена"
+  },
+  "bgTimeGetBack": {
+    "message": "Пора возвращаться к делу!"
+  },
+  "bgGreatJobSession": {
+    "message": "Отличная работа! Ваша сессия ({mode}) завершена. Время немного отдохнуть!"
+  },
+  "bgOveruseReminder": {
+    "message": "Напоминание о времени на сайте"
+  },
+  "bgSpentOverMinutes": {
+    "message": "Вы проводите на сайте {domain} уже более {minutes} минут."
+  },
+  "csQuote1": {
+    "message": "Ваша жизнь не изменится, пока вы не измените свои ежедневные привычки."
+  },
+  "csQuote2": {
+    "message": "Избавьтесь от всех отвлекающих факторов и сосредоточьтесь на главном."
+  },
+  "csQuote3": {
+    "message": "Будущее создается тем, что вы делаете сегодня, а не завтра."
+  },
+  "csQuote4": {
+    "message": "Лучше быть продуктивным, чем просто занятым."
+  },
+  "csQuote5": {
+    "message": "Самодисциплина — это выбор между тем, чего хочется прямо сейчас, и тем, чего хочется больше всего."
+  },
+  "csDeepWorkActive": {
+    "message": "Режим глубокой концентрации активен. Этого сайта нет в вашем разрешенном списке."
+  },
+  "csSiteForcedCooldown": {
+    "message": "Этот сайт сейчас находится в режиме обязательного перерыва."
+  },
+  "csSiteBlockedRules": {
+    "message": "Этот сайт временно заблокирован вашими правилами фокусировки."
+  },
+  "csBlockedByRule": {
+    "message": "Заблокировано правилом: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "Дать вам 30 секунд завершить начатое."
+  },
+  "csIntent1": {
+    "message": "Я открываю этот сайт осознанно."
+  },
+  "csIntent2": {
+    "message": "Мое внимание — это моя главная ценность."
+  },
+  "csIntent3": {
+    "message": "Я буду следить за временем, проведенным здесь."
+  },
+  "csMindfulIntervention": {
+    "message": "Осознанная пауза"
+  },
+  "csConfirmIntent": {
+    "message": "Прежде чем продолжить на {domain}, введите фразу ниже для подтверждения намерений."
+  },
+  "csStartTyping": {
+    "message": "Начните вводить здесь..."
+  },
+  "csCancelLeave": {
+    "message": "Отмена и выход"
+  },
+  "csUnlockAccess": {
+    "message": "Открыть доступ"
+  },
+  "csUnlocking": {
+    "message": "Открытие..."
+  },
+  "csSetIntention": {
+    "message": "Установите намерение"
+  },
+  "csTimeNeeded": {
+    "message": "Сколько времени вам действительно нужно на {domain}?"
+  },
+  "cs5Min": {
+    "message": "5 минут"
+  },
+  "cs15Min": {
+    "message": "15 минут"
+  },
+  "cs30Min": {
+    "message": "30 минут"
+  },
+  "cs1Hour": {
+    "message": "1 час"
+  },
+  "csStartSession": {
+    "message": "Начать сессию"
+  },
+  "csNevermindLeave": {
+    "message": "Неважно, я ухожу"
+  },
+  "csCommitting": {
+    "message": "Запуск..."
+  },
+  "csPrepare": {
+    "message": "Приготовиться"
+  },
+  "csFlowInterrupted": {
+    "message": "Поток прерван"
+  },
+  "csLookAway": {
+    "message": "Отведите взгляд от экрана. Закройте глаза и сделайте глубокий вдох вместе со мной."
+  },
+  "csBreatheIn": {
+    "message": "Вдох"
+  },
+  "csHold": {
+    "message": "Задержка"
+  },
+  "csBreatheOut": {
+    "message": "Выдох"
+  },
+  "safeSearchDesc": {
+    "message": "Принудительный безопасный поиск в Google, Bing и YouTube."
+  },
+  "usageStatsTab": {
+    "message": "Статистика"
+  },
+  "usageLimitsTab": {
+    "message": "Лимиты"
+  },
+  "deepWorkTab": {
+    "message": "Фокусировка"
+  },
+  "readyToFocus": {
+    "message": "Готовы к работе?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "Нельзя отключить лимиты во время фокусировки"
+  },
+  "unlockFor5Min": {
+    "message": "Разблокировать на 5 минут ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "сессия"
+  },
+  "sessionsLabel": {
+    "message": "сессии"
+  },
+  "activeDots": {
+    "message": "Активно..."
+  },
+  "paused": {
+    "message": "На паузе"
+  },
+  "elapsed": {
+    "message": "Прошло"
+  },
+  "allowedSites": {
+    "message": "Разрешенные сайты"
+  },
+  "requiredForStrictMode": {
+    "message": "Необходимо для строгого режима"
+  },
+  "allowedSitesDesc": {
+    "message": "Вы сможете посещать только эти сайты во время строгой фокусировки."
+  },
+  "strictModeLabel": {
+    "message": "Строгий режим"
+  },
+  "ruleNameLabel": {
+    "message": "Название правила"
+  },
+  "eGRuleName": {
+    "message": "Например: Работа"
+  },
+  "addedLabel": {
+    "message": "Добавлено"
+  },
+  "addDomainOrPattern": {
+    "message": "Введите домен или маску..."
+  },
+  "usageLimit": {
+    "message": "Лимит использования"
+  },
+  "promptForTimeOnOpen": {
+    "message": "Запрашивать цель при входе"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "Только напоминания"
+  },
+  "gentleReminderDesc": {
+    "message": "Легкие ненавязчивые уведомления помогут не сбиться с пути."
+  },
+  "focusAppTitle": {
+    "message": "Focus"
+  },
+  "joinTop1Percent": {
+    "message": "Присоединяйтесь к 1% самых продуктивных."
+  },
+  "takeBackYourTime": {
+    "message": "Верните контроль над своим временем с помощью продвинутых инструментов фокусировки."
+  },
+  "languageSettings": {
+    "message": "Язык"
+  },
+  "paymentGatewayLoading": {
+    "message": "Загрузка платежного шлюза, пожалуйста, подождите..."
+  },
+  "yesterdayFilter": {
+    "message": "Вчера"
+  },
+  "set": {
+    "message": "Лимит"
+  },
+  "go": {
+    "message": "Поехали!"
+  },
+  "active": {
+    "message": "Активно"
+  },
+  "extensionDescription": {
+    "message": "Блокировщик сайтов и трекер времени для борьбы с отвлечениями, концентрации и управления экранным временем."
+  },
+  "taskPlaceholder": {
+    "message": "Чем вы сейчас заняты? (необязательно)"
+  },
+  "uninstallProtection": {
+    "message": "Защита от удаления"
+  },
+  "uninstallProtectionActive": {
+    "message": "Защита от удаления активна (принудительный режим)"
+  },
+  "uninstallProtectionDesc": {
+    "message": "Запрещает удалять расширение во время импульсивного желания отвлечься."
+  },
+  "inviteShareMessage": {
+    "message": "Присоединяйся ко мне в Focus Shield\n\nFocus Shield — это расширение Chrome для блокировки сайтов и отслеживания времени. Оно помогает оставаться сфокусированным и избегать думскроллинга.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nПриглашение: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} часов"
+  },
+  "speechHour": {
+    "message": "{count} час"
+  },
+  "speechMinutes": {
+    "message": "{count} минут"
+  },
+  "speechMinute": {
+    "message": "{count} минута"
+  },
+  "speechSeconds": {
+    "message": "{count} секунд"
+  },
+  "speechSecond": {
+    "message": "{count} секунда"
+  },
+  "speechStartingFocus": {
+    "message": "Начинаем сеанс концентрации: {duration}."
+  },
+  "speechFocusEndingSoon": {
+    "message": "Ваш сеанс концентрации скоро закончится. Хотите продлить его на десять минут или начать перерыв?"
+  },
+  "speechFocusCompleted": {
+    "message": "Отличная работа. Сеанс концентрации завершен."
+  },
+  "speechFocusExtended": {
+    "message": "Ваш сеанс концентрации продлен на {duration}."
+  },
+  "speechShortBreakStarted": {
+    "message": "Начался короткий перерыв: {duration}."
+  },
+  "speechLongBreakStarted": {
+    "message": "Начался длинный перерыв: {duration}."
+  },
+  "speechBreakEndedStartNext": {
+    "message": "Перерыв окончен. Начните следующий сеанс концентрации."
+  },
+  "speechBreakEndedReminder": {
+    "message": "Где вы? Перерыв окончен. Начните следующий сеанс концентрации на {duration}."
+  },
+  "speechFocusPaused": {
+    "message": "Сеанс концентрации приостановлен."
+  },
+  "speechFocusResumed": {
+    "message": "Сеанс концентрации возобновлен."
+  },
+  "speechFocusCancelled": {
+    "message": "Сеанс концентрации отменен."
+  },
+  "speechTimerReset": {
+    "message": "Таймер сброшен."
+  },
+  "voiceNotifications": {
+    "message": "Голосовые уведомления"
+  },
+  "enableVoiceNotifications": {
+    "message": "Включить голосовые уведомления"
+  },
+  "voiceSelection": {
+    "message": "Выбор голоса"
+  },
+  "defaultVoice": {
+    "message": "Системный голос по умолчанию"
+  },
+  "rateExperience": {
+    "message": "Оцените ваш опыт:"
+  }
+}

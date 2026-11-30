@@ -1,0 +1,254 @@
+/**
+ * Shadow DOM styling for focus overlays.
+ * Only injected when an overlay is actually displayed to save memory and CPU on harmless tabs.
+ */
+export function injectFocusStyles(root: ShadowRoot) {
+  if (root.getElementById('focus-styles')) return;
+
+  // Add font link to parent document head only if we are displaying an overlay
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('link[href*="fonts.googleapis.com/css2?family=Inter"]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap';
+    document.head.appendChild(link);
+  }
+
+  const cssText = `
+    :host { all: initial; font-size: 16px !important; }
+    
+    @keyframes fadeIn { from { opacity: 0; backdrop-filter: blur(0px); } to { opacity: 1; backdrop-filter: blur(40px); } }
+    @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+    @keyframes morph { 0% { border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; } 50% { border-radius: 30% 60% 70% 40%/50% 60% 30% 60%; } 100% { border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; } }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    .overlay {
+      all: initial;
+      font-size: 16px;
+      line-height: normal;
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(12, 12, 14, 0.85); color: #fafafa; 
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      animation: fadeIn 0.4s ease-out forwards;
+      padding: clamp(16px, 5vw, 64px); box-sizing: border-box;
+      backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+      flex-direction: column;
+    }
+
+    /* Ambient Glow Background Effect */
+    .overlay::before {
+      content: ''; position: absolute; width: 60vw; height: 60vw; 
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
+    }
+
+    .content-container {
+      width: 100%; max-width: 640px; text-align: center;
+      animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      position: relative; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+
+    .icon-wrapper {
+      width: 64px; height: 64px;
+      display: flex; align-items: center; justify-content: center; margin: 0 auto 32px auto;
+      color: rgba(255,255,255,0.9);
+      background: rgba(255,255,255,0.05); border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    
+    .domain-logo {
+      width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 24px auto;
+      object-fit: contain; background: white; padding: 4px; border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .title { 
+      font-family: 'Space Grotesk', sans-serif; font-size: clamp(32px, 5vw, 48px); 
+      font-weight: 700; margin: 0 0 16px 0; letter-spacing: -0.03em; line-height: 1.1; 
+    }
+    .subtitle { 
+      font-size: clamp(17.6px, 2.5vw, 20px); color: rgba(255,255,255,0.7); 
+      line-height: 1.6; margin: 0 0 40px 0; font-weight: 400; max-width: 500px;
+    }
+
+    .quote-box {
+      margin-top: 48px; padding-top: 32px; border-top: 1px solid rgba(255,255,255,0.1);
+      font-style: italic; color: rgba(255,255,255,0.5); font-size: 16px; line-height: 1.5;
+    }
+
+    /* Challenge Gate Specifics */
+    .challenge-sentence {
+      font-family: 'Space Grotesk', sans-serif; font-size: 24px; line-height: 1.4; color: #fff;
+      margin-bottom: 32px; text-align: left; padding: 32px; background: rgba(255,255,255,0.03); 
+      border-radius: 16px; border: 1px solid rgba(255,255,255,0.05); position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .challenge-sentence .word { display: inline-block; margin-right: 0.3em; transition: color 0.2s; }
+    .challenge-sentence .word.correct { color: #10b981; }
+    .challenge-sentence .word.incorrect { color: #ef4444; border-bottom: 2px solid #ef4444; }
+
+    .input-field {
+      width: 100%; padding: 24px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 16px; color: white; font-size: 20px; transition: all 0.2s ease;
+      font-family: inherit; box-sizing: border-box; outline: none; margin-bottom: 24px; 
+    }
+    textarea.input-field { text-align: left; height: 140px; resize: none; line-height: 1.5; }
+    .input-field:focus { border-color: #6366f1; background: rgba(99, 102, 241, 0.05); box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); }
+    .input-field.shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; border-color: #ef4444; }
+
+    /* Button System */
+    .btn {
+      width: 100%; padding: 20px 24px; border: none; border-radius: 16px; font-weight: 600; font-size: 18.4px;
+      cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+      font-family: 'Inter', sans-serif;
+    }
+    .btn-primary { background: #fff; color: #000; box-shadow: 0 4px 14px rgba(255, 255, 255, 0.15); }
+    .btn-primary:not(:disabled):hover { background: #f0f0f0; transform: translateY(-2px); box-shadow: 0 6px 20px rgba(255, 255, 255, 0.25); }
+    .btn-primary:disabled { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.3); cursor: not-allowed; box-shadow: none; transform: none; }
+    
+    .btn-secondary { background: rgba(255,255,255,0.05); color: white; border: 1px solid rgba(255,255,255,0.1); }
+    .btn-secondary:hover { background: rgba(255,255,255,0.1); }
+    
+    .btn-peek { background: transparent; color: #a1a1aa; border: none; font-size: 16px; text-decoration: underline; margin-top: 16px; }
+    .btn-peek:hover { color: white; }
+
+    /* 2-Minute Wrap-Up Button on Block Screen */
+    .btn-wrapup {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e0e7ff;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 14px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      transition: all 0.2s ease;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .btn-wrapup:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(99, 102, 241, 0.5);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    /* Wrap-Up Floating Top Pill Banner */
+    .wrapup-banner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2147483647;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(18, 18, 24, 0.94);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 20px rgba(234, 179, 8, 0.15);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 10px 20px;
+      border-radius: 9999px;
+      color: #fef08a;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 14px;
+      animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      pointer-events: auto;
+    }
+    .wrapup-banner strong {
+      font-family: 'Space Grotesk', monospace;
+      font-size: 15px;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .btn-lock-now {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-lock-now:hover {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: white;
+    }
+
+    /* Pre-block 1-Minute Warning Toast */
+    .preblock-toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 2147483647;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(24, 24, 27, 0.96);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(234, 179, 8, 0.15);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 14px 20px;
+      border-radius: 16px;
+      color: #fafafa;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.4;
+      animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      pointer-events: auto;
+      max-width: 360px;
+    }
+    .preblock-toast.fade-out {
+      animation: fadeOut 0.4s ease-out forwards;
+    }
+    @keyframes slideDown { from { transform: translate(-50%, -40px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    @keyframes slideInRight { from { transform: translateX(60px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+    .btn-group { display: flex; gap: 16px; width: 100%; flex-wrap: wrap; }
+
+    /* Chips for Timer */
+    .chip-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; width: 100%; margin-bottom: 40px; }
+    .time-chip { 
+      padding: 24px 16px; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+      color: white; font-size: 20px; font-weight: 500; cursor: pointer; transition: all 0.2s; font-family: 'Space Grotesk', sans-serif;
+    }
+    .time-chip:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
+    .time-chip.selected { background: #6366f1; border-color: #6366f1; }
+
+    /* Big Timer Display */
+    .timer-value { font-family: 'Space Grotesk', monospace; font-size: clamp(64px, 8vw, 96px); font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.05em; margin-bottom: 32px; }
+
+    /* Breathing Circle */
+    .breathe-wrapper { position: relative; display: inline-block; margin-bottom: 64px; }
+    .breathe-circle {
+      width: clamp(240px, 40vw, 320px); height: clamp(240px, 40vw, 320px); border-radius: 50%;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.2) 0%, transparent 60%);
+      border: 2px solid rgba(99, 102, 241, 0.4); display: flex; align-items: center; justify-content: center;
+      transition: all linear; margin: auto;
+    }
+    .breathe-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; color: #e0e7ff; text-align: center; }
+
+    .spinner { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid currentColor; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+  `;
+
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(cssText);
+    root.adoptedStyleSheets = [sheet];
+  } catch (e) {
+    const style = document.createElement('style');
+    style.id = 'focus-styles';
+    style.textContent = cssText;
+    root.appendChild(style);
+  }
+}

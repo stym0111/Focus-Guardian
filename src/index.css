@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+
+/* Fix letter-spacing for scripts that use ligatures, like Devanagari */
+:lang(hi), :lang(hi) * {
+  letter-spacing: normal !important;
+  word-break: normal !important;
+}
+
+/* Handle long compound words in German gracefully */
+:lang(de) {
+  hyphens: auto;
+}
+
+@layer base {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  
+  input, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar {
+  width: 3px;
+}
+.custom-thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+.custom-thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+.dark .custom-thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.25);
+}
+.dark .custom-thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.5);
+}

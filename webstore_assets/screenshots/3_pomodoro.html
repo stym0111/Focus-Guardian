@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Focus - Pomodoro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(100px);
+            z-index: -1;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 h-screen w-screen overflow-hidden relative flex items-center text-white">
+    
+    <div class="blob bg-indigo-600 w-[600px] h-[600px] -top-32 -left-32"></div>
+    <div class="blob bg-fuchsia-600 w-[500px] h-[500px] bottom-0 left-[25%] opacity-40"></div>
+
+    <div class="w-[880px] pl-24 pr-12 relative z-10">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 font-bold rounded-full text-xs mb-8 uppercase tracking-widest shadow-sm">
+            <svg class="w-4 h-4" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            Pomodoro Timers
+        </div>
+        
+        <h1 class="text-[5.5rem] font-black leading-[1.05] mb-8 tracking-tight">
+            Engage in <br/>
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-fuchsia-400">deep work.</span>
+        </h1>
+        
+        <p class="text-2xl text-slate-300 font-medium max-w-lg leading-relaxed mb-12">
+            Start a strict focus session. We lock down the rest of the web so you can crush your goals.
+        </p>
+
+        <div class="flex items-center gap-6">
+            <div class="flex -space-x-4">
+                <img class="w-12 h-12 border-2 border-slate-900 rounded-full" src="https://i.pravatar.cc/100?img=33" alt="">
+                <img class="w-12 h-12 border-2 border-slate-900 rounded-full" src="https://i.pravatar.cc/100?img=47" alt="">
+                <img class="w-12 h-12 border-2 border-slate-900 rounded-full" src="https://i.pravatar.cc/100?img=12" alt="">
+                <div class="w-12 h-12 border-2 border-slate-900 rounded-full bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-400">10k+</div>
+            </div>
+            <div class="text-sm font-medium text-slate-400">
+                Join thousands of users working <br/> distraction-free.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        setTimeout(() => {
+            alert("SCREENSHOT 3: Deep Work\n\n1. In the extension, tab over to 'Pomodoro'.\n2. Actually START a timer so it shows the countdown running in the UI.\n3. Dismiss this alert and capture the window.");
+        }, 800);
+    </script>
+</body>
+</html>

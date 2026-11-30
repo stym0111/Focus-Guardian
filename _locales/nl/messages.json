@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "Website Blocker & Tijdtracker"
+  },
+  "accessRestricted": {
+    "message": "Toegang Beperkt"
+  },
+  "deepWorkActiveBlock": {
+    "message": "Focusmodus is actief. We hebben afleidende websites geblokkeerd zodat je gefocust kunt blijven."
+  },
+  "dailyLimitReached": {
+    "message": "Je hebt de dagelijkse limiet voor $DOMAIN$ bereikt. Tijd voor een korte pauze?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "De website $DOMAIN$ is geblokkeerd door je actieve focusregels.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "Sluit dit tabblad"
+  },
+  "openDashboard": {
+    "message": "Dashboard openen"
+  },
+  "usageStats": {
+    "message": "Gebruikstijd"
+  },
+  "usageLimits": {
+    "message": "Limieten"
+  },
+  "deepWork": {
+    "message": "Focusmodus"
+  },
+  "preparingShare": {
+    "message": "Delen voorbereiden..."
+  },
+  "focusInterruption": {
+    "message": "Focus Onderbroken"
+  },
+  "accessDenied": {
+    "message": "Toegang Geweigerd"
+  },
+  "siteStrictlyBlocked": {
+    "message": "Deze website is geblokkeerd in de strenge modus. Geen uitzonderingen."
+  },
+  "siteRestrictedFocus": {
+    "message": "Je probeert naar $DOMAIN$ te gaan. We hebben de toegang beperkt om je te helpen focussen.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "Terug aan het werk"
+  },
+  "emergencyAccess": {
+    "message": "Noodtoegang (5 min)"
+  },
+  "typeSentence": {
+    "message": "Typ: \"$SENTENCE$\"",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "Typ de zin hierboven over..."
+  },
+  "unlockFor5Mins": {
+    "message": "5 minuten ontgrendelen"
+  },
+  "whyOpeningThis": {
+    "message": "Waarom open je deze site?"
+  },
+  "reasonStudy": {
+    "message": "Studie of Werk"
+  },
+  "reasonBreak": {
+    "message": "Pauze of Rust"
+  },
+  "reasonHabit": {
+    "message": "Gewoonte / Automatisch"
+  },
+  "selectTimePeriod": {
+    "message": "Selecteer Periode"
+  },
+  "periodThisWeek": {
+    "message": "Deze Week"
+  },
+  "periodThisMonth": {
+    "message": "Deze Maand"
+  },
+  "periodToday": {
+    "message": "Vandaag"
+  },
+  "orPickARange": {
+    "message": "Of kies een datumbereik"
+  },
+  "startDate": {
+    "message": "Startdatum"
+  },
+  "endDate": {
+    "message": "Einddatum"
+  },
+  "addNewSite": {
+    "message": "Nieuwe site toevoegen"
+  },
+  "domainName": {
+    "message": "Website-domein"
+  },
+  "domainPlaceholder": {
+    "message": "voorbeeld.nl"
+  },
+  "addSite": {
+    "message": "Site toevoegen"
+  },
+  "resetAllData": {
+    "message": "Alle gegevens wissen"
+  },
+  "resetDataWarning": {
+    "message": "Weet je zeker dat je alle gegevens wilt wissen? Dit verwijdert je geschiedenis, websites en instellingen. Dit kan niet ongedaan worden gemaakt."
+  },
+  "cancel": {
+    "message": "Annuleren"
+  },
+  "confirm": {
+    "message": "Bevestigen"
+  },
+  "reviewAllowedSites": {
+    "message": "Toegestane sites bekijken"
+  },
+  "warningStr": {
+    "message": "Waarschuwing:"
+  },
+  "focusModeWarningDesc": {
+    "message": "De focusmodus blokkeert alle websites behalve degene op de lijst hieronder. Zorg dat je de websites toevoegt die je nodig hebt voor je werk, zodat je productief blijft."
+  },
+  "blockAllSitesExcept": {
+    "message": "Blokkeer alle websites behalve"
+  },
+  "allowedDomains": {
+    "message": "Toegestane domeinen"
+  },
+  "atLeastOneRequired": {
+    "message": "Minimaal één is vereist"
+  },
+  "startFocusedSession": {
+    "message": "Start focussessie"
+  },
+  "premiumFeature": {
+    "message": "Premium Functie"
+  },
+  "premiumFeatureDesc": {
+    "message": "Deze functie vereist Focus Premium. Upgrade voor onbeperkt vrienden toevoegen, privémogelijkheden, onbeperkte regels, aangepaste geluiden, een extra strenge modus en nog veel meer!"
+  },
+  "maybeLater": {
+    "message": "Misschien later"
+  },
+  "viewPremium": {
+    "message": "Bekijk Premium"
+  },
+  "newInvite": {
+    "message": "Nieuwe uitnodiging"
+  },
+  "inviteFriends": {
+    "message": "Vrienden uitnodigen"
+  },
+  "invitedYou": {
+    "message": "$USER$ heeft je uitgenodigd!",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "Word lid van hun Focus Squad om voortgang te delen en samen scherp te blijven."
+  },
+  "decline": {
+    "message": "Weigeren"
+  },
+  "accepting": {
+    "message": "Accepteren..."
+  },
+  "acceptInvite": {
+    "message": "Uitnodiging accepteren"
+  },
+  "haveInvitationCode": {
+    "message": "Heb je een uitnodigingscode?"
+  },
+  "enterInviteCode": {
+    "message": "Voer code in"
+  },
+  "apply": {
+    "message": "Toepassen"
+  },
+  "yourInviteCode": {
+    "message": "Jouw Uitnodigingscode"
+  },
+  "revokeNow": {
+    "message": "Nu intrekken"
+  },
+  "copyCode": {
+    "message": "Code kopiëren"
+  },
+  "duration": {
+    "message": "Duur"
+  },
+  "minutes30": {
+    "message": "30 Minuten"
+  },
+  "hours6": {
+    "message": "6 Uur"
+  },
+  "hours24": {
+    "message": "24 Uur"
+  },
+  "days3": {
+    "message": "3 Dagen"
+  },
+  "days7": {
+    "message": "7 Dagen"
+  },
+  "generating": {
+    "message": "Genereren..."
+  },
+  "generateInviteCode": {
+    "message": "Uitnodigingscode genereren"
+  },
+  "siteDetails": {
+    "message": "Sitedetails"
+  },
+  "today": {
+    "message": "Vandaag"
+  },
+  "dailyAvg": {
+    "message": "Dagelijks gem."
+  },
+  "weeklyTotal": {
+    "message": "Wekelijks totaal"
+  },
+  "monthlyEst": {
+    "message": "Schatting per maand"
+  },
+  "siteControls": {
+    "message": "Site-instellingen"
+  },
+  "blockSite": {
+    "message": "Blokkeer site"
+  },
+  "blockSiteDesc": {
+    "message": "Blokkeer de toegang tot dit domein"
+  },
+  "dailyLimit": {
+    "message": "Dagelijkse limiet"
+  },
+  "dailyLimitDesc": {
+    "message": "Blokkeer automatisch na de ingestelde tijd"
+  },
+  "off": {
+    "message": "Uit"
+  },
+  "min": {
+    "message": "min"
+  },
+  "stopTrackingDomain": {
+    "message": "Wis gebruiksgegevens"
+  },
+  "enjoyingApp": {
+    "message": "Bevalt de app je?"
+  },
+  "no": {
+    "message": "Nee"
+  },
+  "yes": {
+    "message": "Ja"
+  },
+  "thatsAmazing": {
+    "message": "Geweldig!"
+  },
+  "rateAppDesc": {
+    "message": "Laat alsjeblieft een beoordeling of recensie achter in de Chrome Web Store."
+  },
+  "ok": {
+    "message": "Oké"
+  },
+  "loveToImprove": {
+    "message": "We horen graag hoe we kunnen verbeteren"
+  },
+  "improveDesc": {
+    "message": "Laat ons weten wat er niet fijn werkte. We verbeteren het graag voor je!"
+  },
+  "personal": {
+    "message": "Persoonlijk"
+  },
+  "friends": {
+    "message": "Vrienden"
+  },
+  "global": {
+    "message": "Wereldwijd"
+  },
+  "usageOverview": {
+    "message": "Gebruiksoverzicht"
+  },
+  "activeHours": {
+    "message": "Actieve uren"
+  },
+  "trendLine": {
+    "message": "Trendlijn"
+  },
+  "distributionPie": {
+    "message": "Verdeling"
+  },
+  "noActivityData": {
+    "message": "Nog geen activiteit gemeten"
+  },
+  "websiteUsage": {
+    "message": "GEBRUIKSTIJD PER WEBSITE"
+  },
+  "manageAll": {
+    "message": "Beheer alles"
+  },
+  "noSitesTracked": {
+    "message": "Nog geen websites gemeten"
+  },
+  "exploreWebDesc": {
+    "message": "Surf op het web en je gebruiksstatistieken verschijnen hier automatisch."
+  },
+  "invite": {
+    "message": "Uitnodigen"
+  },
+  "updating": {
+    "message": "Bijwerken..."
+  },
+  "goPrivate": {
+    "message": "Privémodus inschakelen"
+  },
+  "goPublic": {
+    "message": "Openbaar maken"
+  },
+  "accountabilityHack": {
+    "message": "Je voortgang delen is de beste manier om gefocust te blijven"
+  },
+  "connecting": {
+    "message": "Verbinden..."
+  },
+  "continueWithGoogle": {
+    "message": "Doorgaan met Google"
+  },
+  "syncing": {
+    "message": "Synchroniseren..."
+  },
+  "privateModeActive": {
+    "message": "Privémodus Actief"
+  },
+  "privateModeDesc": {
+    "message": "In de privémodus worden jouw statistieken niet gedeeld, maar zie je ook die van je vrienden niet. Upgrade naar Premium om onzichtbaar te blijven maar wel de activiteit van anderen te zien!"
+  },
+  "goPublicToAccess": {
+    "message": "Maak openbaar om te bekijken"
+  },
+  "upgradeToPremium": {
+    "message": "Upgrade naar Premium"
+  },
+  "addFriendsToCompete": {
+    "message": "Voeg vrienden toe om elkaar uit te dagen en samen gefocust te blijven."
+  },
+  "unrestrict": {
+    "message": "Beperking opheffen"
+  },
+  "restrict": {
+    "message": "Beperken"
+  },
+  "unblock": {
+    "message": "Deblokkeren"
+  },
+  "block": {
+    "message": "Blokkeren"
+  },
+  "remove": {
+    "message": "Verwijderen"
+  },
+  "signingOut": {
+    "message": "Uitloggen..."
+  },
+  "signOut": {
+    "message": "Uitloggen"
+  },
+  "totalCommunityHours": {
+    "message": "Totaal aantal uren community"
+  },
+  "activeSample": {
+    "message": "Actieve selectie"
+  },
+  "loadingGlobalInsights": {
+    "message": "Wereldwijde statistieken laden..."
+  },
+  "noDataForToday": {
+    "message": "Vandaag nog geen gegevens geregistreerd."
+  },
+  "rules": {
+    "message": "Regels"
+  },
+  "general": {
+    "message": "Algemeen"
+  },
+  "activeRules": {
+    "message": "Actieve regels"
+  },
+  "importRules": {
+    "message": "Regels importeren"
+  },
+  "createRule": {
+    "message": "Regel maken"
+  },
+  "newRule": {
+    "message": "Nieuwe regel"
+  },
+  "website": {
+    "message": "Website"
+  },
+  "websites": {
+    "message": "Websites"
+  },
+  "blockNow": {
+    "message": "Nu blokkeren"
+  },
+  "scheduled": {
+    "message": "Gepland"
+  },
+  "sessionLimit": {
+    "message": "Sessielimiet"
+  },
+  "manualTimer": {
+    "message": "Handmatige timer"
+  },
+  "challengeGate": {
+    "message": "Uitdagingspoort"
+  },
+  "interruptMode": {
+    "message": "Interuptiemodus"
+  },
+  "activeState": {
+    "message": "Actief"
+  },
+  "pausedState": {
+    "message": "Gepauzeerd"
+  },
+  "noRulesDefined": {
+    "message": "Nog geen regels ingesteld"
+  },
+  "createRulesDesc": {
+    "message": "Stel regels in om limieten en website-blokkades te configureren."
+  },
+  "createFirstRule": {
+    "message": "Maak je eerste regel"
+  },
+  "strictMode": {
+    "message": "Strenge Modus"
+  },
+  "disablingInSecs": {
+    "message": "Uitschakelen over $SECONDS$s...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "Je kunt geen limieten aanpassen tijdens een focussessie"
+  },
+  "safeSearch": {
+    "message": "Veilig Zoeken"
+  },
+  "enforceSafeSearch": {
+    "message": "Forceer veilig zoeken op populaire zoekmachines"
+  },
+  "notifications": {
+    "message": "Meldingen"
+  },
+  "alertWhenLimitReached": {
+    "message": "Geef een melding als een limiet is bereikt"
+  },
+  "dataTitle": {
+    "message": "Gegevens"
+  },
+  "exportData": {
+    "message": "Gegevens exporteren"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "Pro-abonnement actief"
+  },
+  "thanksSupportingFocus": {
+    "message": "Bedankt voor je steun aan Focus!"
+  },
+  "manageBilling": {
+    "message": "Abonnement beheren"
+  },
+  "superchargeFocus": {
+    "message": "Geef je productiviteit een boost."
+  },
+  "premiumSubtitle": {
+    "message": "Ontgrendel geavanceerde functies om afleiding tegen te gaan, geniet van rustgevende omgevingsgeluiden en deel je voortgang om je dag te domineren."
+  },
+  "monthly": {
+    "message": "Maandelijks"
+  },
+  "yearly": {
+    "message": "Jaarlijks"
+  },
+  "save50": {
+    "message": "Bespaar 50%"
+  },
+  "mostPopular": {
+    "message": "Meest populair"
+  },
+  "sweetSpot": {
+    "message": "Jaarplan"
+  },
+  "perMonth": {
+    "message": "/ maand"
+  },
+  "billedAnnually": {
+    "message": "Jaarlijks gefactureerd voor $AMOUNT$",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "Ideale voor studenten en professionals. Goedkoper dan een kop koffie."
+  },
+  "everythingInFree": {
+    "message": "Alles uit de gratis versie, plus:"
+  },
+  "startPremium": {
+    "message": "Neem Premium $PLAN$",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "Eenmalige Aankoop"
+  },
+  "oneTimePayment": {
+    "message": "Eenmalige betaling"
+  },
+  "lifetimeDesc": {
+    "message": "Hou je niet van abonnementen? Betaal eenmalig en gebruik Focus Premium voor altijd, inclusief alle toekomstige updates."
+  },
+  "includes": {
+    "message": "Inclusief:"
+  },
+  "allFeaturesForever": {
+    "message": "Alle Premium-functies voor altijd"
+  },
+  "neverPayFees": {
+    "message": "Geen maandelijkse of jaarlijkse kosten"
+  },
+  "freeUpgrades": {
+    "message": "Altijd toegang tot de nieuwste verbeteringen"
+  },
+  "getLifetimeReturn": {
+    "message": "Krijg levenslange toegang"
+  },
+  "guarantee7Day": {
+    "message": "7 dagen niet-goed-geld-terug-garantie"
+  },
+  "guaranteeDesc": {
+    "message": "Volledige terugbetaling als het je niet bevalt, zonder gedoe of vragen."
+  },
+  "cancelAnytime": {
+    "message": "Altijd opzegbaar"
+  },
+  "cancelDesc": {
+    "message": "Schakel op elk moment eenvoudig over naar de gratis versie via je dashboard."
+  },
+  "faq": {
+    "message": "Veelgestelde Vragen"
+  },
+  "stillHaveQuestions": {
+    "message": "Heb je nog vragen?"
+  },
+  "weAreSmallTeam": {
+    "message": "We zijn een klein, toegewijd team dat echt impact wil maken. Neem gerust contact met ons op!"
+  },
+  "letsChat": {
+    "message": "Stuur ons een bericht"
+  },
+  "termsOfService": {
+    "message": "Algemene Voorwaarden"
+  },
+  "privacyPolicy": {
+    "message": "Privacybeleid"
+  },
+  "fairUsage": {
+    "message": "Fair Use-beleid"
+  },
+  "billingSecurely": {
+    "message": "Betalingen worden veilig verwerkt via Dodo. Lokale belastingen worden automatisch berekend."
+  },
+  "moreThan10Friends": {
+    "message": "Meer dan 10 vrienden"
+  },
+  "moreThan10FriendsDesc": {
+    "message": "Voeg zoveel vrienden toe aan je klassement als je wilt"
+  },
+  "pomodoroTimer": {
+    "message": "Geavanceerde Pomodoro-timer"
+  },
+  "pomodoroTimerDesc": {
+    "message": "Ontgrendel de volledige Pomodoro-functionaliteit en gedetailleerde focussessies"
+  },
+  "unlimitedRules": {
+    "message": "Onbeperkt aantal regels"
+  },
+  "unlimitedRulesDesc": {
+    "message": "Stel zoveel limieten en blokkades in als je wilt"
+  },
+  "customSounds": {
+    "message": "Eigen Geluiden"
+  },
+  "customSoundsDesc": {
+    "message": "Upload je eigen MP3-bestanden voor een persoonlijke sfeer tijdens het focussen"
+  },
+  "strictModeDesc": {
+    "message": "Extra sterke beveiliging; voorkomt dat je ingestelde limieten makkelijk uitschakelt"
+  },
+  "pomodoro": {
+    "message": "Pomodoro"
+  },
+  "history": {
+    "message": "Geschiedenis"
+  },
+  "settingsTitle": {
+    "message": "Instellingen"
+  },
+  "breakTime": {
+    "message": "Pauze"
+  },
+  "ready": {
+    "message": "KLAAR VOOR?"
+  },
+  "pause": {
+    "message": "Pauzeren"
+  },
+  "startSessionPlay": {
+    "message": "Sessie starten"
+  },
+  "noFocusHistory": {
+    "message": "Nog geen focusgeschiedenis beschikbaar"
+  },
+  "completedSessionsAppearHere": {
+    "message": "Je voltooide sessies verschijnen hier"
+  },
+  "todayLabel": {
+    "message": "VANDAAG"
+  },
+  "yesterdayLabel": {
+    "message": "Gisteren"
+  },
+  "sessionStr": {
+    "message": "sessie"
+  },
+  "sessionsStr": {
+    "message": "sessies"
+  },
+  "hourShort": {
+    "message": "u"
+  },
+  "minShort": {
+    "message": "min"
+  },
+  "elapsedShort": {
+    "message": "verstreken"
+  },
+  "sessionDurations": {
+    "message": "Sessieduur"
+  },
+  "focusMin": {
+    "message": "Focus (min)"
+  },
+  "breakMin": {
+    "message": "Pauze (min)"
+  },
+  "focusSoundscapes": {
+    "message": "Focusgeluiden"
+  },
+  "volume": {
+    "message": "Volume"
+  },
+  "soundSelection": {
+    "message": "Kies geluid"
+  },
+  "uploadMp3": {
+    "message": "UPLOAD MP3"
+  },
+  "focusModeRules": {
+    "message": "Focusregels"
+  },
+  "blockAllExcept": {
+    "message": "Blokkeer alles behalve"
+  },
+  "allowedSitesList": {
+    "message": "Toegestane websites"
+  },
+  "requiredForStrict": {
+    "message": "Vereist voor strenge modus"
+  },
+  "allowedSitesDescText": {
+    "message": "Deze websites blijven toegankelijk tijdens actieve focussessies."
+  },
+  "ruleNotFound": {
+    "message": "Regel niet gevonden"
+  },
+  "ruleNotFoundDesc": {
+    "message": "Deze regel is mogelijk verwijderd of wordt nog gesynchroniseerd."
+  },
+  "backToUsageLimits": {
+    "message": "Terug naar Limieten"
+  },
+  "editRule": {
+    "message": "Regel bewerken"
+  },
+  "exportRule": {
+    "message": "Regel exporteren"
+  },
+  "deleteRule": {
+    "message": "Regel verwijderen"
+  },
+  "ruleName": {
+    "message": "Regelnaam"
+  },
+  "ruleNamePlaceholder": {
+    "message": "Bijv. Geen Social Media"
+  },
+  "ruleEnabled": {
+    "message": "Regel ingeschakeld"
+  },
+  "websitesAdded": {
+    "message": "$COUNT$ toegevoegd",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "Voeg een domein toe (bijv. twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "Blokkade-triggers"
+  },
+  "instantZeroAccess": {
+    "message": "Directe blokkade"
+  },
+  "scheduledBlocking": {
+    "message": "Geplande blokkade"
+  },
+  "timeBasedRestriction": {
+    "message": "Tijdsbeperking"
+  },
+  "timeTo": {
+    "message": "tot"
+  },
+  "sunExt": {
+    "message": "Zo"
+  },
+  "monExt": {
+    "message": "Ma"
+  },
+  "tueExt": {
+    "message": "Di"
+  },
+  "wedExt": {
+    "message": "Wo"
+  },
+  "thuExt": {
+    "message": "Do"
+  },
+  "friExt": {
+    "message": "Vr"
+  },
+  "satExt": {
+    "message": "Za"
+  },
+  "dailyAllowance": {
+    "message": "Dagelijks tegoed"
+  },
+  "maxTimePerVisit": {
+    "message": "Max. tijd per bezoek"
+  },
+  "durationMin": {
+    "message": "Duur (min)"
+  },
+  "cooldownMin": {
+    "message": "Afkoeltijd (min)"
+  },
+  "promptTimeOpen": {
+    "message": "Vraag naar tijd bij openen"
+  },
+  "overuseReminder": {
+    "message": "Herinnering bij langdurig gebruik"
+  },
+  "nudgeNoBlock": {
+    "message": "Tikje geven zonder te blokkeren"
+  },
+  "firstReminderAfter": {
+    "message": "Eerste melding na"
+  },
+  "overuseDesc": {
+    "message": "Er verschijnt een vriendelijke herinnering om je bewust te maken van je schermtijd, zonder je toegang te blokkeren."
+  },
+  "typeSentencesToEnter": {
+    "message": "Zinnen die je moet overtypen om te deblokkeren"
+  },
+  "addSentence": {
+    "message": "Zin toevoegen"
+  },
+  "randomFocusChecks": {
+    "message": "Onverwachte focuscontroles"
+  },
+  "everyMin": {
+    "message": "Elke (min)"
+  },
+  "waitSec": {
+    "message": "Wacht (sec)"
+  },
+  "blockingBehavior": {
+    "message": "Blokkade-acties"
+  },
+  "closeTab": {
+    "message": "Tabblad sluiten"
+  },
+  "redirectUrl": {
+    "message": "Doorsturen naar URL"
+  },
+  "showOverlay": {
+    "message": "Toon blokkeerscherm"
+  },
+  "blockRequest": {
+    "message": "Blokkeer verzoek (DNR)"
+  },
+  "browserNative": {
+    "message": "Niveau van browser"
+  },
+  "usersReport": {
+    "message": "Rapport van $USER$",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "Totaal geregistreerde tijd"
+  },
+  "attentionDistribution": {
+    "message": "Verdeling van aandacht"
+  },
+  "focusStr": {
+    "message": "Focus"
+  },
+  "nativeApp": {
+    "message": "Ingebouwde app"
+  },
+  "joinTop1": {
+    "message": "Word lid van de top 1%"
+  },
+  "scanToGetFocus": {
+    "message": "Scan om te focussen\nBeheers je dagelijkse ritme"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "Je leven verandert pas echt als je de kleine gewoontes van alledag verbetert."
+  },
+  "quote2": {
+    "message": "Breng de afleidingen tot zwijgen, voed je focus."
+  },
+  "quote3": {
+    "message": "Jouw toekomst wordt gevormd door de keuzes van vandaag, niet die van morgen."
+  },
+  "quote4": {
+    "message": "Streef ernaar om productief te zijn, niet alleen maar druk."
+  },
+  "quote5": {
+    "message": "Discipline is de keuze tussen wat je nu wilt en wat je het allerliefste wilt in je leven."
+  },
+  "deepWorkNotAllowed": {
+    "message": "Focusmodus is actief. Deze website staat niet op je lijst met toegestane sites."
+  },
+  "forcedCooldown": {
+    "message": "Deze website bevindt zich in een verplichte afkoelperiode."
+  },
+  "blockedByRules": {
+    "message": "Deze website is tijdelijk geblokkeerd door je actieve focusregels."
+  },
+  "blockedByRuleName": {
+    "message": "Geblokkeerd door regel: $RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "Ik moet mijn werk opslaan! Laat me 15s kijken"
+  },
+  "challenge1": {
+    "message": "Ik kies er bewust voor om deze website nu te bezoeken."
+  },
+  "challenge2": {
+    "message": "Mijn concentratie is mijn meest waardevolle bezit."
+  },
+  "challenge3": {
+    "message": "Ik ga bewust om met de tijd die ik hier doorbreng."
+  },
+  "mindfulIntervention": {
+    "message": "Bewuste Interventie"
+  },
+  "confirmIntention": {
+    "message": "Typ de onderstaande zin over om je intentie te bevestigen voordat je naar $DOMAIN$ gaat.",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "Begin hier met typen..."
+  },
+  "cancelAndLeave": {
+    "message": "Annuleren en weggaan"
+  },
+  "unlockAccess": {
+    "message": "Toegang ontgrendelen"
+  },
+  "unlocking": {
+    "message": "Ontgrendelen..."
+  },
+  "setIntention": {
+    "message": "Intentie instellen"
+  },
+  "howMuchTimeNeeded": {
+    "message": "Hoeveel tijd heb je écht nodig op $DOMAIN$?",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 min"
+  },
+  "min15": {
+    "message": "15 min"
+  },
+  "min30": {
+    "message": "30 min"
+  },
+  "hour1": {
+    "message": "1 uur"
+  },
+  "startSession": {
+    "message": "Sessie starten"
+  },
+  "nevermindLeave": {
+    "message": "Laat maar zitten, ik ga liever weg."
+  },
+  "committing": {
+    "message": "Bevestigen..."
+  },
+  "prepareBreathe": {
+    "message": "Maak je klaar"
+  },
+  "flowInterrupted": {
+    "message": "Focus Onderbroken"
+  },
+  "breatheSubtitle": {
+    "message": "Kijk even weg van het scherm. Ontspan je ogen. Laten we diep ademhalen."
+  },
+  "breatheIn": {
+    "message": "Adem in"
+  },
+  "breatheHold": {
+    "message": "Houd vast"
+  },
+  "breatheOut": {
+    "message": "Adem uit"
+  },
+  "shareStats": {
+    "message": "Statistieken delen"
+  },
+  "secShort": {
+    "message": "s"
+  },
+  "percentOfTotal": {
+    "message": "$PERCENT$% van totaal",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "Taal van de app"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "De taal van de interface wijzigen"
+  },
+  "generalTab": {
+    "message": "Algemeen"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "Gemaakt voor topprestaties"
+  },
+  "toWord": {
+    "message": "tot"
+  },
+  "minAbbr": {
+    "message": "min"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://nl.wikipedia.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "Bijv. google.nl\ndocs.new"
+  },
+  "removeTitle": {
+    "message": "Verwijderen"
+  },
+  "premiumTitle": {
+    "message": "Premium"
+  },
+  "premiumFeatureTitle": {
+    "message": "Premium Functie"
+  },
+  "okBtn": {
+    "message": "Begrepen"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "Deze functie vereist Focus Premium. Upgrade om onbeperkt vrienden toe te voegen, privémogelijkheden te gebruiken, onbeperkt regels in te stellen, aangepaste geluiden te uploaden, de strenge modus te activeren en nog veel meer!"
+  },
+  "faq1q": {
+    "message": "Is er een niet-goed-geld-terug-garantie?"
+  },
+  "faq1a": {
+    "message": "Ja zeker! We bieden een volledige terugbetaling binnen 7 dagen, zonder vragen te stellen. Stuur ons gewoon even een e-mail."
+  },
+  "faq2q": {
+    "message": "Kan ik mijn abonnement opzeggen?"
+  },
+  "faq2a": {
+    "message": "Absoluut. Je kunt op elk moment met één klik opzeggen via je betalingsdashboard."
+  },
+  "faq3q": {
+    "message": "Hoe werkt het levenslange abonnement?"
+  },
+  "faq3a": {
+    "message": "Je betaalt één keer en krijgt voor altijd Premium-toegang, inclusief alle toekomstige functies en updates."
+  },
+  "faq4q": {
+    "message": "Wat gebeurt er met mijn gegevens als ik opzeg?"
+  },
+  "faq4a": {
+    "message": "Je vrienden en extra regels blijven bewaard in je account, maar worden tijdelijk gepauzeerd totdat je je opnieuw abonneert."
+  },
+  "billingProcessedByPaddle": {
+    "message": "Betalingen worden veilig verwerkt via Dodo. Lokale belastingen worden automatisch berekend."
+  },
+  "todayFilter": {
+    "message": "Vandaag"
+  },
+  "thisWeekFilter": {
+    "message": "Deze Week"
+  },
+  "thisMonthFilter": {
+    "message": "Deze Maand"
+  },
+  "pomodoroTab": {
+    "message": "Pomodoro"
+  },
+  "historyTab": {
+    "message": "Geschiedenis"
+  },
+  "settingsTab": {
+    "message": "Instellingen"
+  },
+  "readyActionMsg": {
+    "message": "KLAAR VOOR?"
+  },
+  "personalTab": {
+    "message": "Persoonlijk"
+  },
+  "friendsTab": {
+    "message": "Vrienden"
+  },
+  "globalTab": {
+    "message": "Algemeen"
+  },
+  "rulesTab": {
+    "message": "Regeles"
+  },
+  "safeSearchTab": {
+    "message": "Veilig Zoeken"
+  },
+  "privateModeFriendsNotice": {
+    "message": "In de privémodus worden jouw statistieken niet gedeeld, maar zie je ook die van je vrienden niet. Upgrade naar Premium om onzichtbaar te blijven en toch de voortgang van anderen te zien!"
+  },
+  "lastWeekFilter": {
+    "message": "Vorige Week"
+  },
+  "lastMonthFilter": {
+    "message": "Vorige Maand"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} Weken Geleden"
+  },
+  "bgFocusControl": {
+    "message": "Focusbeheer"
+  },
+  "bgBlockDomain": {
+    "message": "Blokkeer dit Domein"
+  },
+  "bgSetQuickLimit": {
+    "message": "Snelle Daglimiet"
+  },
+  "bg15Minutes": {
+    "message": "15 Minuten"
+  },
+  "bg30Minutes": {
+    "message": "30 Minuten"
+  },
+  "bg1Hour": {
+    "message": "1 Uur"
+  },
+  "bgOpenDashboard": {
+    "message": "Open Focus-dashboard"
+  },
+  "bgSiteBlocked": {
+    "message": "Website Geblokkeerd"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "Het domein {domain} is toegevoegd aan je blokkeerlijst."
+  },
+  "bgLimitSet": {
+    "message": "Limiet ingesteld"
+  },
+  "bgLimitSetMsg": {
+    "message": "Dagelijkse limiet voor {domain} ingesteld op {minutes} minuten."
+  },
+  "bgBreakComplete": {
+    "message": "Pauze Afgelopen"
+  },
+  "bgFocusSessionComplete": {
+    "message": "Focussessie Voltooid"
+  },
+  "bgTimeGetBack": {
+    "message": "Tijd om weer aan de slag te gaan!"
+  },
+  "bgGreatJobSession": {
+    "message": "Goed gedaan! Je focussessie ({mode}) is afgelopen. Tijd voor een korte pauze."
+  },
+  "bgOveruseReminder": {
+    "message": "Schermtijd-waarschuwing"
+  },
+  "bgSpentOverMinutes": {
+    "message": "Je hebt al meer dan {minutes} minuten doorgebracht op {domain}."
+  },
+  "csQuote1": {
+    "message": "Je leven verandert pas echt als je de kleine gewoontes van alledag verbetert."
+  },
+  "csQuote2": {
+    "message": "Breng de afleidingen tot zwijgen, voed je focus."
+  },
+  "csQuote3": {
+    "message": "Jouw toekomst wordt gevormd door de keuzes van vandaag, niet die van morgen."
+  },
+  "csQuote4": {
+    "message": "Streef ernaar om productief te zijn, niet alleen maar druk."
+  },
+  "csQuote5": {
+    "message": "Discipline is de keuze tussen wat je nu wilt en wat je het allerliefste wilt in je leven."
+  },
+  "csDeepWorkActive": {
+    "message": "Focusmodus is actief. Deze website staat niet op je lijst met toegestane sites."
+  },
+  "csSiteForcedCooldown": {
+    "message": "Deze website bevindt zich in een verplichte afkoelperiode."
+  },
+  "csSiteBlockedRules": {
+    "message": "Deze website is tijdelijk geblokkeerd door je actieve focusregels."
+  },
+  "csBlockedByRule": {
+    "message": "Geblokkeerd door regel: {ruleName}"
+  },
+  "csPeekButton": {
+    "message": "Neem 30 seconden de tijd om je werk op te slaan."
+  },
+  "csIntent1": {
+    "message": "Ik kies er bewust voor om deze website nu te bezoeken."
+  },
+  "csIntent2": {
+    "message": "Mijn concentratie is mijn meest waardevolle bezit."
+  },
+  "csIntent3": {
+    "message": "Ik ga bewust om met de tijd die ik hier doorbreng."
+  },
+  "csMindfulIntervention": {
+    "message": "Bewuste Interventie"
+  },
+  "csConfirmIntent": {
+    "message": "Typ de onderstaande zin over om je intentie te bevestigen voordat je naar {domain} gaat."
+  },
+  "csStartTyping": {
+    "message": "Begin hier met typen..."
+  },
+  "csCancelLeave": {
+    "message": "Annuleren en weggaan"
+  },
+  "csUnlockAccess": {
+    "message": "Toegang ontgrendelen"
+  },
+  "csUnlocking": {
+    "message": "Ontgrendelen..."
+  },
+  "csSetIntention": {
+    "message": "Intentie instellen"
+  },
+  "csTimeNeeded": {
+    "message": "Hoeveel tijd heb je écht nodig op {domain}?"
+  },
+  "cs5Min": {
+    "message": "5 Min"
+  },
+  "cs15Min": {
+    "message": "15 Min"
+  },
+  "cs30Min": {
+    "message": "30 Min"
+  },
+  "cs1Hour": {
+    "message": "1 Uur"
+  },
+  "csStartSession": {
+    "message": "Sessie starten"
+  },
+  "csNevermindLeave": {
+    "message": "Laat maar zitten, ik ga liever weg."
+  },
+  "csCommitting": {
+    "message": "Bevestigen..."
+  },
+  "csPrepare": {
+    "message": "Maak je klaar"
+  },
+  "csFlowInterrupted": {
+    "message": "Focus Onderbroken"
+  },
+  "csLookAway": {
+    "message": "Kijk even weg van het scherm. Ontspan je ogen. Laten we diep ademhalen."
+  },
+  "csBreatheIn": {
+    "message": "Adem in"
+  },
+  "csHold": {
+    "message": "Houd vast"
+  },
+  "csBreatheOut": {
+    "message": "Adem uit"
+  },
+  "safeSearchDesc": {
+    "message": "Forceer veilig zoeken op Google, Bing en YouTube."
+  },
+  "usageStatsTab": {
+    "message": "Statistieken"
+  },
+  "usageLimitsTab": {
+    "message": "Limieten"
+  },
+  "deepWorkTab": {
+    "message": "Focusmodus"
+  },
+  "readyToFocus": {
+    "message": "Klaar voor?"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "Je kunt geen limieten aanpassen tijdens een focussessie"
+  },
+  "unlockFor5Min": {
+    "message": "Deblokkeer 5 min ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "Sessie"
+  },
+  "sessionsLabel": {
+    "message": "Sessies"
+  },
+  "activeDots": {
+    "message": "Actief..."
+  },
+  "paused": {
+    "message": "GEPAUZEERD"
+  },
+  "elapsed": {
+    "message": "verstreken"
+  },
+  "allowedSites": {
+    "message": "Toegestane websites"
+  },
+  "requiredForStrictMode": {
+    "message": "Vereist voor Strenge Modus"
+  },
+  "allowedSitesDesc": {
+    "message": "Alleen deze websites blijven toegankelijk tijdens focussessies in de strenge modus."
+  },
+  "strictModeLabel": {
+    "message": "Strenge Modus"
+  },
+  "ruleNameLabel": {
+    "message": "Regelnaam"
+  },
+  "eGRuleName": {
+    "message": "Bijv. Werktijden"
+  },
+  "addedLabel": {
+    "message": "Toegevoegd"
+  },
+  "addDomainOrPattern": {
+    "message": "Domein of patroon toevoegen..."
+  },
+  "usageLimit": {
+    "message": "Gebruikslimiet"
+  },
+  "promptForTimeOnOpen": {
+    "message": "Vraag naar tijd bij openen"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "Tikje geven zonder te blokkeren"
+  },
+  "gentleReminderDesc": {
+    "message": "Een vriendelijke herinnering om scherp te blijven."
+  },
+  "focusAppTitle": {
+    "message": "Focus"
+  },
+  "joinTop1Percent": {
+    "message": "Word lid van de meest productieve top 1%."
+  },
+  "takeBackYourTime": {
+    "message": "Krijg de controle over je tijd terug met geavanceerde focusfuncties."
+  },
+  "languageSettings": {
+    "message": "Taalinstellingen"
+  },
+  "paymentGatewayLoading": {
+    "message": "Betaalscherm laden. Probeer het over enkele ogenblikken opnieuw."
+  },
+  "yesterdayFilter": {
+    "message": "Gisteren"
+  },
+  "set": {
+    "message": "BEVESTIGEN"
+  },
+  "go": {
+    "message": "START!!"
+  },
+  "active": {
+    "message": "ACTIEF"
+  },
+  "extensionDescription": {
+    "message": "Website blocker & tijdtracker om afleidende sites te blokkeren, gefocust te blijven en schermtijd te beheren."
+  },
+  "taskPlaceholder": {
+    "message": "Waar werk je momenteel aan? (Optioneel)"
+  },
+  "uninstallProtection": {
+    "message": "Deinstallatiebeveiliging"
+  },
+  "uninstallProtectionActive": {
+    "message": "Deinstallatiebeveiliging is actief (geïnstalleerd door beheerder)"
+  },
+  "uninstallProtectionDesc": {
+    "message": "Voorkom onbedoelde of impulsieve verwijdering van de extensie"
+  },
+  "inviteShareMessage": {
+    "message": "Sluit je bij mij aan op Focus Shield\n\nFocus Shield is een Chrome-extensie voor het blokkeren van websites & tijdregistratie. Het helpt je gefocust te blijven en doomscrollen te voorkomen.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nUitnodiging: $CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} uur"
+  },
+  "speechHour": {
+    "message": "{count} uur"
+  },
+  "speechMinutes": {
+    "message": "{count} minuten"
+  },
+  "speechMinute": {
+    "message": "{count} minuut"
+  },
+  "speechSeconds": {
+    "message": "{count} seconden"
+  },
+  "speechSecond": {
+    "message": "{count} seconde"
+  },
+  "speechStartingFocus": {
+    "message": "Focus sessie van {duration} gestart."
+  },
+  "speechFocusEndingSoon": {
+    "message": "Je focus sessie eindigt bijna. Wil je het met tien minuten verlengen of aan je pauze beginnen?"
+  },
+  "speechFocusCompleted": {
+    "message": "Goed gedaan. Focus sessie voltooid."
+  },
+  "speechFocusExtended": {
+    "message": "Je focus sessie is met {duration} verlengd."
+  },
+  "speechShortBreakStarted": {
+    "message": "Korte pauze van {duration} gestart."
+  },
+  "speechLongBreakStarted": {
+    "message": "Lange pauze van {duration} gestart."
+  },
+  "speechBreakEndedStartNext": {
+    "message": "De pauze is voorbij. Start de volgende focus sessie."
+  },
+  "speechBreakEndedReminder": {
+    "message": "Waar ben je? De pauze is voorbij. Start de volgende focus sessie van {duration}."
+  },
+  "speechFocusPaused": {
+    "message": "Focus sessie gepauzeerd."
+  },
+  "speechFocusResumed": {
+    "message": "Focus sessie hervat."
+  },
+  "speechFocusCancelled": {
+    "message": "Focus sessie geannuleerd."
+  },
+  "speechTimerReset": {
+    "message": "Timer gereset."
+  },
+  "voiceNotifications": {
+    "message": "Spraakmeldingen"
+  },
+  "enableVoiceNotifications": {
+    "message": "Spraakmeldingen inschakelen"
+  },
+  "voiceSelection": {
+    "message": "Stemkeuze"
+  },
+  "defaultVoice": {
+    "message": "Standaard Systeemstem"
+  },
+  "rateExperience": {
+    "message": "Beoordeel je ervaring:"
+  }
+}

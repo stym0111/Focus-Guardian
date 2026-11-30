@@ -1,0 +1,1487 @@
+{
+  "extensionName": {
+    "message": "網站封鎖與時間追蹤器"
+  },
+  "accessRestricted": {
+    "message": "存取受限"
+  },
+  "deepWorkActiveBlock": {
+    "message": "深度專注進行中。為了讓您保持專注，目前已鎖定非必要的網站。"
+  },
+  "dailyLimitReached": {
+    "message": "您已達到 $DOMAIN$ 的今日使用上限。該休息一下囉！",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "siteBlockedByRules": {
+    "message": "$DOMAIN$ 已被您啟用的專注規則封鎖。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "closeThisTab": {
+    "message": "關閉此分頁"
+  },
+  "openDashboard": {
+    "message": "開啟儀表板"
+  },
+  "usageStats": {
+    "message": "使用數據"
+  },
+  "usageLimits": {
+    "message": "使用限制"
+  },
+  "deepWork": {
+    "message": "深度專注"
+  },
+  "preparingShare": {
+    "message": "正在準備分享..."
+  },
+  "focusInterruption": {
+    "message": "專注中斷"
+  },
+  "accessDenied": {
+    "message": "拒絕存取"
+  },
+  "siteStrictlyBlocked": {
+    "message": "此網站已被嚴格封鎖，不允許任何例外。"
+  },
+  "siteRestrictedFocus": {
+    "message": "您正嘗試造訪 $DOMAIN$。此網站目前已受限，以協助您保持專注。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "backToWork": {
+    "message": "繼續專注"
+  },
+  "emergencyAccess": {
+    "message": "緊急使用 (5 分鐘)"
+  },
+  "typeSentence": {
+    "message": "輸入：『$SENTENCE$』",
+    "placeholders": {
+      "sentence": {
+        "content": "$1"
+      }
+    }
+  },
+  "typeSentencePlaceholder": {
+    "message": "請輸入上方文字..."
+  },
+  "unlockFor5Mins": {
+    "message": "暫時解鎖 5 分鐘"
+  },
+  "whyOpeningThis": {
+    "message": "為什麼要打開這個網站呢？"
+  },
+  "reasonStudy": {
+    "message": "學習"
+  },
+  "reasonBreak": {
+    "message": "休息"
+  },
+  "reasonHabit": {
+    "message": "無意識習慣"
+  },
+  "selectTimePeriod": {
+    "message": "選擇時間範圍"
+  },
+  "periodThisWeek": {
+    "message": "本週"
+  },
+  "periodThisMonth": {
+    "message": "本月"
+  },
+  "periodToday": {
+    "message": "今天"
+  },
+  "orPickARange": {
+    "message": "或自行選擇區間"
+  },
+  "startDate": {
+    "message": "開始日期"
+  },
+  "endDate": {
+    "message": "結束日期"
+  },
+  "addNewSite": {
+    "message": "新增網站"
+  },
+  "domainName": {
+    "message": "網域名稱"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "addSite": {
+    "message": "加入網站"
+  },
+  "resetAllData": {
+    "message": "重設所有資料"
+  },
+  "resetDataWarning": {
+    "message": "確定要重設所有資料嗎？這將會清除您的歷史紀錄、網站名單和設定，且無法復原。"
+  },
+  "cancel": {
+    "message": "取消"
+  },
+  "confirm": {
+    "message": "確認"
+  },
+  "reviewAllowedSites": {
+    "message": "檢查允許的網站"
+  },
+  "warningStr": {
+    "message": "警告："
+  },
+  "focusModeWarningDesc": {
+    "message": "專注模式將封鎖以下名單之外的所有網站。請確保您工作或查資料所需的網站已加入名單，以免影響工作進度。"
+  },
+  "blockAllSitesExcept": {
+    "message": "封鎖除以下以外的所有網站"
+  },
+  "allowedDomains": {
+    "message": "允許的網域"
+  },
+  "atLeastOneRequired": {
+    "message": "至少需要填寫一個"
+  },
+  "startFocusedSession": {
+    "message": "開始專注時段"
+  },
+  "premiumFeature": {
+    "message": "Premium 功能"
+  },
+  "premiumFeatureDesc": {
+    "message": "此功能僅限 Focus Premium 會員。立即升級即可解鎖：無限好友邀請、隱私模式、無限制規則、自訂背景音效、嚴格模式等多項功能！"
+  },
+  "maybeLater": {
+    "message": "稍後再說"
+  },
+  "viewPremium": {
+    "message": "查看 Premium 方案"
+  },
+  "newInvite": {
+    "message": "收到新的邀請"
+  },
+  "inviteFriends": {
+    "message": "邀請好友"
+  },
+  "invitedYou": {
+    "message": "$USER$ 邀請了您！",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "joinFocusSquad": {
+    "message": "加入他們的「專注小隊」，分享彼此進度並一同保持高效率。"
+  },
+  "decline": {
+    "message": "拒絕"
+  },
+  "accepting": {
+    "message": "接受中..."
+  },
+  "acceptInvite": {
+    "message": "接受邀請"
+  },
+  "haveInvitationCode": {
+    "message": "有邀請碼嗎？"
+  },
+  "enterInviteCode": {
+    "message": "輸入邀請碼"
+  },
+  "apply": {
+    "message": "套用"
+  },
+  "yourInviteCode": {
+    "message": "您的專屬邀請碼"
+  },
+  "revokeNow": {
+    "message": "立即撤銷"
+  },
+  "copyCode": {
+    "message": "複製代碼"
+  },
+  "duration": {
+    "message": "持續時間"
+  },
+  "minutes30": {
+    "message": "30 分鐘"
+  },
+  "hours6": {
+    "message": "6 小時"
+  },
+  "hours24": {
+    "message": "24 小時"
+  },
+  "days3": {
+    "message": "3 天"
+  },
+  "days7": {
+    "message": "7 天"
+  },
+  "generating": {
+    "message": "正在產生..."
+  },
+  "generateInviteCode": {
+    "message": "產生邀請碼"
+  },
+  "siteDetails": {
+    "message": "網站詳細資訊"
+  },
+  "today": {
+    "message": "今天"
+  },
+  "dailyAvg": {
+    "message": "日均使用"
+  },
+  "weeklyTotal": {
+    "message": "本週總計"
+  },
+  "monthlyEst": {
+    "message": "單月預估"
+  },
+  "siteControls": {
+    "message": "網站控制"
+  },
+  "blockSite": {
+    "message": "封鎖此網站"
+  },
+  "blockSiteDesc": {
+    "message": "禁止造訪此網域"
+  },
+  "dailyLimit": {
+    "message": "每日上限"
+  },
+  "dailyLimitDesc": {
+    "message": "達到時間限制後自動封鎖"
+  },
+  "off": {
+    "message": "關閉"
+  },
+  "min": {
+    "message": "分鐘"
+  },
+  "stopTrackingDomain": {
+    "message": "清除使用數據"
+  },
+  "enjoyingApp": {
+    "message": "喜歡這個應用程式嗎？"
+  },
+  "no": {
+    "message": "還好"
+  },
+  "yes": {
+    "message": "喜歡！"
+  },
+  "thatsAmazing": {
+    "message": "太棒了！"
+  },
+  "rateAppDesc": {
+    "message": "邀請您撥空至線上程式商店給予評分或留下評價。"
+  },
+  "ok": {
+    "message": "確定"
+  },
+  "loveToImprove": {
+    "message": "我們希望能做得更好"
+  },
+  "improveDesc": {
+    "message": "請告訴我們您覺得不夠完善的地方，我們將竭誠改進與修正。"
+  },
+  "personal": {
+    "message": "個人"
+  },
+  "friends": {
+    "message": "好友"
+  },
+  "global": {
+    "message": "全球"
+  },
+  "usageOverview": {
+    "message": "使用概覽"
+  },
+  "activeHours": {
+    "message": "活躍時段"
+  },
+  "trendLine": {
+    "message": "趨勢圖"
+  },
+  "distributionPie": {
+    "message": "分佈圓餅圖"
+  },
+  "noActivityData": {
+    "message": "尚無活動數據"
+  },
+  "websiteUsage": {
+    "message": "網站使用時間"
+  },
+  "manageAll": {
+    "message": "管理全部"
+  },
+  "noSitesTracked": {
+    "message": "目前尚未追蹤任何網站"
+  },
+  "exploreWebDesc": {
+    "message": "開始瀏覽網頁，您的使用數據就會自動顯示在這裡。"
+  },
+  "invite": {
+    "message": "邀請"
+  },
+  "updating": {
+    "message": "更新中"
+  },
+  "goPrivate": {
+    "message": "設為不公開"
+  },
+  "goPublic": {
+    "message": "設為公開"
+  },
+  "accountabilityHack": {
+    "message": "互相監督是保持高效率的終極秘訣"
+  },
+  "connecting": {
+    "message": "正在連線..."
+  },
+  "continueWithGoogle": {
+    "message": "使用 Google 帳號登入"
+  },
+  "syncing": {
+    "message": "同步中..."
+  },
+  "privateModeActive": {
+    "message": "已啟用不公開模式"
+  },
+  "privateModeDesc": {
+    "message": "在不公開模式下，您的統計數據不會分享給他人，但您也無法查看好友的數據。升級為 Premium，即可在保持隱私的同時查看好友的進度！"
+  },
+  "goPublicToAccess": {
+    "message": "設為公開以啟用"
+  },
+  "upgradeToPremium": {
+    "message": "升級 Premium"
+  },
+  "addFriendsToCompete": {
+    "message": "加入好友，和大家一起挑戰並保持專注！"
+  },
+  "unrestrict": {
+    "message": "解除限制"
+  },
+  "restrict": {
+    "message": "限制"
+  },
+  "unblock": {
+    "message": "解除封鎖"
+  },
+  "block": {
+    "message": "封鎖"
+  },
+  "remove": {
+    "message": "移除"
+  },
+  "signingOut": {
+    "message": "正在登出..."
+  },
+  "signOut": {
+    "message": "登出"
+  },
+  "totalCommunityHours": {
+    "message": "社群累計專注時數"
+  },
+  "activeSample": {
+    "message": "活躍樣本"
+  },
+  "loadingGlobalInsights": {
+    "message": "正在載入全球數據分析..."
+  },
+  "noDataForToday": {
+    "message": "今天目前尚無數據。"
+  },
+  "rules": {
+    "message": "規則"
+  },
+  "general": {
+    "message": "一般設定"
+  },
+  "activeRules": {
+    "message": "啟用中的規則"
+  },
+  "importRules": {
+    "message": "匯入規則"
+  },
+  "createRule": {
+    "message": "建立規則"
+  },
+  "newRule": {
+    "message": "新增規則"
+  },
+  "website": {
+    "message": "網站"
+  },
+  "websites": {
+    "message": "網站清單"
+  },
+  "blockNow": {
+    "message": "立即封鎖"
+  },
+  "scheduled": {
+    "message": "排程"
+  },
+  "sessionLimit": {
+    "message": "單次時段限制"
+  },
+  "manualTimer": {
+    "message": "手動計時器"
+  },
+  "challengeGate": {
+    "message": "專注考驗"
+  },
+  "interruptMode": {
+    "message": "干擾提示模式"
+  },
+  "activeState": {
+    "message": "已啟用"
+  },
+  "pausedState": {
+    "message": "已暫停"
+  },
+  "noRulesDefined": {
+    "message": "尚未定義任何規則"
+  },
+  "createRulesDesc": {
+    "message": "建立規則以管理各個網站的使用上限與封鎖機制。"
+  },
+  "createFirstRule": {
+    "message": "建立您的第一條規則"
+  },
+  "strictMode": {
+    "message": "嚴格模式"
+  },
+  "disablingInSecs": {
+    "message": "將在 $SECONDS$ 秒後關閉...",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "cannotDisableLimits": {
+    "message": "專注期間無法關閉限制"
+  },
+  "safeSearch": {
+    "message": "安全搜尋"
+  },
+  "enforceSafeSearch": {
+    "message": "在搜尋引擎上強制執行安全搜尋"
+  },
+  "notifications": {
+    "message": "通知"
+  },
+  "alertWhenLimitReached": {
+    "message": "達到限制時發出提醒"
+  },
+  "dataTitle": {
+    "message": "資料與數據"
+  },
+  "exportData": {
+    "message": "匯出資料"
+  },
+  "focusPremium": {
+    "message": "Focus Premium"
+  },
+  "proPlanActive": {
+    "message": "專業版方案啟用中"
+  },
+  "thanksSupportingFocus": {
+    "message": "感謝您支持 Focus！"
+  },
+  "manageBilling": {
+    "message": "管理訂閱與帳單"
+  },
+  "superchargeFocus": {
+    "message": "激發您無懈可擊的專注力。"
+  },
+  "premiumSubtitle": {
+    "message": "解鎖無限夥伴監督、自訂背景音效，以及進階防分心工具，奪回時間主導權。"
+  },
+  "monthly": {
+    "message": "按月訂閱"
+  },
+  "yearly": {
+    "message": "按年訂閱"
+  },
+  "save50": {
+    "message": "現省 50%"
+  },
+  "mostPopular": {
+    "message": "最熱門"
+  },
+  "sweetSpot": {
+    "message": "年度方案"
+  },
+  "perMonth": {
+    "message": "/ 月"
+  },
+  "billedAnnually": {
+    "message": "每年計費一次，金額為 $AMOUNT$",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "perfectForStudents": {
+    "message": "專為學生與職場人士設計，花費比一杯咖啡還便宜。"
+  },
+  "everythingInFree": {
+    "message": "包含所有免費版功能，外加："
+  },
+  "startPremium": {
+    "message": "開始 $PLAN$ Premium 體驗",
+    "placeholders": {
+      "plan": {
+        "content": "$1"
+      }
+    }
+  },
+  "oneTimePurchase": {
+    "message": "單次購買"
+  },
+  "oneTimePayment": {
+    "message": "一次性付款"
+  },
+  "lifetimeDesc": {
+    "message": "討厭訂閱制嗎？只需支付一次即可永久擁有 Focus Premium，且包含所有未來的升級。"
+  },
+  "includes": {
+    "message": "包含："
+  },
+  "allFeaturesForever": {
+    "message": "永久使用所有 Premium 進階功能"
+  },
+  "neverPayFees": {
+    "message": "免除任何月費 or 年費"
+  },
+  "freeUpgrades": {
+    "message": "未來所有重大版本升級皆可免費獲得"
+  },
+  "getLifetimeReturn": {
+    "message": "獲取永久授權"
+  },
+  "guarantee7Day": {
+    "message": "7 天無條件退款保證"
+  },
+  "guaranteeDesc": {
+    "message": "若不滿意，7 天內無條件全額退款。"
+  },
+  "cancelAnytime": {
+    "message": "隨時取消"
+  },
+  "cancelDesc": {
+    "message": "可直接在應用程式中無縫降級回免費版。"
+  },
+  "faq": {
+    "message": "常見問題"
+  },
+  "stillHaveQuestions": {
+    "message": "還有其他疑問嗎？"
+  },
+  "weAreSmallTeam": {
+    "message": "我們是由一個充滿熱誠的精實團隊開發，歡迎隨時與我們聯繫。"
+  },
+  "letsChat": {
+    "message": "與我們聊聊"
+  },
+  "termsOfService": {
+    "message": "服務條款"
+  },
+  "privacyPolicy": {
+    "message": "隱私權政策"
+  },
+  "fairUsage": {
+    "message": "公平使用原則"
+  },
+  "billingSecurely": {
+    "message": "透過 Dodo 安全處理付款。全球稅務已自動處理。"
+  },
+  "moreThan10Friends": {
+    "message": "10 位以上的好友"
+  },
+  "moreThan10FriendsDesc": {
+    "message": "在排行榜上新增 10 位以上的好友"
+  },
+  "pomodoroTimer": {
+    "message": "深度專注番茄鐘"
+  },
+  "pomodoroTimerDesc": {
+    "message": "解鎖完整的自訂番茄鐘與深度專注日誌"
+  },
+  "unlimitedRules": {
+    "message": "無限制規則"
+  },
+  "unlimitedRulesDesc": {
+    "message": "無上限建立複雜的專注防火牆與規則"
+  },
+  "customSounds": {
+    "message": "自訂背景音效"
+  },
+  "customSoundsDesc": {
+    "message": "上傳您喜愛的 MP3 作為深度專注時的背景白噪音"
+  },
+  "strictModeDesc": {
+    "message": "鎖定專注設定，在專注時段結束前無法輕易解除"
+  },
+  "pomodoro": {
+    "message": "番茄鐘"
+  },
+  "history": {
+    "message": "歷史紀錄"
+  },
+  "settingsTitle": {
+    "message": "設定"
+  },
+  "breakTime": {
+    "message": "休息時間"
+  },
+  "ready": {
+    "message": "準備好了嗎？"
+  },
+  "pause": {
+    "message": "暫停"
+  },
+  "startSessionPlay": {
+    "message": "開始專注"
+  },
+  "noFocusHistory": {
+    "message": "尚無專注紀錄"
+  },
+  "completedSessionsAppearHere": {
+    "message": "您完成的專注時段將會顯示在這裡"
+  },
+  "todayLabel": {
+    "message": "今天"
+  },
+  "yesterdayLabel": {
+    "message": "昨天"
+  },
+  "sessionStr": {
+    "message": "次專注"
+  },
+  "sessionsStr": {
+    "message": "次專注"
+  },
+  "hourShort": {
+    "message": "小時"
+  },
+  "minShort": {
+    "message": "分鐘"
+  },
+  "elapsedShort": {
+    "message": "已過時間"
+  },
+  "sessionDurations": {
+    "message": "專注時長"
+  },
+  "focusMin": {
+    "message": "專注時數 (分鐘)"
+  },
+  "breakMin": {
+    "message": "休息時數 (分鐘)"
+  },
+  "focusSoundscapes": {
+    "message": "專注背景音景"
+  },
+  "volume": {
+    "message": "音量"
+  },
+  "soundSelection": {
+    "message": "選擇音效"
+  },
+  "uploadMp3": {
+    "message": "上傳 MP3 音檔"
+  },
+  "focusModeRules": {
+    "message": "專注模式規則"
+  },
+  "blockAllExcept": {
+    "message": "封鎖除此以外的所有網站"
+  },
+  "allowedSitesList": {
+    "message": "允許的網站清單"
+  },
+  "requiredForStrict": {
+    "message": "啟用嚴格模式的必要設定"
+  },
+  "allowedSitesDescText": {
+    "message": "在專注時段中，您仍可以造訪這些網站。"
+  },
+  "ruleNotFound": {
+    "message": "找不到規則"
+  },
+  "ruleNotFoundDesc": {
+    "message": "此規則可能已被移除，或仍在進行雲端同步。"
+  },
+  "backToUsageLimits": {
+    "message": "返回使用限制"
+  },
+  "editRule": {
+    "message": "編輯規則"
+  },
+  "exportRule": {
+    "message": "匯出規則"
+  },
+  "deleteRule": {
+    "message": "刪除規則"
+  },
+  "ruleName": {
+    "message": "規則名稱"
+  },
+  "ruleNamePlaceholder": {
+    "message": "例如：拒絕社群分心"
+  },
+  "ruleEnabled": {
+    "message": "啟用規則"
+  },
+  "websitesAdded": {
+    "message": "已加入 $COUNT$ 個網站",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "addDomainPlaceholder": {
+    "message": "輸入網域或比對格式 (例如：twitter.com)"
+  },
+  "blockingMethods": {
+    "message": "封鎖觸發機制"
+  },
+  "instantZeroAccess": {
+    "message": "立即完全封鎖"
+  },
+  "scheduledBlocking": {
+    "message": "排程封鎖"
+  },
+  "timeBasedRestriction": {
+    "message": "指定時段限制"
+  },
+  "timeTo": {
+    "message": "至"
+  },
+  "sunExt": {
+    "message": "日"
+  },
+  "monExt": {
+    "message": "一"
+  },
+  "tueExt": {
+    "message": "二"
+  },
+  "wedExt": {
+    "message": "三"
+  },
+  "thuExt": {
+    "message": "四"
+  },
+  "friExt": {
+    "message": "五"
+  },
+  "satExt": {
+    "message": "六"
+  },
+  "dailyAllowance": {
+    "message": "每日允許使用時長"
+  },
+  "maxTimePerVisit": {
+    "message": "每次造訪上限"
+  },
+  "durationMin": {
+    "message": "每次時長 (分鐘)"
+  },
+  "cooldownMin": {
+    "message": "冷卻時間 (分鐘)"
+  },
+  "promptTimeOpen": {
+    "message": "每次開啟時詢問預期使用時間"
+  },
+  "overuseReminder": {
+    "message": "超時瀏覽提醒"
+  },
+  "nudgeNoBlock": {
+    "message": "只提醒不封鎖"
+  },
+  "firstReminderAfter": {
+    "message": "在此時間後發出首次提醒："
+  },
+  "overuseDesc": {
+    "message": "在不封鎖您造訪的前提下，我們將在背景彈出溫和且不干擾的通知，提醒您已瀏覽該網站一段時間。"
+  },
+  "typeSentencesToEnter": {
+    "message": "解鎖需輸入的指定語句"
+  },
+  "addSentence": {
+    "message": "新增指定語句"
+  },
+  "randomFocusChecks": {
+    "message": "隨機專注自我檢視"
+  },
+  "everyMin": {
+    "message": "每隔 (分鐘)"
+  },
+  "waitSec": {
+    "message": "等待 (秒)"
+  },
+  "blockingBehavior": {
+    "message": "封鎖實施方式"
+  },
+  "closeTab": {
+    "message": "直接關閉分頁"
+  },
+  "redirectUrl": {
+    "message": "重新導向至特定網址"
+  },
+  "showOverlay": {
+    "message": "顯示封鎖畫面遮罩"
+  },
+  "blockRequest": {
+    "message": "直接阻擋請求 (DNR)"
+  },
+  "browserNative": {
+    "message": "瀏覽器內建通知"
+  },
+  "usersReport": {
+    "message": "$USER$ 的使用報告",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      }
+    }
+  },
+  "totalTimeCaptured": {
+    "message": "累計使用時間"
+  },
+  "attentionDistribution": {
+    "message": "注意力分配分佈"
+  },
+  "focusStr": {
+    "message": "專注"
+  },
+  "nativeApp": {
+    "message": "桌面版應用程式"
+  },
+  "joinTop1": {
+    "message": "加入前 1% 精英的行列"
+  },
+  "scanToGetFocus": {
+    "message": "掃描下載 Focus\n奪回您的時間掌控權"
+  },
+  "focusBrand": {
+    "message": "Focus"
+  },
+  "quote1": {
+    "message": "除非您改變每天的日常習慣，否則您的生活永遠不會有所改變。"
+  },
+  "quote2": {
+    "message": "杜絕一切雜念干擾，專注於您的目標。"
+  },
+  "quote3": {
+    "message": "造就未來的是您今天的行動，而非明天的承諾。"
+  },
+  "quote4": {
+    "message": "與其讓自己盲目瞎忙，不如聚焦在有價值的產出。"
+  },
+  "quote5": {
+    "message": "所謂自律，就是在「眼前的誘惑」與「長遠的夢想」之間做出對的選擇。"
+  },
+  "deepWorkNotAllowed": {
+    "message": "深度專注模式已啟用。此網站不包含在您的允許名單中。"
+  },
+  "forcedCooldown": {
+    "message": "此網站目前正處於強制冷卻狀態，請暫時離開。"
+  },
+  "blockedByRules": {
+    "message": "此網站目前已被您的專注規則封鎖。"
+  },
+  "blockedByRuleName": {
+    "message": "已被以下規則封鎖：$RULENAME$",
+    "placeholders": {
+      "rulename": {
+        "content": "$1"
+      }
+    }
+  },
+  "panickedPeek": {
+    "message": "我有緊急狀況！讓我看一下 15 秒以儲存工作"
+  },
+  "challenge1": {
+    "message": "我是深思熟慮後才選擇造訪此網站的。"
+  },
+  "challenge2": {
+    "message": "我的專注力是我最寶貴的資產。"
+  },
+  "challenge3": {
+    "message": "我會時時警覺在此度過的時間。"
+  },
+  "mindfulIntervention": {
+    "message": "正念專注引導"
+  },
+  "confirmIntention": {
+    "message": "在繼續造訪 $DOMAIN$ 之前，請輸入下方的指定語句以確認您的意圖。",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "startTypingHere": {
+    "message": "請在這裡開始輸入..."
+  },
+  "cancelAndLeave": {
+    "message": "取消並離開"
+  },
+  "unlockAccess": {
+    "message": "解鎖存取"
+  },
+  "unlocking": {
+    "message": "解鎖中..."
+  },
+  "setIntention": {
+    "message": "設定預期意圖"
+  },
+  "howMuchTimeNeeded": {
+    "message": "您實際上需要使用 $DOMAIN$ 多少時間？",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  },
+  "min5": {
+    "message": "5 分鐘"
+  },
+  "min15": {
+    "message": "15 分鐘"
+  },
+  "min30": {
+    "message": "30 分鐘"
+  },
+  "hour1": {
+    "message": "1 小時"
+  },
+  "startSession": {
+    "message": "開始該時段"
+  },
+  "nevermindLeave": {
+    "message": "沒關係，離開網站。"
+  },
+  "committing": {
+    "message": "正在啟動..."
+  },
+  "prepareBreathe": {
+    "message": "準備"
+  },
+  "flowInterrupted": {
+    "message": "心流中斷"
+  },
+  "breatheSubtitle": {
+    "message": "請將視線移開螢幕。閉上眼，讓我們一起深呼吸。"
+  },
+  "breatheIn": {
+    "message": "吸氣"
+  },
+  "breatheHold": {
+    "message": "屏息"
+  },
+  "breatheOut": {
+    "message": "吐氣"
+  },
+  "shareStats": {
+    "message": "分享數據"
+  },
+  "secShort": {
+    "message": "秒"
+  },
+  "percentOfTotal": {
+    "message": "佔總計 $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "appLanguage": {
+    "message": "應用程式語言"
+  },
+  "changeUiDisplayLanguage": {
+    "message": "變更使用者介面顯示語言"
+  },
+  "generalTab": {
+    "message": "一般"
+  },
+  "focusVersionLabel": {
+    "message": "Focus v1.0.0"
+  },
+  "madeForDeepWork": {
+    "message": "為深度專注量身打造"
+  },
+  "toWord": {
+    "message": "至"
+  },
+  "minAbbr": {
+    "message": "分鐘"
+  },
+  "slackNotionPlaceholder": {
+    "message": "slack.com\nnotion.so"
+  },
+  "urlPlaceholder": {
+    "message": "https://khanacademy.org"
+  },
+  "googleDocsPlaceholder": {
+    "message": "例如：google.com\ndocs.new"
+  },
+  "removeTitle": {
+    "message": "移除"
+  },
+  "premiumTitle": {
+    "message": "Premium"
+  },
+  "premiumFeatureTitle": {
+    "message": "Premium 功能"
+  },
+  "okBtn": {
+    "message": "確定"
+  },
+  "premiumFeatureDescExtra": {
+    "message": "此功能僅限 Focus Premium 會員。立即升級即可解鎖：無限好友邀請、隱私模式、無限制規則、自訂背景音效、嚴格模式等多項功能！"
+  },
+  "faq1q": {
+    "message": "有退款保證嗎？"
+  },
+  "faq1a": {
+    "message": "有的！我們提供 7 天內無條件全額退款保證。只需寄信給我們即可辦理。"
+  },
+  "faq2q": {
+    "message": "我可以隨時取消訂閱嗎？"
+  },
+  "faq2a": {
+    "message": "當然可以。您隨時可以在帳單管理後台一鍵取消訂閱。"
+  },
+  "faq3q": {
+    "message": "終身方案是如何運作的？"
+  },
+  "faq3a": {
+    "message": "一次付費，永久使用。這包含了我們未來新增的所有 Premium 進階功能。"
+  },
+  "faq4q": {
+    "message": "如果我降級，我的資料會怎樣？"
+  },
+  "faq4a": {
+    "message": "您的額外專注規則和好友資料仍會安全保存，但會暫時停用，直到您重新升級為止。"
+  },
+  "billingProcessedByPaddle": {
+    "message": "透過 Dodo 安全處理付款。全球稅務已自動處理。"
+  },
+  "todayFilter": {
+    "message": "今天"
+  },
+  "thisWeekFilter": {
+    "message": "本週"
+  },
+  "thisMonthFilter": {
+    "message": "本月"
+  },
+  "pomodoroTab": {
+    "message": "番茄鐘"
+  },
+  "historyTab": {
+    "message": "歷史紀錄"
+  },
+  "settingsTab": {
+    "message": "設定"
+  },
+  "readyActionMsg": {
+    "message": "準備好了嗎？"
+  },
+  "personalTab": {
+    "message": "個人"
+  },
+  "friendsTab": {
+    "message": "好友"
+  },
+  "globalTab": {
+    "message": "全球"
+  },
+  "rulesTab": {
+    "message": "規則"
+  },
+  "safeSearchTab": {
+    "message": "安全搜尋"
+  },
+  "privateModeFriendsNotice": {
+    "message": "在不公開模式下，您的統計數據不會分享給他人，但您也無法查看好友的數據。升級為 Premium，即可在保持隱私的同時查看好友的進度！"
+  },
+  "lastWeekFilter": {
+    "message": "上週"
+  },
+  "lastMonthFilter": {
+    "message": "上個月"
+  },
+  "weeksAgoFilter": {
+    "message": "{N} 週前"
+  },
+  "bgFocusControl": {
+    "message": "專注控制"
+  },
+  "bgBlockDomain": {
+    "message": "封鎖此網域"
+  },
+  "bgSetQuickLimit": {
+    "message": "設定快速每日上限"
+  },
+  "bg15Minutes": {
+    "message": "15 分鐘"
+  },
+  "bg30Minutes": {
+    "message": "30 分鐘"
+  },
+  "bg1Hour": {
+    "message": "1 小時"
+  },
+  "bgOpenDashboard": {
+    "message": "開啟 Focus 儀表板"
+  },
+  "bgSiteBlocked": {
+    "message": "網站已封鎖"
+  },
+  "bgSiteBlockedMsg": {
+    "message": "{domain} 已被加入您的封鎖名單。"
+  },
+  "bgLimitSet": {
+    "message": "限制已設定"
+  },
+  "bgLimitSetMsg": {
+    "message": "{domain} 的每日使用上限已設定為 {minutes} 分鐘。"
+  },
+  "bgBreakComplete": {
+    "message": "休息時間結束"
+  },
+  "bgFocusSessionComplete": {
+    "message": "專注時段結束"
+  },
+  "bgTimeGetBack": {
+    "message": "該打起精神，回到工作崗位囉！"
+  },
+  "bgGreatJobSession": {
+    "message": "太棒了！您的 {mode} 時段已結束。該休息一下囉！"
+  },
+  "bgOveruseReminder": {
+    "message": "超時瀏覽提醒"
+  },
+  "bgSpentOverMinutes": {
+    "message": "您已在 {domain} 停留超過 {minutes} 分鐘。"
+  },
+  "csQuote1": {
+    "message": "除非您改變每天的日常習慣，否則您的生活永遠不會有所改變。"
+  },
+  "csQuote2": {
+    "message": "杜絕一切雜念干擾，專注於您的目標。"
+  },
+  "csQuote3": {
+    "message": "造就未來的是您今天的行動，而非明天的承諾。"
+  },
+  "csQuote4": {
+    "message": "與其讓自己盲目瞎忙，不如聚焦在有價值的產出。"
+  },
+  "csQuote5": {
+    "message": "所謂自律，就是在「眼前的誘惑」與「長遠的夢想」之間做出對的選擇。"
+  },
+  "csDeepWorkActive": {
+    "message": "深度專注模式已啟用。此網站不包含在您的允許名單中。"
+  },
+  "csSiteForcedCooldown": {
+    "message": "此網站目前正處於強制冷卻狀態，請暫時離開。"
+  },
+  "csSiteBlockedRules": {
+    "message": "此網站目前已被您的專注規則封鎖。"
+  },
+  "csBlockedByRule": {
+    "message": "已被以下規則封鎖：{ruleName}"
+  },
+  "csPeekButton": {
+    "message": "給您 30 秒的時間收尾。"
+  },
+  "csIntent1": {
+    "message": "我是深思熟慮後才選擇造訪此網站的。"
+  },
+  "csIntent2": {
+    "message": "我的專注力是我最寶貴的資產。"
+  },
+  "csIntent3": {
+    "message": "我會時時警覺在此度過的時間。"
+  },
+  "csMindfulIntervention": {
+    "message": "正念專注引導"
+  },
+  "csConfirmIntent": {
+    "message": "在繼續造訪 {domain} 之前，請輸入下方的指定語句以確認您的意圖。"
+  },
+  "csStartTyping": {
+    "message": "請在這裡開始輸入..."
+  },
+  "csCancelLeave": {
+    "message": "取消並離開"
+  },
+  "csUnlockAccess": {
+    "message": "解鎖存取"
+  },
+  "csUnlocking": {
+    "message": "解鎖中..."
+  },
+  "csSetIntention": {
+    "message": "設定預期意圖"
+  },
+  "csTimeNeeded": {
+    "message": "您實際上需要使用 {domain} 多少時間？"
+  },
+  "cs5Min": {
+    "message": "5 分鐘"
+  },
+  "cs15Min": {
+    "message": "15 分鐘"
+  },
+  "cs30Min": {
+    "message": "30 分鐘"
+  },
+  "cs1Hour": {
+    "message": "1 小時"
+  },
+  "csStartSession": {
+    "message": "開始該時段"
+  },
+  "csNevermindLeave": {
+    "message": "沒關係，離開網站。"
+  },
+  "csCommitting": {
+    "message": "正在啟動..."
+  },
+  "csPrepare": {
+    "message": "準備"
+  },
+  "csFlowInterrupted": {
+    "message": "心流中斷"
+  },
+  "csLookAway": {
+    "message": "請將視線移開螢幕。閉上眼，讓我們一起深呼吸。"
+  },
+  "csBreatheIn": {
+    "message": "吸氣"
+  },
+  "csHold": {
+    "message": "屏息"
+  },
+  "csBreatheOut": {
+    "message": "吐氣"
+  },
+  "safeSearchDesc": {
+    "message": "在 Google、Bing 和 YouTube 上強制啟用嚴格安全搜尋。"
+  },
+  "usageStatsTab": {
+    "message": "使用數據"
+  },
+  "usageLimitsTab": {
+    "message": "使用限制"
+  },
+  "deepWorkTab": {
+    "message": "深度專注"
+  },
+  "readyToFocus": {
+    "message": "準備好了嗎？"
+  },
+  "cannotDisableLimitsDuringFocus": {
+    "message": "專注期間無法關閉限制"
+  },
+  "unlockFor5Min": {
+    "message": "暫時解鎖 5 分鐘 ($0.50)"
+  },
+  "sessionLabel": {
+    "message": "專注時段"
+  },
+  "sessionsLabel": {
+    "message": "專注時段"
+  },
+  "activeDots": {
+    "message": "進行中..."
+  },
+  "paused": {
+    "message": "已暫停"
+  },
+  "elapsed": {
+    "message": "已過時間"
+  },
+  "allowedSites": {
+    "message": "允許的網站清單"
+  },
+  "requiredForStrictMode": {
+    "message": "啟用嚴格模式的必要設定"
+  },
+  "allowedSitesDesc": {
+    "message": "在嚴格專注時段中，您僅能造訪這些網站。"
+  },
+  "strictModeLabel": {
+    "message": "嚴格模式"
+  },
+  "ruleNameLabel": {
+    "message": "規則名稱"
+  },
+  "eGRuleName": {
+    "message": "例如：工作時段"
+  },
+  "addedLabel": {
+    "message": "已加入"
+  },
+  "addDomainOrPattern": {
+    "message": "新增網域或比對格式..."
+  },
+  "usageLimit": {
+    "message": "使用限制"
+  },
+  "promptForTimeOnOpen": {
+    "message": "每次開啟時詢問預期使用時間"
+  },
+  "nudgeWithoutBlocking": {
+    "message": "只提醒不封鎖"
+  },
+  "gentleReminderDesc": {
+    "message": "溫和提醒您維持在專注狀態。"
+  },
+  "focusAppTitle": {
+    "message": "Focus"
+  },
+  "joinTop1Percent": {
+    "message": "加入前 1% 高效率人士的行列。"
+  },
+  "takeBackYourTime": {
+    "message": "透過進階專注工具，重新掌握您的時間。"
+  },
+  "languageSettings": {
+    "message": "語言設定"
+  },
+  "paymentGatewayLoading": {
+    "message": "金流服務正在載入，請稍候再試。"
+  },
+  "yesterdayFilter": {
+    "message": "昨天"
+  },
+  "set": {
+    "message": "設定"
+  },
+  "go": {
+    "message": "開始專注！！"
+  },
+  "active": {
+    "message": "已啟用"
+  },
+  "extensionDescription": {
+    "message": "封鎖分心網站、保持專注、提升效率並管理螢幕使用時間的網站封鎖與時間追蹤工具。"
+  },
+  "taskPlaceholder": {
+    "message": "您目前正在忙些什麼呢？（選填）"
+  },
+  "uninstallProtection": {
+    "message": "防卸載保護"
+  },
+  "uninstallProtectionActive": {
+    "message": "防卸載保護已啟用（強制安裝模式）"
+  },
+  "uninstallProtectionDesc": {
+    "message": "避免在分心或衝動之下，不小心移除此擴充功能。"
+  },
+  "inviteShareMessage": {
+    "message": "快來 Focus Shield 與我一起專注\n\nFocus Shield 是一款網頁攔截與時間追蹤 Chrome 擴充功能，協助你保持專注，避免無意思的無底限滑動（Doomscrolling）。\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\n邀請碼：$CODE$",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "speechHours": {
+    "message": "{count} 小時"
+  },
+  "speechHour": {
+    "message": "{count} 小時"
+  },
+  "speechMinutes": {
+    "message": "{count} 分鐘"
+  },
+  "speechMinute": {
+    "message": "{count} 分鐘"
+  },
+  "speechSeconds": {
+    "message": "{count} 秒"
+  },
+  "speechSecond": {
+    "message": "{count} 秒"
+  },
+  "speechStartingFocus": {
+    "message": "開始 {duration} 專注會話。"
+  },
+  "speechFocusEndingSoon": {
+    "message": "您的專注會話即將結束。您想延長十分鐘還是開始休息？"
+  },
+  "speechFocusCompleted": {
+    "message": "做得好。專注會話已完成。"
+  },
+  "speechFocusExtended": {
+    "message": "您的專注會話已延長 {duration}。"
+  },
+  "speechShortBreakStarted": {
+    "message": "{duration} 短暫休息開始。"
+  },
+  "speechLongBreakStarted": {
+    "message": "{duration} 長時間休息開始。"
+  },
+  "speechBreakEndedStartNext": {
+    "message": "休息已結束。開始下一個專注會話。"
+  },
+  "speechBreakEndedReminder": {
+    "message": "您在哪裡？休息已結束。開始下一個 {duration} 的專注會話。"
+  },
+  "speechFocusPaused": {
+    "message": "專注會話已暫停。"
+  },
+  "speechFocusResumed": {
+    "message": "專注會話已恢復。"
+  },
+  "speechFocusCancelled": {
+    "message": "專注會話已取消。"
+  },
+  "speechTimerReset": {
+    "message": "計時器已重置。"
+  },
+  "voiceNotifications": {
+    "message": "語音通知"
+  },
+  "enableVoiceNotifications": {
+    "message": "啟用語音通知"
+  },
+  "voiceSelection": {
+    "message": "語音選擇"
+  },
+  "defaultVoice": {
+    "message": "預設系統語音"
+  },
+  "rateExperience": {
+    "message": "評分您的體驗："
+  }
+}

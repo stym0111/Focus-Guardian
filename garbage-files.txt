@@ -1,0 +1,72 @@
+# Obsolete & Temporary Files in the Repository
+This file lists temporary patch scripts, structural plans, feature audits, and single-use Node scripts that are no longer needed for the runtime or compilation of the Chrome extension.
+
+---
+
+## 1. Refactoring & Patching Scripts (*.cjs, *.js)
+These scripts were created as single-use tools to parse, extract, or translate code blocks during previous development and refactoring sessions:
+- `/clean_es.cjs` - Unused script for cleaning ES files
+- `/extract-deepwork.cjs` - Temporary script to extract DeepWork component
+- `/extract-limits.cjs` - Temporary script to extract Limits component
+- `/extract-premium.cjs` - Temporary script to extract Premium component
+- `/extract-rules.cjs` - Temporary script to extract Rules component
+- `/extract-stats.cjs` - Temporary script to extract Stats component
+- `/extract-ui.cjs` - Temporary script to extract general UI components
+- `/extract_remaining.cjs` - Temporary extraction utility
+- `/fix_context.cjs` - Helper context patching script
+- `/fix_texts.cjs` - Single-use script for processing i18n text keys
+- `/patch_ext.cjs` - Script for applying manifest/config edits
+- `/patch_ext_fr.cjs` - Script for French locale / manifest updates
+- `/patch_json.cjs` - JSON-parsing helper script
+- `/patch_scripts.cjs` - Node script targeting localized translations
+- `/refactor2.cjs` - Second iteration refactoring backup/utility
+- `/rewrite2.cjs` - Rewrite helper script
+- `/rewrite3.cjs` - Rewrite helper script
+- `/rewrite_app.js` - Rewrite logic for App component
+- `/rewrite_nav.cjs` - Navigation rewriting helper
+- `/rewrite_routes.cjs` - Routing adjustment helper
+- `/update_app.cjs` - Helper script to modify App.tsx
+- `/update_deepwork.cjs` - Helper script to modify DeepWork.tsx
+- `/update_messages.cjs` - Translation messages helper
+- `/update_premium.cjs` - Helper script targeting Premium component
+- `/update_ruleeditor.cjs` - Helper script targeting RuleEditor component
+- `/update_sharecard.cjs` - Helper script targeting ShareCard logic
+- `/update_usagelimits.cjs` - Helper script targeting UsageLimits component
+- `/update_usagestats.cjs` - Helper script targeting UsageStats component
+- `/write_de.cjs` - Script generating German locale definitions
+- `/write_es.cjs` - Script generating Spanish locale definitions
+- `/write_ja.cjs` - Script generating Japanese locale definitions
+- `/check_icons.js` - Utility script for validating custom icons
+- `/test-cors.js` - Unused script testing CORS or server connectivity
+- `/app/applet/patch_scripts.js` - Legacy copy of script in app template
+- `/app/applet/write_ja.cjs` - Legacy copy of Japanese locale writer
+- `/app/applet/write_ko.cjs` - Legacy copy of Korean locale writer
+
+---
+
+## 2. Investigation, Planning & Auditing Files (*.txt)
+These plain-text files represent planning, temporary notes, feature audits, and error reports that have been completely resolved:
+- `/blocking_concepts_explained.txt` - Architectural notes about blocking mechanisms
+- `/content-script-improvements.txt` - Ideas and plans for content script features
+- `/deepwork_body.txt` - Temp block containing DeepWork component code
+- `/error-log.txt` - Captured build-time or runtime stack traces
+- `/extension_investigation.txt` - Research files on extension APIs
+- `/feature-audit-report.txt` - Audit notes on component completeness
+- `/flow.txt` - Flow diagram / step layout of the application
+- `/global_usage_investigation.txt` - Log of usage calculation investigations
+- `/guide.txt` - Guide notes for the project structure
+- `/i18n-checklist.txt` - Progress indicator for multi-language migration
+- `/i18n-plan.txt` - Planning document for i18n support
+- `/investigation.txt` - Diagnostic notes on service/DB layers
+- `/plan.txt` - General master project design plan
+- `/search_app.txt` - Grep-like index or search findings
+- `/skeleton.txt` - Code outline of layout/UI structure
+- `/todo-list.txt` - Project task lists (all tasks are now addressed or migrated)
+- `/ui-descriptions.txt` - Descriptions of the visual screens and components
+- `/usage.txt` - Diagnostics on telemetry/usage metrics
+- `/user_feedback_notes.txt` - Notes on feedback reviews and optimizations
+
+---
+
+## 3. Empty & Legacy Directories
+- `/app/` - Contains old scripts and duplicate localization setups that are fully superseded by standard extension paths (`/src` and `/_locales`).
