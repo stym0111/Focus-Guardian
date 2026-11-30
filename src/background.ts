@@ -18,6 +18,7 @@ import {
   handleOpenGuardianAppeal,
   handleTabClosedForGuardian,
   handleTabNavigatedForGuardian,
+  openGuardianSidePanel,
   resolveEffectiveSession,
   sendTabMessageSafe,
   startGuardianSessionInBackground,
@@ -80,24 +81,24 @@ let isRatingAlertClosed: boolean = false;
 
 function checkIsWebstoreUrl(url: string | null | undefined): boolean {
   if (!url) return false;
-  return url.includes('fhdcogbongpehnmogknjmkoibfejjkdh') || 
-         url.includes('chromewebstore.google.com') ||
-         url.includes('tally.so');
+  return url.includes('ghgchnonkmhcpadhogbbbomeegialbgp') ||
+    url.includes('chromewebstore.google.com') ||
+    url.includes('tally.so');
 }
 
 async function handleWebstoreTabFocus(url: string | null | undefined) {
   if (!FEATURE_FLAGS.ENABLE_RATING_TILE) return;
   const isWebstore = checkIsWebstoreUrl(url);
-  
+
   if (isWebstore && isRatingAlertClosed) {
     if (!ratingTimerStart) {
       ratingTimerStart = Date.now();
       activeTrackingUrl = url || '';
-      
+
       if (ratingTimerId) {
         clearTimeout(ratingTimerId);
       }
-      
+
       ratingTimerId = setTimeout(async () => {
         if (ratingTimerStart) {
           const elapsed = (Date.now() - ratingTimerStart) / 1000;
@@ -105,7 +106,7 @@ async function handleWebstoreTabFocus(url: string | null | undefined) {
             if (typeof chrome !== 'undefined' && chrome.storage) {
               const res = await chrome.storage.local.get(['isPremium']);
               const isPrem = res.isPremium === true;
-              
+
               await chrome.storage.local.set({
                 hasRated: true,
                 ...(isPrem ? { hasRatedPremium: true } : {})
@@ -152,7 +153,7 @@ async function handlePaymentRedirection(urlStr: string, tabId?: number) {
       console.log('[handlePaymentRedirection] Initiating secure backend payment verification for user:', paramUserId, 'checkoutId:', checkoutId, 'subscriptionId:', subscriptionId);
 
       const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'fhdcogbongpehnmogknjmkoibfejjkdh' || !!chrome.runtime.getManifest()?.update_url);
+      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
       const verifyRes = await fetch(`${WORKER_URL}/verify-payment`, {
         method: 'POST',
         headers: {
@@ -176,7 +177,7 @@ async function handlePaymentRedirection(urlStr: string, tabId?: number) {
             const newSignature = await generatePremiumSignature(true, newExpiresAt, paramUserId);
             const newChecksum = generateSyncChecksum(true, newExpiresAt, paramUserId);
 
-            await chrome.storage.local.set({ 
+            await chrome.storage.local.set({
               isPremium: true,
               premiumExpiresAt: newExpiresAt,
               premiumUserId: paramUserId,
@@ -210,7 +211,7 @@ async function handlePaymentRedirection(urlStr: string, tabId?: number) {
 if (typeof chrome !== 'undefined' && chrome.storage) {
   chrome.storage.local.get([STORAGE_KEYS.FOCUS_SESSION]).then(res => {
     currentFocusSession = res[STORAGE_KEYS.FOCUS_SESSION] || null;
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 // --- Cache Layer ---
@@ -239,7 +240,7 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
     if (changes[STORAGE_KEYS.FOCUS_SESSION]) {
       currentFocusSession = changes[STORAGE_KEYS.FOCUS_SESSION].newValue || null;
       if (activeDomain && activeTabId) {
-        updateBadgeForTab(activeDomain, activeTabId).catch(() => {});
+        updateBadgeForTab(activeDomain, activeTabId).catch(() => { });
       }
     }
   });
@@ -278,9 +279,9 @@ async function initializeExtension() {
     }
 
     const result = await chrome.storage.local.get([
-      STORAGE_KEYS.SESSION_STARTS, 
-      STORAGE_KEYS.COOLDOWNS, 
-      STORAGE_KEYS.BLOCK_EVENTS, 
+      STORAGE_KEYS.SESSION_STARTS,
+      STORAGE_KEYS.COOLDOWNS,
+      STORAGE_KEYS.BLOCK_EVENTS,
       STORAGE_KEYS.IS_FOCUS_MODE_ON,
       STORAGE_KEYS.TEMPORARY_UNBLOCKS,
       STORAGE_KEYS.PENDING_USAGE,
@@ -288,7 +289,7 @@ async function initializeExtension() {
       STORAGE_KEYS.LAST_TRACKING_TIMESTAMP,
       STORAGE_KEYS.LAST_HISTORY_SAVE_DAY
     ]);
-    
+
     sessionStarts = (result[STORAGE_KEYS.SESSION_STARTS] as { [domain: string]: number }) || {};
     cooldowns = (result[STORAGE_KEYS.COOLDOWNS] as { [domain: string]: number }) || {};
     blockEvents = (result[STORAGE_KEYS.BLOCK_EVENTS] as { [domain: string]: number }) || {};
@@ -297,7 +298,7 @@ async function initializeExtension() {
     pendingUsage = (result[STORAGE_KEYS.PENDING_USAGE] as { [domain: string]: number }) || {};
     activeDomain = result[STORAGE_KEYS.ACTIVE_DOMAIN] as string | null;
     lastTrackingTimestamp = (result[STORAGE_KEYS.LAST_TRACKING_TIMESTAMP] as number) || Date.now();
-    
+
     const storedDate = result[STORAGE_KEYS.LAST_HISTORY_SAVE_DAY];
     if (!storedDate || typeof storedDate !== 'string') {
       lastHistorySaveDate = getLocalYYYYMMDD(new Date());
@@ -310,20 +311,20 @@ async function initializeExtension() {
 
     await checkDayChange();
     await updateBlockingRules();
-    
+
     // Load liveUsageMap with the database values
     await loadLiveUsageMap();
-    
+
     // Track accumulated time on the previously saved domain before potentially changing activeDomain
     // Pass true to skipInitWait to prevent deadlock
     await trackUsage(undefined, true);
     await getInitialTab();
     await registerOpenTabs();
-    
+
     if (activeDomain && isWindowFocused) {
       startBadgeTicker();
     }
-    
+
     // Recover audio state on wake
     if (typeof syncAudioState !== 'undefined') {
       syncAudioState();
@@ -339,7 +340,7 @@ async function registerOpenTabs() {
     const tabs = await chrome.tabs.query({});
     const sites = await dbService.getSites();
     const existingDomains = new Map(sites.map(s => [s.domain, s]));
-    
+
     for (const tab of tabs) {
       if (tab.url) {
         const domain = getDomainFromUrl(tab.url);
@@ -379,8 +380,8 @@ async function checkDayChange() {
     try {
       // If today is different from last save date, save the current accumulation
       await saveDailyHistory(oldHistorySaveDate);
-      await cleanupSitesStore(); 
-      await pruneMetadata(); 
+      await cleanupSitesStore();
+      await pruneMetadata();
     } catch (e) {
       console.error("Day rollover save failed:", e);
     }
@@ -429,12 +430,12 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
       contexts: ['action']
     });
 
-   chrome.contextMenus.create({
+    chrome.contextMenus.create({
       id: 'feedback',
       title: `💬 ${chrome.i18n.getMessage('bgFeedback') || 'Feedback'}`,
       contexts: ['action']
     });
-    
+
     chrome.contextMenus.create({
       id: 'report-bug',
       title: `🐞 ${chrome.i18n.getMessage('bgReportBug') || 'Report a Bug'}`,
@@ -483,7 +484,7 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
       const newLang = changes.app_language.newValue;
       try {
         chrome.contextMenus.update(`lang-${newLang}`, { checked: true });
-      } catch (e) {}
+      } catch (e) { }
     }
   });
 
@@ -497,9 +498,9 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
       chrome.tabs.create({ url: 'https://tally.so/r/zxOa8q?utm_source=focus_extension&utm_medium=context_menu&utm_campaign=feedback' });
       return;
     }
-    
+
     if (info.menuItemId === 'rate-us') {
-      chrome.tabs.create({ url: 'https://chromewebstore.google.com/detail/focus/fhdcogbongpehnmogknjmkoibfejjkdh/reviews?utm_source=focus_extension&utm_medium=context_menu&utm_campaign=rate_us' });
+      chrome.tabs.create({ url: 'https://chromewebstore.google.com/detail/focus/ghgchnonkmhcpadhogbbbomeegialbgp/reviews?utm_source=focus_extension&utm_medium=context_menu&utm_campaign=rate_us' });
       return;
     }
 
@@ -510,7 +511,7 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
       if (info.menuItemId === 'block-domain') {
         const rules = await dbService.getRules();
         let quickBlocksRule = rules.find((r: any) => r.id === 'quick-blocks');
-        
+
         if (!quickBlocksRule) {
           quickBlocksRule = {
             id: 'quick-blocks',
@@ -546,7 +547,7 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
           };
           await dbService.saveSite(newSite);
         }
-        
+
         // Notify user
         chrome.notifications.create({
           type: 'basic',
@@ -554,13 +555,13 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
           title: chrome.i18n.getMessage('bgSiteBlocked') || 'Site Blocked',
           message: (chrome.i18n.getMessage('bgSiteBlockedMsg') || '{domain} has been added to your block list.').replace('{domain}', domain)
         });
-        
+
         // Refresh rules
         await updateBlockingRules();
       } else if (info.menuItemId === 'limit-domain') {
         const rules = await dbService.getRules();
         let quickLimitsRule = rules.find((r: any) => r.id === 'quick-limits');
-        
+
         if (!quickLimitsRule) {
           quickLimitsRule = {
             id: 'quick-limits',
@@ -579,10 +580,10 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
           quickLimitsRule.websites.push(domain);
           await dbService.saveRule(quickLimitsRule);
         }
-        
+
         const sites = await dbService.getSites();
         let site = sites.find(s => s.domain === domain);
-        
+
         if (!site) {
           const newSite: TrackedSite = {
             id: Math.random().toString(36).substr(2, 9),
@@ -596,14 +597,14 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
           };
           await dbService.saveSite(newSite);
         }
-        
+
         chrome.notifications.create({
           type: 'basic',
           iconUrl: 'icons/icon128.png',
           title: chrome.i18n.getMessage('bgLimitSet') || 'Limit Set',
           message: `${domain} added to Daily Limits rule.`
         });
-        
+
         await updateBlockingRules();
       } else if (info.menuItemId === 'open-dashboard') {
         if (chrome.sidePanel) {
@@ -653,14 +654,14 @@ async function getInitialTab() {
         activeUrl = tab.url;
         await handleShortVideoUrlChange(tab.id, tab.url);
         const newDomain = getDomainFromUrl(tab.url);
-        
+
         // Only trigger session start if domain actually changed or wasn't tracked
         if (newDomain && newDomain !== activeDomain) {
           activeDomain = newDomain;
           sessionStarts[activeDomain] = Date.now();
-          chrome.storage.local.set({ 
-            [STORAGE_KEYS.SESSION_STARTS]: sessionStarts, 
-            [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain 
+          chrome.storage.local.set({
+            [STORAGE_KEYS.SESSION_STARTS]: sessionStarts,
+            [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain
           });
         }
         await updateBadgeForTab(activeDomain, activeTabId);
@@ -769,39 +770,39 @@ function formatBadgeText(totalSpent: number): string {
     const seconds = Math.floor(totalSpent);
     return `${seconds}s`;
   }
-  
+
   const minutes = Math.floor(totalSpent / 60);
   if (minutes < 60) {
     // 1m .. 59m (1m updates)
     return `${minutes}m`;
   }
-  
+
   if (totalSpent < 10 * 3600) {
     // 1.0h .. 9.9h (6min updates = 0.1h)
     const tenths = Math.floor(totalSpent / 360);
     const hours = tenths / 10;
     return `${hours.toFixed(1)}h`;
   }
-  
+
   if (totalSpent < 24 * 3600) {
     // 10h .. 23h (1h updates)
     const hours = Math.floor(totalSpent / 3600);
     return `${hours}h`;
   }
-  
+
   const days = Math.floor(totalSpent / 86400);
   if (days <= 99) {
     // 1d .. 99d (1d updates)
     return `${days}d`;
   }
-  
+
   // 99+
   return '99+';
 }
 
 function startBadgeTicker() {
   if (badgeTickerId) return; // Already running
-  
+
   // Ticks every second for high-precision, steady and equally paced updates
   badgeTickerId = setInterval(async () => {
     if (!isWindowFocused || !activeDomain) {
@@ -821,7 +822,7 @@ function stopBadgeTicker() {
 
 async function saveDailyHistory(targetDateStr?: string) {
   const sites = await dbService.getSites();
-  
+
   // DATA-007: Improved date attribution for history records.
   // Use the explicitly passed date string (the local date when the usage was actually tracked).
   // Fallback to yesterday local date if none provided.
@@ -945,10 +946,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     }
     lastTrackingTimestamp = Date.now();
     if (chrome.storage) {
-      chrome.storage.local.set({ 
-        [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain, 
-        [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp, 
-        [STORAGE_KEYS.SESSION_STARTS]: sessionStarts 
+      chrome.storage.local.set({
+        [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain,
+        [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp,
+        [STORAGE_KEYS.SESSION_STARTS]: sessionStarts
       });
     }
   });
@@ -957,7 +958,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     const currentUrl = changeInfo.url || tab.url;
     if (changeInfo.url) {
       handleTabNavigatedForGuardian(tabId, changeInfo.url);
-      chrome.tabs.sendMessage(tabId, { type: 'URL_CHANGED', url: changeInfo.url }).catch(() => {});
+      chrome.tabs.sendMessage(tabId, { type: 'URL_CHANGED', url: changeInfo.url }).catch(() => { });
     }
     if (currentUrl) {
       await handlePaymentRedirection(currentUrl, tabId);
@@ -984,10 +985,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       await handleWebstoreTabFocus(changeInfo.url);
       lastTrackingTimestamp = Date.now();
       if (chrome.storage) {
-        chrome.storage.local.set({ 
-          [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain, 
-          [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp, 
-          [STORAGE_KEYS.SESSION_STARTS]: sessionStarts 
+        chrome.storage.local.set({
+          [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain,
+          [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp,
+          [STORAGE_KEYS.SESSION_STARTS]: sessionStarts
         });
       }
     }
@@ -1018,9 +1019,9 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       await handleWebstoreTabFocus(null);
       lastTrackingTimestamp = Date.now();
       if (chrome.storage) {
-        chrome.storage.local.set({ 
+        chrome.storage.local.set({
           [STORAGE_KEYS.ACTIVE_DOMAIN]: null,
-          [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp 
+          [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp
         });
       }
     }
@@ -1031,7 +1032,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     await trackUsage();
     await flushUsage();
     isWindowFocused = windowId !== chrome.windows.WINDOW_ID_NONE;
-    
+
     if (isWindowFocused) {
       // Re-reconcile active tab in the newly focused window
       await getInitialTab();
@@ -1053,10 +1054,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       activeTabId = null;
       await handleWebstoreTabFocus(null);
     }
-    
+
     lastTrackingTimestamp = Date.now();
     if (chrome.storage) {
-      chrome.storage.local.set({ 
+      chrome.storage.local.set({
         [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp,
         [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain
       });
@@ -1081,7 +1082,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
           if (result.lastIdleStartTimestamp) {
             let idleDelta = (Date.now() - Number(result.lastIdleStartTimestamp)) / 1000;
             // Prevent massive spikes if asleep for days
-            if (idleDelta > 14400) idleDelta = 14400; 
+            if (idleDelta > 14400) idleDelta = 14400;
             pendingUsage['__idle-time__'] = (pendingUsage['__idle-time__'] || 0) + idleDelta;
             chrome.storage.local.remove(['lastIdleStartTimestamp']);
           }
@@ -1134,7 +1135,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
   chrome.alarms.get(ALARMS.SYNC_SERVER, (alarm) => {
     if (!alarm) chrome.alarms.create(ALARMS.SYNC_SERVER, { periodInMinutes: 5 });
   });
-  
+
   chrome.alarms.get(ALARMS.USAGE_HEARTBEAT, (alarm) => {
     if (!alarm) chrome.alarms.create(ALARMS.USAGE_HEARTBEAT, { periodInMinutes: 1 });
   });
@@ -1145,7 +1146,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       await trackUsage();
       await flushUsage();
       await checkDayChange();
-      
+
       // Update global focus session badge text every minute
       if (typeof chrome !== 'undefined' && chrome.action) {
         try {
@@ -1248,16 +1249,16 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       if (focusSession && focusSession.isActive && !focusSession.isBreak) {
         speak(speechMessages.focusEndingSoon());
         if (chrome.notifications) {
-           chrome.notifications.create('focus-extend', {
-             type: 'basic',
-             iconUrl: '/icons/icon128.png',
-             title: chrome.i18n.getMessage('bgFocusSessionEnding') || 'Focus Session Ending Soon',
-             message: chrome.i18n.getMessage('bgWouldYouLikeToExtend') || 'Would you like to extend it by 10 minutes?',
-             buttons: [
-               { title: 'Extend 10min' },
-               { title: 'Take a break' }
-             ]
-           });
+          chrome.notifications.create('focus-extend', {
+            type: 'basic',
+            iconUrl: '/icons/icon128.png',
+            title: chrome.i18n.getMessage('bgFocusSessionEnding') || 'Focus Session Ending Soon',
+            message: chrome.i18n.getMessage('bgWouldYouLikeToExtend') || 'Would you like to extend it by 10 minutes?',
+            buttons: [
+              { title: 'Extend 10min' },
+              { title: 'Take a break' }
+            ]
+          });
         }
       }
     }
@@ -1273,7 +1274,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
     if (alarm.name === ALARMS.FOCUS_TIMER) {
       const result = await chrome.storage.local.get([STORAGE_KEYS.FOCUS_SESSION]);
       const focusSession = result[STORAGE_KEYS.FOCUS_SESSION] as any;
-      
+
       if (focusSession && focusSession.isActive) {
         const now = Date.now();
         // Allow a small margin of error (1s) for alarm timing
@@ -1306,7 +1307,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
             updatedSession.startTime = now;
             updatedSession.endTime = now + (bDuration * 1000);
             updatedSession.remainingTime = bDuration;
-            
+
             // Set alarm for break end
             chrome.alarms.create(ALARMS.FOCUS_TIMER, { when: updatedSession.endTime });
           } else {
@@ -1331,7 +1332,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
               message: isBreak ? (chrome.i18n.getMessage('bgTimeGetBack') || 'Time to get back to work!') : (chrome.i18n.getMessage('bgGreatJobSession') || 'Great job! Your {mode} session has ended. Time for a break.').replace('{mode}', focusSession.mode || '')
             });
           }
-          
+
           await chrome.storage.local.set({ [STORAGE_KEYS.FOCUS_SESSION]: updatedSession });
         }
       }
@@ -1342,11 +1343,11 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       const lastSyncStr = state.lastSyncTimestamp;
       const lastSync = new Date(lastSyncStr || 0).getTime();
       const now = Date.now();
-      
+
       // Global stats sync once every 24 hours
       if (FIREBASE_ENABLED && (!lastSync || now - lastSync >= 24 * 60 * 60 * 1000)) {
         const syncData = await dbService.getSyncData();
-        
+
         // Fetch remote config for latest adult domains blacklist
         let remoteAdultDomains = ADULT_DOMAINS;
         try {
@@ -1371,12 +1372,12 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
           try {
             const allSites = await dbService.getSites();
             const payload = allSites.map((s: TrackedSite) => ({ domain: s.domain, seconds: s.timeSpentToday }));
-            
+
             const todayStr = new Date().toISOString().split('T')[0];
             const shouldIncrementUser = state.lastActiveUserSyncDate !== todayStr;
 
             await submitAnonymousDailyUsage(payload, syncData.totalSpent, state.syncId || '', shouldIncrementUser, remoteAdultDomains);
-            
+
             // Note: Custom 'mostBlockedSites' sync is deprecated in favor of daily usage sync.
             blockEvents = {}; // Clear local counts after sync
             if (chrome.storage) {
@@ -1435,24 +1436,24 @@ async function updateBlockingRules() {
   for (const site of sites) {
     let siteBlocked = false;
     let isLimit = false;
-    
+
     // 1. Permanent Block
     if (site.isPermanentlyBlocked) {
       siteBlocked = true;
     }
-    
+
     // 2. Individual Daily Limit
     if (!siteBlocked && site.dailyLimit && site.timeSpentToday >= site.dailyLimit) {
       siteBlocked = true;
       isLimit = true;
     }
-    
+
     if (siteBlocked) {
       // Check if domain is temporarily unblocked via Mindfulness Challenge [LOGIC-001]
-      const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) => 
+      const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) =>
         expiry > Date.now() && isDomainMatch(uDomain, site.domain)
       );
-      
+
       if (isTemporarilyUnblocked) {
         siteBlocked = false;
       }
@@ -1461,7 +1462,7 @@ async function updateBlockingRules() {
     if (siteBlocked) {
       // Respect the site's chosen blocking method to avoid redundancy
       const method = site.domain === '__short-videos__' ? 'Intention' : (site.blockingMethod || 'Standard');
-      
+
       switch (method) {
         case 'Rude': // Tab Close
           if (!domainsToClose.includes(site.domain)) domainsToClose.push(site.domain);
@@ -1488,8 +1489,8 @@ async function updateBlockingRules() {
 
   // Fetch Focus Mode specific settings
   const focusSettings = await chrome.storage.local.get([
-    STORAGE_KEYS.FOCUS_ALLOWED_SITES, 
-    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED, 
+    STORAGE_KEYS.FOCUS_ALLOWED_SITES,
+    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED,
     STORAGE_KEYS.FOCUS_SESSION
   ]);
   const fAllowed = (focusSettings[STORAGE_KEYS.FOCUS_ALLOWED_SITES] as string[]) || [];
@@ -1509,7 +1510,7 @@ async function updateBlockingRules() {
 
     // 2. Scheduled Blocking
     if (rule.methods.schedules) {
-      const activeSchedule = rule.methods.schedules.find(s => 
+      const activeSchedule = rule.methods.schedules.find(s =>
         isScheduleActiveNow(s, currentDay, currentTime)
       );
       if (activeSchedule) {
@@ -1525,7 +1526,7 @@ async function updateBlockingRules() {
           const totalSpent = sites
             .filter(s => rule.websites.some(w => isDomainMatch(w, s.domain)))
             .reduce((acc, s) => acc + (Number(s.timeSpentToday) || 0), 0);
-          
+
           if (totalSpent >= (limit as number)) {
             rule.websites.forEach(w => websitesToBlock.add(w));
           }
@@ -1545,7 +1546,7 @@ async function updateBlockingRules() {
     if (rule.methods.sessionLimit || rule.methods.manualSessionTimer) {
       const currentTimestamp = Date.now();
       for (const domain of rule.websites) {
-        const hasActiveCooldown = Object.keys(cooldowns).some(cDomain => 
+        const hasActiveCooldown = Object.keys(cooldowns).some(cDomain =>
           isDomainMatch(domain, cDomain) && cooldowns[cDomain] > currentTimestamp
         );
         if (hasActiveCooldown) {
@@ -1592,12 +1593,12 @@ async function updateBlockingRules() {
       safeSearch: settings.safeSearch
     };
     const currentHash = JSON.stringify(dnrState);
-    
+
     if (currentHash === lastBlockedDomainsHash) {
       // DNR configuration same, skip update to prevent churn
     } else {
       lastBlockedDomainsHash = currentHash;
-      
+
       let dnrRules: any[] = [];
       let ruleId = 1;
 
@@ -1617,12 +1618,12 @@ async function updateBlockingRules() {
         dnrRules.push({
           id: 1000 + idx,
           priority: 1,
-          action: { 
+          action: {
             type: chrome.declarativeNetRequest.RuleActionType.BLOCK
           },
-          condition: { 
-            urlFilter: `||${domain}^`, 
-            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] 
+          condition: {
+            urlFilter: `||${domain}^`,
+            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]
           }
         });
       });
@@ -1631,12 +1632,12 @@ async function updateBlockingRules() {
         dnrRules.push({
           id: 5000 + idx,
           priority: 1,
-          action: { 
+          action: {
             type: chrome.declarativeNetRequest.RuleActionType.BLOCK
           },
-          condition: { 
-            urlFilter: `||${domain}^`, 
-            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] 
+          condition: {
+            urlFilter: `||${domain}^`,
+            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]
           }
         });
       });
@@ -1647,12 +1648,12 @@ async function updateBlockingRules() {
         dnrRules.push({
           id: 9999,
           priority: 1,
-          action: { 
+          action: {
             type: chrome.declarativeNetRequest.RuleActionType.BLOCK
           },
-          condition: { 
-            urlFilter: '*', 
-            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] 
+          condition: {
+            urlFilter: '*',
+            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]
           }
         });
 
@@ -1663,9 +1664,9 @@ async function updateBlockingRules() {
             id: 10000 + idx,
             priority: 2,
             action: { type: chrome.declarativeNetRequest.RuleActionType.ALLOW },
-            condition: { 
-              urlFilter: `||${domain}^`, 
-              resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] 
+            condition: {
+              urlFilter: `||${domain}^`,
+              resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]
             }
           });
         });
@@ -1677,26 +1678,26 @@ async function updateBlockingRules() {
         if (!rule.isEnabled) return;
         if (rule.exceptions) {
           Object.entries(rule.exceptions).forEach(([domain, exceptionsArray]: [string, any]) => {
-             exceptionsArray.forEach((exc: string) => {
-                let excClean = exc;
-                const match = exc.match(/^(.*?)\s*\((.*?)\)$/);
-                if (match) excClean = match[1].trim();
+            exceptionsArray.forEach((exc: string) => {
+              let excClean = exc;
+              const match = exc.match(/^(.*?)\s*\((.*?)\)$/);
+              if (match) excClean = match[1].trim();
 
-                // If exception is a relative path, scope it to the domain
-                if (excClean.startsWith('/')) {
-                   excClean = `||${domain}${excClean}`;
+              // If exception is a relative path, scope it to the domain
+              if (excClean.startsWith('/')) {
+                excClean = `||${domain}${excClean}`;
+              }
+
+              dnrRules.push({
+                id: 30000 + exceptionIdx++,
+                priority: 5,
+                action: { type: chrome.declarativeNetRequest.RuleActionType.ALLOW },
+                condition: {
+                  urlFilter: excClean,
+                  resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]
                 }
-
-                dnrRules.push({
-                  id: 30000 + exceptionIdx++,
-                  priority: 5,
-                  action: { type: chrome.declarativeNetRequest.RuleActionType.ALLOW },
-                  condition: { 
-                    urlFilter: excClean, 
-                    resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] 
-                  }
-                });
-             });
+              });
+            });
           });
         }
       });
@@ -1753,7 +1754,7 @@ async function updateBlockingRules() {
       return !isAllowedDuringFocus;
     });
 
-    chrome.storage.local.set({ 
+    chrome.storage.local.set({
       [STORAGE_KEYS.BLOCKED_BY_OVERLAY]: activeBlockedByOverlay,
       blockedByGentleNudge: activeBlockedByGentleNudge,
       isFocusModeActive: isSessionActive, // Not in constants yet, but good for now or I can add it
@@ -1778,11 +1779,11 @@ async function updateBlockingRules() {
           const url = new URL(tab.url);
           const domain = url.hostname.replace('www.', '');
           if (activeDomainsToClose.some(d => isDomainMatch(d, domain))) {
-            const isExcepted = rules.some((r: any) => 
-               r.isEnabled && r.websites.some((w: string) => isDomainMatch(w, domain)) &&
-               r.exceptions && Object.keys(r.exceptions).some(domainKey => 
-                 isDomainMatch(domainKey, domain) && r.exceptions[domainKey].some((e: string) => isUrlMatch(e, tab.url!))
-               )
+            const isExcepted = rules.some((r: any) =>
+              r.isEnabled && r.websites.some((w: string) => isDomainMatch(w, domain)) &&
+              r.exceptions && Object.keys(r.exceptions).some(domainKey =>
+                isDomainMatch(domainKey, domain) && r.exceptions[domainKey].some((e: string) => isUrlMatch(e, tab.url!))
+              )
             );
             if (!isExcepted) {
               chrome.tabs.remove(tab.id).catch(() => { /* Ignore: Tab might have been closed */ });
@@ -1807,20 +1808,20 @@ async function updateBlockingRules() {
         if (tab.id && tab.url) {
           const url = new URL(tab.url);
           const domain = url.hostname.replace('www.', '');
-          
+
           let redirectUrl: string | null = null;
-          
+
           const redirectMatch = activeDomainsToRedirect.find(item => isDomainMatch(domain, item.domain));
           if (redirectMatch) {
-             redirectUrl = redirectMatch.redirectUrl;
+            redirectUrl = redirectMatch.redirectUrl;
           }
 
           if (redirectUrl) {
-            const isExcepted = rules.some((r: any) => 
-               r.isEnabled && r.websites.some((w: string) => isDomainMatch(w, domain)) &&
-               r.exceptions && Object.keys(r.exceptions).some(domainKey => 
-                 isDomainMatch(domainKey, domain) && r.exceptions[domainKey].some((e: string) => isUrlMatch(e, tab.url!))
-               )
+            const isExcepted = rules.some((r: any) =>
+              r.isEnabled && r.websites.some((w: string) => isDomainMatch(w, domain)) &&
+              r.exceptions && Object.keys(r.exceptions).some(domainKey =>
+                isDomainMatch(domainKey, domain) && r.exceptions[domainKey].some((e: string) => isUrlMatch(e, tab.url!))
+              )
             );
             // Prevent reload loops and exceptions
             if (!isExcepted && !tab.url.includes(redirectUrl)) {
@@ -1838,14 +1839,14 @@ async function updateBadgeForTab(domain: string | null, tabId: number | null) {
 
   try {
     const focusSession = currentFocusSession;
-    
+
     if (focusSession && focusSession.isActive && focusSession.endTime) {
       const now = Date.now();
       const remainingSeconds = Math.max(0, Math.round((focusSession.endTime - now) / 1000));
       const m = Math.floor(remainingSeconds / 60);
       const s = remainingSeconds % 60;
       const badgeText = `${m}:${s.toString().padStart(2, '0')}`;
-      
+
       await chrome.action.setBadgeText({ text: badgeText, tabId });
       const isBreak = focusSession.isBreak || false;
       if (isBreak) {
@@ -1875,9 +1876,9 @@ async function updateBadgeForTab(domain: string | null, tabId: number | null) {
       }
     }
 
-    const isNewTabPage = url.startsWith('chrome://newtab') || 
-                          url.startsWith('chrome-search://local-ntp') || 
-                          url.startsWith('about:newtab');
+    const isNewTabPage = url.startsWith('chrome://newtab') ||
+      url.startsWith('chrome-search://local-ntp') ||
+      url.startsWith('about:newtab');
 
     if (isNewTabPage) {
       await chrome.action.setBadgeText({ text: '', tabId });
@@ -1886,7 +1887,7 @@ async function updateBadgeForTab(domain: string | null, tabId: number | null) {
 
     const totalSpent = liveUsageMap[domain] || 0;
     const badgeText = formatBadgeText(totalSpent);
-    
+
     await chrome.action.setBadgeText({ text: badgeText, tabId });
     await chrome.action.setBadgeBackgroundColor({ color: '#18181b', tabId }); // Zinc-900 (black)
     if (chrome.action.setBadgeTextColor) {
@@ -1905,7 +1906,7 @@ async function trackUsage(fixedAmount?: number, skipInitWait?: boolean) {
     if (!skipInitWait) {
       await extensionInitPromise;
     }
-    
+
     if (!activeDomain || !isWindowFocused) {
       lastTrackingTimestamp = Date.now();
       if (chrome.storage) {
@@ -1914,158 +1915,158 @@ async function trackUsage(fixedAmount?: number, skipInitWait?: boolean) {
       return;
     }
 
-  // Idle Guard removed per user request
+    // Idle Guard removed per user request
 
-  const now = Date.now();
-  let durationInSeconds = 0;
+    const now = Date.now();
+    let durationInSeconds = 0;
 
-  if (fixedAmount !== undefined) {
-    durationInSeconds = fixedAmount;
-  } else {
-    // Calculate delta for event-based tracking (High Precision)
-    durationInSeconds = (now - lastTrackingTimestamp) / 1000;
-    
-    // Fix [DATA-003]: Usage Spike Reconcile
-    if (durationInSeconds > 14400) { // > 4 hours gap is likely suspension/sleep
-      durationInSeconds = 60; // Assume 1 minute of activity before sleep/suspend
-    } else if (durationInSeconds > 1800) { // > 30 minutes gap
-      durationInSeconds = 300; // clamp to 5 mins
+    if (fixedAmount !== undefined) {
+      durationInSeconds = fixedAmount;
+    } else {
+      // Calculate delta for event-based tracking (High Precision)
+      durationInSeconds = (now - lastTrackingTimestamp) / 1000;
+
+      // Fix [DATA-003]: Usage Spike Reconcile
+      if (durationInSeconds > 14400) { // > 4 hours gap is likely suspension/sleep
+        durationInSeconds = 60; // Assume 1 minute of activity before sleep/suspend
+      } else if (durationInSeconds > 1800) { // > 30 minutes gap
+        durationInSeconds = 300; // clamp to 5 mins
+      }
     }
-  }
 
-  durationInSeconds = Number(durationInSeconds) || 0;
+    durationInSeconds = Number(durationInSeconds) || 0;
 
-  if (durationInSeconds < 0.1) {
-    // Noise filter: skip very small deltas (< 100ms) but update timestamp to keep chain
+    if (durationInSeconds < 0.1) {
+      // Noise filter: skip very small deltas (< 100ms) but update timestamp to keep chain
+      lastTrackingTimestamp = now;
+      return;
+    }
+
+    const currentDay = new Date().getDay();
+    const currentTime = `${new Date().getHours().toString().padStart(2, '0')}:${new Date().getMinutes().toString().padStart(2, '0')}`;
+
+    // Update site time in RAM buffer
+    pendingUsage[activeDomain] = (Number(pendingUsage[activeDomain]) || 0) + durationInSeconds;
+    liveUsageMap[activeDomain] = (Number(liveUsageMap[activeDomain]) || 0) + durationInSeconds;
+
+    if (activeUrl) {
+      const videoInfo = await getShortVideoInfo(activeUrl);
+      if (videoInfo.isShortVideo) {
+        pendingUsage['__short-videos__'] = (Number(pendingUsage['__short-videos__']) || 0) + durationInSeconds;
+        liveUsageMap['__short-videos__'] = (Number(liveUsageMap['__short-videos__']) || 0) + durationInSeconds;
+      }
+    }
+
+    // Prevent double counting during concurrent async execution
     lastTrackingTimestamp = now;
-    return;
-  }
 
-  const currentDay = new Date().getDay();
-  const currentTime = `${new Date().getHours().toString().padStart(2, '0')}:${new Date().getMinutes().toString().padStart(2, '0')}`;
+    // Check Rules
+    const rules = await getCachedRules();
+    const sites = await getCachedSites();
 
-  // Update site time in RAM buffer
-  pendingUsage[activeDomain] = (Number(pendingUsage[activeDomain]) || 0) + durationInSeconds;
-  liveUsageMap[activeDomain] = (Number(liveUsageMap[activeDomain]) || 0) + durationInSeconds;
+    // Find the most specific site configuration for the active domain
+    const site = sites
+      .filter(s => isDomainMatch(s.domain, activeDomain))
+      .sort((a, b) => b.domain.length - a.domain.length)[0];
 
-  if (activeUrl) {
-    const videoInfo = await getShortVideoInfo(activeUrl);
-    if (videoInfo.isShortVideo) {
-      pendingUsage['__short-videos__'] = (Number(pendingUsage['__short-videos__']) || 0) + durationInSeconds;
-      liveUsageMap['__short-videos__'] = (Number(liveUsageMap['__short-videos__']) || 0) + durationInSeconds;
-    }
-  }
+    await updateBadgeForTab(activeDomain, activeTabId);
 
-  // Prevent double counting during concurrent async execution
-  lastTrackingTimestamp = now;
+    for (const rule of rules) {
+      // Fix [EXT-005]: Use isDomainMatch for session/rule tracking
+      const matchesRule = rule.websites.some(w => isDomainMatch(w, activeDomain));
+      if (!rule.isEnabled || !matchesRule) continue;
 
-  // Check Rules
-  const rules = await getCachedRules();
-  const sites = await getCachedSites();
-  
-  // Find the most specific site configuration for the active domain
-  const site = sites
-    .filter(s => isDomainMatch(s.domain, activeDomain))
-    .sort((a, b) => b.domain.length - a.domain.length)[0];
+      // Check if temporarily unblocked via Mindfulness Challenge [LOGIC-001]
+      const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) =>
+        expiry > Date.now() && isDomainMatch(uDomain, activeDomain)
+      );
+      if (isTemporarilyUnblocked) continue;
 
-  await updateBadgeForTab(activeDomain, activeTabId);
+      // Session Limit Tracking
+      if (rule.methods.sessionLimit || rule.methods.manualSessionTimer) {
+        const sessionStart = sessionStarts[activeDomain] || now;
+        if (!sessionStarts[activeDomain]) {
+          sessionStarts[activeDomain] = sessionStart;
+          if (chrome.storage) {
+            chrome.storage.local.set({ [STORAGE_KEYS.SESSION_STARTS]: sessionStarts });
+          }
+        }
 
-  for (const rule of rules) {
-    // Fix [EXT-005]: Use isDomainMatch for session/rule tracking
-    const matchesRule = rule.websites.some(w => isDomainMatch(w, activeDomain));
-    if (!rule.isEnabled || !matchesRule) continue;
+        const sessionDuration = Math.floor((now - sessionStart) / 1000);
 
-    // Check if temporarily unblocked via Mindfulness Challenge [LOGIC-001]
-    const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) => 
-      expiry > Date.now() && isDomainMatch(uDomain, activeDomain)
-    );
-    if (isTemporarilyUnblocked) continue;
-
-    // Session Limit Tracking
-    if (rule.methods.sessionLimit || rule.methods.manualSessionTimer) {
-      const sessionStart = sessionStarts[activeDomain] || now;
-      if (!sessionStarts[activeDomain]) {
-        sessionStarts[activeDomain] = sessionStart;
+        // Check for manual session override
+        let manualDuration: number | undefined;
         if (chrome.storage) {
-          chrome.storage.local.set({ [STORAGE_KEYS.SESSION_STARTS]: sessionStarts });
-        }
-      }
-
-      const sessionDuration = Math.floor((now - sessionStart) / 1000);
-      
-      // Check for manual session override
-      let manualDuration: number | undefined;
-      if (chrome.storage) {
-        const manualResult = await chrome.storage.local.get([`manual_session_${activeDomain}`]);
-        manualDuration = manualResult[`manual_session_${activeDomain}`] as number | undefined;
-      }
-      
-      const targetDuration = manualDuration || (rule.methods.sessionLimit ? rule.methods.sessionLimit.duration : Infinity);
-
-      if (sessionDuration >= targetDuration) {
-        const cooldown = rule.methods.sessionLimit ? rule.methods.sessionLimit.cooldown : 300; // Default 5 mins for manual
-        cooldowns[activeDomain] = now + (cooldown * 1000);
-      if (chrome.storage) {
-          chrome.storage.local.set({ [STORAGE_KEYS.COOLDOWNS]: cooldowns });
-          delete sessionStarts[activeDomain];
-          chrome.storage.local.remove([`manual_session_${activeDomain}`]);
-          chrome.storage.local.set({ [STORAGE_KEYS.SESSION_STARTS]: sessionStarts });
-        }
-        
-        if (rule.behavior?.closeTab && activeTabId && chrome.tabs) {
-          chrome.tabs.remove(activeTabId).catch(() => { /* Ignore */ });
-        }
-        if (rule.behavior?.redirect && rule.behavior.redirectUrl && activeTabId && chrome.tabs) {
-          const redirectUrl = normalizeRedirectUrl(rule.behavior.redirectUrl);
-          chrome.tabs.update(activeTabId, { url: redirectUrl }).catch(() => { /* Ignore */ });
-        }
-      }
-    }
-
-    // Daily Limit
-    if (rule.methods.dailyLimits) {
-      const limit = rule.methods.dailyLimits[currentDay] as number | null;
-      if (limit !== null && limit !== undefined) {
-        let timeSpent = 0;
-        if (rule.sharedPool) {
-          timeSpent = sites
-            .filter(s => rule.websites.some(w => isDomainMatch(w, s.domain)))
-            .reduce((acc, s) => acc + s.timeSpentToday + (pendingUsage[s.domain] || 0), 0);
-        } else {
-          timeSpent = (sites.find(s => isDomainMatch(s.domain, activeDomain))?.timeSpentToday || 0) + (pendingUsage[activeDomain] || 0);
+          const manualResult = await chrome.storage.local.get([`manual_session_${activeDomain}`]);
+          manualDuration = manualResult[`manual_session_${activeDomain}`] as number | undefined;
         }
 
-        const remaining = limit - timeSpent;
-        const warningThreshold = Math.min(60, Math.max(15, Math.floor(limit * 0.20)));
-        if (remaining > 0 && remaining <= warningThreshold) {
-          triggerPreBlockWarning(activeDomain, activeTabId, remaining);
-        }
+        const targetDuration = manualDuration || (rule.methods.sessionLimit ? rule.methods.sessionLimit.duration : Infinity);
 
-        if (timeSpent >= limit) {
+        if (sessionDuration >= targetDuration) {
+          const cooldown = rule.methods.sessionLimit ? rule.methods.sessionLimit.cooldown : 300; // Default 5 mins for manual
+          cooldowns[activeDomain] = now + (cooldown * 1000);
+          if (chrome.storage) {
+            chrome.storage.local.set({ [STORAGE_KEYS.COOLDOWNS]: cooldowns });
+            delete sessionStarts[activeDomain];
+            chrome.storage.local.remove([`manual_session_${activeDomain}`]);
+            chrome.storage.local.set({ [STORAGE_KEYS.SESSION_STARTS]: sessionStarts });
+          }
+
           if (rule.behavior?.closeTab && activeTabId && chrome.tabs) {
-            chrome.tabs.remove(activeTabId).catch(() => {});
-          } else if (rule.behavior?.redirect && rule.behavior.redirectUrl && activeTabId && chrome.tabs) {
+            chrome.tabs.remove(activeTabId).catch(() => { /* Ignore */ });
+          }
+          if (rule.behavior?.redirect && rule.behavior.redirectUrl && activeTabId && chrome.tabs) {
             const redirectUrl = normalizeRedirectUrl(rule.behavior.redirectUrl);
-            chrome.tabs.update(activeTabId, { url: redirectUrl }).catch(() => {});
+            chrome.tabs.update(activeTabId, { url: redirectUrl }).catch(() => { /* Ignore */ });
+          }
+        }
+      }
+
+      // Daily Limit
+      if (rule.methods.dailyLimits) {
+        const limit = rule.methods.dailyLimits[currentDay] as number | null;
+        if (limit !== null && limit !== undefined) {
+          let timeSpent = 0;
+          if (rule.sharedPool) {
+            timeSpent = sites
+              .filter(s => rule.websites.some(w => isDomainMatch(w, s.domain)))
+              .reduce((acc, s) => acc + s.timeSpentToday + (pendingUsage[s.domain] || 0), 0);
+          } else {
+            timeSpent = (sites.find(s => isDomainMatch(s.domain, activeDomain))?.timeSpentToday || 0) + (pendingUsage[activeDomain] || 0);
+          }
+
+          const remaining = limit - timeSpent;
+          const warningThreshold = Math.min(60, Math.max(15, Math.floor(limit * 0.20)));
+          if (remaining > 0 && remaining <= warningThreshold) {
+            triggerPreBlockWarning(activeDomain, activeTabId, remaining);
+          }
+
+          if (timeSpent >= limit) {
+            if (rule.behavior?.closeTab && activeTabId && chrome.tabs) {
+              chrome.tabs.remove(activeTabId).catch(() => { });
+            } else if (rule.behavior?.redirect && rule.behavior.redirectUrl && activeTabId && chrome.tabs) {
+              const redirectUrl = normalizeRedirectUrl(rule.behavior.redirectUrl);
+              chrome.tabs.update(activeTabId, { url: redirectUrl }).catch(() => { });
+            }
           }
         }
       }
     }
-  }
 
-  // Check individual site daily limit for pre-block warning
-  if (site && site.dailyLimit) {
-    const siteTotal = (site.timeSpentToday || 0) + (pendingUsage[activeDomain] || 0);
-    const remaining = site.dailyLimit - siteTotal;
-    const warningThreshold = Math.min(60, Math.max(15, Math.floor(site.dailyLimit * 0.20)));
-    if (remaining > 0 && remaining <= warningThreshold) {
-      triggerPreBlockWarning(activeDomain, activeTabId, remaining);
+    // Check individual site daily limit for pre-block warning
+    if (site && site.dailyLimit) {
+      const siteTotal = (site.timeSpentToday || 0) + (pendingUsage[activeDomain] || 0);
+      const remaining = site.dailyLimit - siteTotal;
+      const warningThreshold = Math.min(60, Math.max(15, Math.floor(site.dailyLimit * 0.20)));
+      if (remaining > 0 && remaining <= warningThreshold) {
+        triggerPreBlockWarning(activeDomain, activeTabId, remaining);
+      }
     }
-  }
 
-  debouncedUpdateBlockingRules();
-  // PERF-002: Removed frequent chrome.storage.local.set from every pulse (1s)
-  // Usage is now persisted via flushUsage (10s) or on session events
+    debouncedUpdateBlockingRules();
+    // PERF-002: Removed frequent chrome.storage.local.set from every pulse (1s)
+    // Usage is now persisted via flushUsage (10s) or on session events
   } finally {
     isTracking = false;
   }
@@ -2084,9 +2085,9 @@ async function checkFocusTab(tabId: number, urlStr: string) {
   if (!urlStr || urlStr.startsWith('chrome-extension://') || urlStr.startsWith('chrome://')) return;
 
   const { focusSession, focusAllowedSites, isBlockAllExceptEnabled, focusClosedTabs } = await chrome.storage.local.get([
-    STORAGE_KEYS.FOCUS_SESSION, 
-    STORAGE_KEYS.FOCUS_ALLOWED_SITES, 
-    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED, 
+    STORAGE_KEYS.FOCUS_SESSION,
+    STORAGE_KEYS.FOCUS_ALLOWED_SITES,
+    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED,
     STORAGE_KEYS.FOCUS_CLOSED_TABS
   ]);
   const session = focusSession as any;
@@ -2105,16 +2106,16 @@ async function checkFocusTab(tabId: number, urlStr: string) {
       chrome.storage.local.set({ [STORAGE_KEYS.FOCUS_CLOSED_TABS]: newlyClosed });
       chrome.tabs.remove(tabId).catch(() => { /* Ignore */ });
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 async function manageFocusTabs() {
   if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.storage) return;
 
   const { focusSession, focusAllowedSites, isBlockAllExceptEnabled, focusClosedTabs } = await chrome.storage.local.get([
-    STORAGE_KEYS.FOCUS_SESSION, 
-    STORAGE_KEYS.FOCUS_ALLOWED_SITES, 
-    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED, 
+    STORAGE_KEYS.FOCUS_SESSION,
+    STORAGE_KEYS.FOCUS_ALLOWED_SITES,
+    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED,
     STORAGE_KEYS.FOCUS_CLOSED_TABS
   ]);
   const session = focusSession as any;
@@ -2124,10 +2125,10 @@ async function manageFocusTabs() {
   // Optimize query to only get web pages
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*", "file://*/*"] });
   const newlyClosed: string[] = (focusClosedTabs as string[]) || [];
-  
+
   for (const tab of tabs) {
     if (!tab.id || !tab.url) continue;
-    
+
     // Safety check already handled by URL filter but kept for robustness
     if (tab.url.startsWith('chrome-extension://') || tab.url.startsWith('chrome://')) continue;
 
@@ -2141,7 +2142,7 @@ async function manageFocusTabs() {
         newlyClosed.push(tab.url);
         chrome.tabs.remove(tab.id).catch(() => { /* Ignore */ });
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (newlyClosed.length > ((focusClosedTabs as string[])?.length || 0)) {
@@ -2211,7 +2212,7 @@ async function syncAudioState() {
     STORAGE_KEYS.SELECTED_SOUND,
     STORAGE_KEYS.SOUND_VOLUME
   ]);
-  
+
   const focusSession = data[STORAGE_KEYS.FOCUS_SESSION] as any;
   const isSoundEnabled = data[STORAGE_KEYS.IS_SOUND_ENABLED] ?? true;
   const selectedSound = (data[STORAGE_KEYS.SELECTED_SOUND] as string) ?? 'rain';
@@ -2222,22 +2223,22 @@ async function syncAudioState() {
 
   if (!isActiveSession) {
     if (typeof chrome !== 'undefined' && chrome.offscreen) {
-      await chrome.runtime.sendMessage({ target: 'offscreen', type: 'STOP_AUDIO' }).catch(() => {});
+      await chrome.runtime.sendMessage({ target: 'offscreen', type: 'STOP_AUDIO' }).catch(() => { });
     }
   } else {
     const shouldPlayLoud = isSoundEnabled && !isBreak;
-    
+
     // If we shouldn't play sound, stop it entirely. Do NOT play silent audio.
     if (!shouldPlayLoud) {
       if (typeof chrome !== 'undefined' && chrome.offscreen) {
-        await chrome.runtime.sendMessage({ target: 'offscreen', type: 'STOP_AUDIO' }).catch(() => {});
+        await chrome.runtime.sendMessage({ target: 'offscreen', type: 'STOP_AUDIO' }).catch(() => { });
       }
       return;
     }
 
     const builtInSounds = ['rain', 'fire', 'breeze'];
     let audioUrl = '';
-    
+
     if (builtInSounds.includes(selectedSound)) {
       audioUrl = chrome.runtime.getURL(`sounds/${selectedSound}.opus`);
     } else {
@@ -2266,24 +2267,24 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.lastUpdatedRules || changes.isFocusModeOn || changes.focusWhitelist || changes.focusAllowedSites || changes.isBlockAllExceptEnabled || changes.focusSession) {
       debouncedUpdateBlockingRules();
-      
+
       // If strict mode or allowed sites changed during an active session, update tabs
       if (changes.isBlockAllExceptEnabled || changes.focusAllowedSites) {
         manageFocusTabs();
       }
     }
-    
+
     if (changes.focusSession || changes.isSoundEnabled || changes.selectedSound || changes.soundVolume) {
       syncAudioState();
     }
-    
+
     if (changes.focusSession && chrome.alarms) {
       const session = changes.focusSession.newValue as any;
       const oldSession = changes.focusSession.oldValue as any;
-      
+
       const sessionStarted = session?.isActive && !oldSession?.isActive;
       const sessionEnded = !session?.isActive && oldSession?.isActive;
-      
+
       // Voice notifications for manual changes
       if (sessionStarted) {
         chrome.alarms.clear('break-ended-reminder');
@@ -2307,7 +2308,7 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
         } else if (!oldSession.isBreak && session.remainingTime > 1 && session.remainingTime < oldSession.duration && !session.isBreak) {
           speak(speechMessages.focusPaused());
         } else if (!oldSession.isBreak && !session.isBreak && oldSession.startTime) {
-           speak(speechMessages.focusCancelled());
+          speak(speechMessages.focusCancelled());
         }
       }
 
@@ -2315,14 +2316,14 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
         manageFocusTabs();
       } else if (sessionEnded) {
         reloadFocusTabs();
-        
+
         // Manual stop or Pause? 
         // If it was stopped manually before the timer finished, save partial progress
         if (oldSession && !oldSession.isBreak && oldSession.startTime && !session.isBreak) {
           const now = Date.now();
           const elapsed = Math.round((now - oldSession.startTime) / 1000);
           const duration = Math.min(elapsed, oldSession.duration);
-          
+
           if (duration > 5) { // Only save if more than 5 seconds spent
             const historyEntry = {
               id: oldSession.sessionId || Math.random().toString(36).substr(2, 9),
@@ -2421,15 +2422,15 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         const nextSession: GuardianGoalSession = session
           ? { ...session, breakUntil }
           : {
-              id: `break_${Date.now()}`,
-              goal: 'Controlled Break',
-              durationMinutes: mins,
-              startedAt: Date.now(),
-              endsAt: breakUntil,
-              strictMode: false,
-              isActive: false,
-              breakUntil,
-            };
+            id: `break_${Date.now()}`,
+            goal: 'Controlled Break',
+            durationMinutes: mins,
+            startedAt: Date.now(),
+            endsAt: breakUntil,
+            strictMode: false,
+            isActive: false,
+            breakUntil,
+          };
         await chrome.storage.local.set({
           [STORAGE_KEYS.GUARDIAN_SESSION]: nextSession,
           [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
@@ -2445,6 +2446,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message.type === 'OPEN_GUARDIAN_APPEAL') {
+      // Call sidePanel.open synchronously before any await so Chrome's transient user gesture token is preserved
+      void openGuardianSidePanel(sender?.tab?.id, sender?.tab?.windowId);
       handleOpenGuardianAppeal(
         {
           url: message.url,
@@ -2457,7 +2460,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         {
           tabId: sender?.tab?.id,
           windowId: sender?.tab?.windowId,
-        }
+        },
+        { skipSidePanelOpen: true }
       ).then((appeal) => {
         if (sendResponse) sendResponse({ ok: true, appeal });
       });
@@ -2471,8 +2475,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         allow: Boolean(message.allow),
         durationMinutes: message.durationMinutes,
         reason: message.reason,
-      }).then(() => {
-        if (sendResponse) sendResponse({ ok: true });
+      }).then((result) => {
+        if (sendResponse) sendResponse(result);
       });
       return true;
     }
@@ -2489,9 +2493,9 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
       // For simplicity, we'll just set the session start and let trackUsage handle it
       // if a rule exists. If no rule exists, we might need to store the target duration.
       if (chrome.storage) {
-        chrome.storage.local.set({ 
+        chrome.storage.local.set({
           [STORAGE_KEYS.SESSION_STARTS]: sessionStarts,
-          [`manual_session_${message.domain}`]: message.duration 
+          [`manual_session_${message.domain}`]: message.duration
         });
       }
     }
@@ -2526,7 +2530,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
       }
       trackUsage();
       if (message.type === 'SIDE_PANEL_PING') {
-          flushUsage();
+        flushUsage();
       }
     }
 
@@ -2634,7 +2638,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     if (message.type === 'PASSWORD_PASSED' && (message.host || message.domain)) {
       const targetHost = (message.host || message.domain).trim().toLowerCase();
       const tabId = sender && sender.tab ? sender.tab.id : null;
-      
+
       if (tabId && chrome.storage) {
         chrome.storage.local.get(['tabUnlockedHosts'], (result) => {
           const tabUnlockedHosts = result.tabUnlockedHosts || {};
@@ -2665,7 +2669,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     if (message.type === 'CHECK_PASSWORD_UNLOCKED' && message.host) {
       const targetHost = message.host.trim().toLowerCase();
       const tabId = sender && sender.tab ? sender.tab.id : null;
-      
+
       if (tabId && chrome.storage) {
         chrome.storage.local.get(['tabUnlockedHosts'], (result) => {
           const tabUnlockedHosts = result.tabUnlockedHosts || {};
@@ -2710,7 +2714,7 @@ async function flushUsage() {
     const integerSeconds = Math.floor(totalSeconds);
 
     let site = sites.find(s => s.domain === domain);
-    
+
     if (!site) {
       // Create new site entry if it doesn't exist
       const newSite: TrackedSite = {
@@ -2760,7 +2764,7 @@ async function flushUsage() {
         console.error('Failed to save timeline segment:', err);
       }
     }
-    
+
     if (pendingUsage[domain] <= 0) {
       delete pendingUsage[domain];
     }
@@ -2769,10 +2773,10 @@ async function flushUsage() {
   if (updates.length > 0) {
     await dbService.patchSites(updates);
   }
-  
+
   if (chrome.storage) {
     // PERF-002: Persist tracking metadata when flushing to DB
-    await chrome.storage.local.set({ 
+    await chrome.storage.local.set({
       [STORAGE_KEYS.PENDING_USAGE]: pendingUsage,
       [STORAGE_KEYS.LAST_TRACKING_TIMESTAMP]: lastTrackingTimestamp,
       [STORAGE_KEYS.ACTIVE_DOMAIN]: activeDomain
@@ -2786,7 +2790,7 @@ async function cleanupSitesStore() {
   const sites = await dbService.getSites();
   const rules = await dbService.getRules();
   const ninetyDaysAgo = Date.now() - (90 * 24 * 60 * 60 * 1000);
-  
+
   // Create a set of domains that are targeted by any active rule
   const lockedDomains = new Set<string>();
   rules.forEach(rule => {
@@ -2814,7 +2818,7 @@ async function cleanupSitesStore() {
  */
 async function pruneMetadata() {
   if (typeof chrome === 'undefined' || !chrome.storage) return;
-  
+
   const now = Date.now();
   const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
 
@@ -2870,7 +2874,7 @@ function triggerPreBlockWarning(domain: string, tabId: number | null, secondsLef
       type: 'PRE_BLOCK_WARNING',
       domain,
       secondsLeft: Math.round(secondsLeft)
-    }).catch(() => {});
+    }).catch(() => { });
   }
 }
 
@@ -2878,14 +2882,14 @@ function triggerGentleNudgeNotification(domain: string, ruleName: string) {
   if (typeof chrome === 'undefined' || !chrome.notifications) return;
 
   // Check if temporarily unblocked
-  const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) => 
+  const isTemporarilyUnblocked = Object.entries(temporaryUnblocks).some(([uDomain, expiry]) =>
     expiry > Date.now() && isDomainMatch(uDomain, domain)
   );
   if (isTemporarilyUnblocked) return;
 
   const nowMs = Date.now();
   const lastNotified = lastGentleNudgeNotificationTimes[domain] || 0;
-  
+
   // 30-minute default cooldown to prevent notification spam
   if (nowMs - lastNotified > 30 * 60 * 1000) {
     lastGentleNudgeNotificationTimes[domain] = nowMs;

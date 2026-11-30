@@ -16,7 +16,7 @@ export const Premium = () => {
   const [isLoadingPayment, setIsLoadingPayment] = useState(false);
   const [loadingTier, setLoadingTier] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string>('');
-  
+
   const [prices] = useState({
     monthly: { total: '$5.99', perMonth: '$5.99' },
     yearly: { total: '$35.88', perMonth: '$2.99' },
@@ -48,12 +48,12 @@ export const Premium = () => {
         } finally {
           if (setIsAuthLoading) setIsAuthLoading(false);
         }
-        
+
         if (!currentUser) {
           return;
         }
       }
-      
+
       if (!currentUser.email || !currentUser.displayName) {
         alert("An email address and name are required. Please ensure your Google account shares your name and email.");
         return;
@@ -96,11 +96,11 @@ export const Premium = () => {
       } catch (fbErr: any) {
         console.warn('Error checking existing premium status in firestore:', fbErr);
       }
-      
+
       setFeedbackMessage('Loading...');
-      const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev'; 
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'fhdcogbongpehnmogknjmkoibfejjkdh' || !!chrome.runtime.getManifest()?.update_url);
-      
+      const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
+      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
+
       const response = await fetch(`${WORKER_URL}/create-checkout`, {
         method: 'POST',
         headers: {
@@ -155,7 +155,7 @@ export const Premium = () => {
       if (!currentUser) {
         throw new Error("Authentication cancelled or failed.");
       }
-      
+
       setFeedbackMessage('Restoring Purchase...');
       const { doc, getDoc } = await import('firebase/firestore');
       const docRef = doc(db, 'customers', currentUser.uid, 'subscriptions', 'primary');
@@ -243,12 +243,12 @@ export const Premium = () => {
         console.warn('[handleManageBilling] Could not read subscription from Firestore:', fbErr);
       }
 
-      const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev'; 
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'fhdcogbongpehnmogknjmkoibfejjkdh' || !!chrome.runtime.getManifest()?.update_url);
+      const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
+      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
       const response = await fetch(`${WORKER_URL}/customer-portal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           userId: user.uid,
           email: user.email,
           customerId: customerId || null,
@@ -258,9 +258,9 @@ export const Premium = () => {
 
       if (!response.ok) {
         if (response.status === 404) {
-           alert("No billing details found for your account. If you paid recently, please wait a moment or install the extension again.");
+          alert("No billing details found for your account. If you paid recently, please wait a moment or install the extension again.");
         } else {
-           throw new Error('Failed to create customer portal session');
+          throw new Error('Failed to create customer portal session');
         }
         return;
       }
@@ -284,30 +284,30 @@ export const Premium = () => {
   };
 
   const featureList = [
-    { 
-      icon: <Users size={18} />, 
-      label: t('moreThan10Friends') || 'More than 10 Friends', 
-      desc: t('moreThan10FriendsDesc') || 'Add more than 10 friends to your leaderboard' 
+    {
+      icon: <Users size={18} />,
+      label: t('moreThan10Friends') || 'More than 10 Friends',
+      desc: t('moreThan10FriendsDesc') || 'Add more than 10 friends to your leaderboard'
     },
-    { 
-      icon: <Timer size={18} />, 
-      label: t('pomodoroTimer') || 'Deep Work Pomodoro Timer', 
-      desc: t('pomodoroTimerDesc') || 'Unlock the full custom Pomodoro Timer and Deep Work logs' 
+    {
+      icon: <Timer size={18} />,
+      label: t('pomodoroTimer') || 'Deep Work Pomodoro Timer',
+      desc: t('pomodoroTimerDesc') || 'Unlock the full custom Pomodoro Timer and Deep Work logs'
     },
-    { 
-      icon: <Layers size={18} />, 
-      label: t('unlimitedRules') || 'Unlimited Rules', 
-      desc: t('unlimitedRulesDesc') || 'Create complex boundaries without limits' 
+    {
+      icon: <Layers size={18} />,
+      label: t('unlimitedRules') || 'Unlimited Rules',
+      desc: t('unlimitedRulesDesc') || 'Create complex boundaries without limits'
     },
-    { 
-      icon: <Music size={18} />, 
-      label: t('customSounds') || 'Custom Sounds', 
-      desc: t('customSoundsDesc') || 'Access beautiful ambient sounds and customize volume settings' 
+    {
+      icon: <Music size={18} />,
+      label: t('customSounds') || 'Custom Sounds',
+      desc: t('customSoundsDesc') || 'Access beautiful ambient sounds and customize volume settings'
     },
-    { 
-      icon: <ShieldAlert size={18} />, 
-      label: t('strictModeLabel') || 'Strict Mode', 
-      desc: t('strictModeDesc') || 'Prevent early exit or modification of focus sessions' 
+    {
+      icon: <ShieldAlert size={18} />,
+      label: t('strictModeLabel') || 'Strict Mode',
+      desc: t('strictModeDesc') || 'Prevent early exit or modification of focus sessions'
     },
   ];
 
@@ -319,7 +319,7 @@ export const Premium = () => {
   ];
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
@@ -327,7 +327,7 @@ export const Premium = () => {
     >
       {/* Header */}
       <div className="flex items-center gap-3">
-        <button 
+        <button
           onClick={() => navigate('/')}
           className="p-2 -ml-2 text-zinc-400 hover:text-slate-800 dark:hover:text-white transition-colors"
         >
@@ -359,14 +359,12 @@ export const Premium = () => {
                   setDevPremiumBypass(!devPremiumBypass);
                 }
               }}
-              className={`w-10 h-5 rounded-full transition-all relative ${
-                devPremiumBypass ? "bg-purple-500" : "bg-zinc-200 dark:bg-zinc-800"
-              }`}
+              className={`w-10 h-5 rounded-full transition-all relative ${devPremiumBypass ? "bg-purple-500" : "bg-zinc-200 dark:bg-zinc-800"
+                }`}
             >
               <div
-                className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-all ${
-                  devPremiumBypass ? "left-[22px]" : "left-0.5"
-                }`}
+                className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-all ${devPremiumBypass ? "left-[22px]" : "left-0.5"
+                  }`}
               />
             </button>
           </div>
@@ -447,7 +445,7 @@ export const Premium = () => {
                   {t("mostPopular")}
                 </span>
               </div>
-              
+
               <div className="mb-6 mt-2 text-center md:text-left">
                 <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">{t('sweetSpot')}</h3>
                 <div className="flex items-end justify-center md:justify-start gap-1">
@@ -478,7 +476,7 @@ export const Premium = () => {
                 ))}
               </div>
 
-              <Button 
+              <Button
                 className="w-full py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-xl shadow-emerald-500/20 active:scale-[0.98] transition-all border-none"
                 onClick={() => handleSubscribe(billingCycle === 'yearly' ? 'yearly' : 'monthly')}
                 disabled={isLoadingPayment}
@@ -532,7 +530,7 @@ export const Premium = () => {
                 </div>
               </div>
 
-              <Button 
+              <Button
                 variant="outline"
                 className="w-full py-5 rounded-2xl font-bold text-sm bg-white dark:bg-zinc-850 hover:bg-slate-200 dark:hover:bg-zinc-700 border-2 border-slate-300 dark:border-zinc-600 active:scale-[0.98] transition-all"
                 onClick={() => handleSubscribe('lifetime')}
@@ -542,16 +540,16 @@ export const Premium = () => {
               </Button>
             </div>
           </div>
-          
+
           <div className="flex justify-center items-center gap-1.5 text-sm text-slate-500 dark:text-zinc-400 font-medium">
-             <span>Have an active subscription?</span>
-             <button 
-               onClick={handleRestorePurchases}
-               disabled={isLoadingPayment || isAuthLoading}
-               className="text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white underline font-semibold transition-colors disabled:opacity-50"
-             >
-               Restore Purchases
-             </button>
+            <span>Have an active subscription?</span>
+            <button
+              onClick={handleRestorePurchases}
+              disabled={isLoadingPayment || isAuthLoading}
+              className="text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white underline font-semibold transition-colors disabled:opacity-50"
+            >
+              Restore Purchases
+            </button>
           </div>
         </>
       ) : (
@@ -567,7 +565,7 @@ export const Premium = () => {
               You already have an active Premium subscription under your account. To prevent accidental duplicate checkouts, new purchase options are hidden. You can modify, upgrade, or cancel your subscription by managing your billing details.
             </p>
           </div>
-          <Button 
+          <Button
             className="w-full py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-xl shadow-emerald-500/20 active:scale-[0.98] transition-all border-none"
             onClick={handleManageBilling}
             disabled={isLoadingPayment}
@@ -598,30 +596,30 @@ export const Premium = () => {
           </div>
         </div>
       </div>
-      
+
       {!user && (
-         <div className="flex justify-center -mt-4 pb-8">
-           <button 
-             onClick={async () => {
-               if (setIsAuthLoading) setIsAuthLoading(true);
-               try {
-                 const { signIn, auth } = await import('../firebase');
-                 await signIn();
-                 if (auth.currentUser) {
-                    alert("Account found. If you have an active subscription, it will be restored automatically.");
-                 }
-               } catch (e: any) {
-                 alert("Sign in failed: " + e.message);
-               } finally {
-                 if (setIsAuthLoading) setIsAuthLoading(false);
-               }
-             }}
-             disabled={isAuthLoading}
-             className="text-sm font-medium text-slate-500 hover:text-slate-700 dark:hover:text-zinc-200 underline underline-offset-4 decoration-zinc-300 dark:decoration-zinc-700 hover:decoration-zinc-400 transition-all"
-           >
-             {isAuthLoading ? 'Restoring...' : 'Already purchased? Sign in to restore'}
-           </button>
-         </div>
+        <div className="flex justify-center -mt-4 pb-8">
+          <button
+            onClick={async () => {
+              if (setIsAuthLoading) setIsAuthLoading(true);
+              try {
+                const { signIn, auth } = await import('../firebase');
+                await signIn();
+                if (auth.currentUser) {
+                  alert("Account found. If you have an active subscription, it will be restored automatically.");
+                }
+              } catch (e: any) {
+                alert("Sign in failed: " + e.message);
+              } finally {
+                if (setIsAuthLoading) setIsAuthLoading(false);
+              }
+            }}
+            disabled={isAuthLoading}
+            className="text-sm font-medium text-slate-500 hover:text-slate-700 dark:hover:text-zinc-200 underline underline-offset-4 decoration-zinc-300 dark:decoration-zinc-700 hover:decoration-zinc-400 transition-all"
+          >
+            {isAuthLoading ? 'Restoring...' : 'Already purchased? Sign in to restore'}
+          </button>
+        </div>
       )}
 
       {/* Feature Breakdown Details 
@@ -648,13 +646,13 @@ export const Premium = () => {
         <Heart fill="currentColor" size={24} className="mx-auto text-rose-500 mb-4" />
         <h4 className="font-bold text-slate-800 dark:text-white text-lg">{t('stillHaveQuestions')}</h4>
         <p className="text-sm text-slate-500 mb-5">{t('weAreSmallTeam')}</p>
-        <a 
-          href="mailto:vortexim@proton.me" 
+        <a
+          href="mailto:vortexim@proton.me"
           className="inline-flex items-center justify-center gap-2 px-6 py-2 rounded-xl bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-white font-bold text-sm hover:bg-slate-300 dark:hover:bg-zinc-700 transition-colors"
         >
           <Mail size={16} /> {t('letsChat')}
         </a>
-        
+
         <div className="mt-8 pt-6 border-t border-slate-200 dark:border-zinc-800 text-[10px] text-zinc-400 uppercase tracking-widest font-bold flex flex-col items-center gap-2">
           <div className="flex gap-4">
             <a href="#" className="hover:text-slate-600 transition-colors">{t('termsOfService')}</a>

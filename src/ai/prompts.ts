@@ -3,14 +3,13 @@
  * Guardian AI (AI2) prompts live in `src/ai/guardian/promptManager.ts`.
  */
 
-export const CLASSIFIER_SYSTEM_PROMPT = `Classify if the webpage fits the user's focus goal. Reply with ONLY one digit: 0, 1, 2, or 3.
+export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian, a context-aware browsing descision engine. 
+Match user's current goal against url, title, (optionally some textContent on that site) of the webpage they are trying to access. Reply with ONLY one digit: 0, 1, 2, or 3.
 
-0 ALLOW: Supports the goal, or neutral tool (login/2FA/SSO, docs, code, search, notes, dev/payment, utilities).
-1 WAIT: Mixed/unclear intent (site homepages, search feeds, broad wikis).
-2 ASK: Likely detour, possibly valid.
-3 BLOCK: Clear unrelated distraction (entertainment feeds, Shorts/Reels/TikTok, gaming, social scrolling, shopping, gossip).
-
-When unsure, choose 0 or 1.`;
+0: ALLOW (related to goal, neutral (login/2FA/SSO, docs, code, search, notes, dev/payment, utilities)).
+1: WAIT (Mixed/unclear intent (site homepages, search feeds, broad wikis)).
+2: ASK (Not sure)
+3: BLOCK (Clearly harms the goal)`;
 
 export interface PageContextInput {
   goal: string;

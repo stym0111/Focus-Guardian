@@ -67,15 +67,27 @@ export function sendTabMessageSafe(tabId: number, payload: any) {
 
 export async function openGuardianSidePanel(tabId?: number, windowId?: number) {
   if (typeof chrome === 'undefined' || !chrome.sidePanel?.open) return;
-  try {
-    if (tabId !== undefined) {
+  if (tabId !== undefined) {
+    try {
       await chrome.sidePanel.open({ tabId });
       return;
+    } catch (err) {
+      if (windowId === undefined) {
+        console.warn('[Guardian] Could not open sidePanel by tabId:', err);
+        return;
+      }
     }
-    if (windowId !== undefined) {
+  }
+  if (windowId !== undefined) {
+    try {
       await chrome.sidePanel.open({ windowId });
       return;
+    } catch (err) {
+      console.warn('[Guardian] Could not open sidePanel by windowId:', err);
+      return;
     }
+  }
+  try {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tabs[0]?.id !== undefined) {
       await chrome.sidePanel.open({ tabId: tabs[0].id });
@@ -727,7 +739,8 @@ export async function handleOpenGuardianAppeal(
     verdict?: GuardianVerdictCode;
     reason?: string;
   },
-  sender?: { tabId?: number; windowId?: number }
+  sender?: { tabId?: number; windowId?: number },
+  options?: { skipSidePanelOpen?: boolean }
 ): Promise<GuardianAppealContext> {
   const state = await getGuardianStorageState();
   const now = Date.now();
@@ -767,7 +780,9 @@ export async function handleOpenGuardianAppeal(
     });
   }
 
-  await openGuardianSidePanel(sender?.tabId, sender?.windowId);
+  if (!options?.skipSidePanelOpen) {
+    await openGuardianSidePanel(sender?.tabId, sender?.windowId);
+  }
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
     chrome.runtime.sendMessage(
@@ -787,7 +802,7 @@ export async function applyGuardianOverrideInBackground(payload: {
   allow: boolean;
   durationMinutes?: number;
   reason?: string;
-}) {
+}): Promise<{ ok: boolean; error?: string }> {
   const state = await getGuardianStorageState();
   const { activeSession } = resolveEffectiveSession(
     state.session,
@@ -796,7 +811,12 @@ export async function applyGuardianOverrideInBackground(payload: {
     Date.now()
   );
   const session = activeSession || state.session;
-  if (!session) return;
+  if (!session) {
+    return {
+      ok: false,
+      error: 'No active focus session. Start a focus session first before allowing or blocking a site for a session.',
+    };
+  }
 
   const expiresAt = payload.durationMinutes ? Date.now() + payload.durationMinutes * 60_000 : undefined;
   const verdict: GuardianVerdictCode = payload.allow ? 0 : 3;
@@ -831,26 +851,35 @@ export async function applyGuardianOverrideInBackground(payload: {
   }
 
   if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach((tab) => {
-        if (!tab.id || !tab.url) return;
-        const tabDomain = getDomainFromUrl(tab.url);
-        if (tabDomain && isDomainMatch(payload.domain, tabDomain)) {
-          if (payload.allow) {
-            sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
-          } else {
-            sendTabMessageSafe(tab.id, {
-              type: 'GUARDIAN_SHOW_BLOCK',
-              verdict: 3,
-              goal: session.goal,
-              reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
-              targetUrl: tab.url,
-            });
+    try {
+      const tabs = await chrome.tabs.query({});
+      await Promise.all(
+        tabs.map(async (tab) => {
+          if (!tab.id || !tab.url) return;
+          const tabDomain = getDomainFromUrl(tab.url);
+          if (tabDomain && isDomainMatch(payload.domain, tabDomain)) {
+            nextTabSeq(tab.id, normalizeGuardianUrl(tab.url, tabDomain));
+            await clearTabRecheckAlarm(tab.id);
+            if (payload.allow) {
+              sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
+            } else {
+              sendTabMessageSafe(tab.id, {
+                type: 'GUARDIAN_SHOW_BLOCK',
+                verdict: 3,
+                goal: session.goal,
+                reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
+                targetUrl: tab.url,
+              });
+            }
           }
-        }
-      });
-    });
+        })
+      );
+    } catch {
+      // Ignore tab broadcast errors
+    }
   }
+
+  return { ok: true };
 }
 
 export async function extendGuardianSessionInBackground(

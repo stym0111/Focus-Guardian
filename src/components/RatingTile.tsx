@@ -90,7 +90,7 @@ export const RatingTile: React.FC = () => {
 
     const url = linkType === 'tally'
       ? 'https://tally.so/r/zxOa8q?utm_source=focus_extension&utm_medium=rating_tile&utm_campaign=app_feedback'
-      : 'https://chromewebstore.google.com/detail/focus-usage-stats-usage-l/fhdcogbongpehnmogknjmkoibfejjkdh/reviews?utm_source=focus_extension&utm_medium=rating_tile&utm_campaign=app_reviews';
+      : 'https://chromewebstore.google.com/detail/focus-usage-stats-usage-l/ghgchnonkmhcpadhogbbbomeegialbgp/reviews?utm_source=focus_extension&utm_medium=rating_tile&utm_campaign=app_reviews';
 
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
       chrome.runtime.sendMessage({ type: 'RATING_ALERT_CLOSED', url });
@@ -115,7 +115,7 @@ export const RatingTile: React.FC = () => {
           {t('rateExperience') || 'Rate your experience:'}
         </span>
       </div>
-      <div 
+      <div
         className="flex items-center gap-1 shrink-0"
         onMouseLeave={() => setHoveredStar(0)}
       >
@@ -130,13 +130,12 @@ export const RatingTile: React.FC = () => {
               className="p-0.5 transition-transform active:scale-90 hover:scale-110 focus:outline-none cursor-pointer"
               title={`Rate ${starIndex} star${starIndex > 1 ? 's' : ''}`}
             >
-              <Star 
-                size={18} 
-                className={`transition-colors duration-150 ${
-                  isFilled 
-                    ? 'text-amber-400 fill-amber-400 drop-shadow-[0_1px_4px_rgba(251,191,36,0.5)]' 
+              <Star
+                size={18}
+                className={`transition-colors duration-150 ${isFilled
+                    ? 'text-amber-400 fill-amber-400 drop-shadow-[0_1px_4px_rgba(251,191,36,0.5)]'
                     : 'text-slate-300 dark:text-zinc-600 fill-none'
-                }`}
+                  }`}
               />
             </button>
           );

@@ -1405,7 +1405,7 @@
     "message": "एक्सटेंशन को गलती से या आवेगी रूप से हटाने से रोकें"
   },
   "inviteShareMessage": {
-    "message": "Focus Shield पर मेरे साथ जुड़ें\n\nFocus Shield एक वेबसाइट ब्लॉकर और टाइम ट्रैकर क्रोम एक्सटेंशन है। यह आपको फ़ोकस रहने और डूमस्क्रॉलिंग से बचने में मदद करता है।\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nइनवाइट कोड: $CODE$",
+    "message": "Focus Guardian पर मेरे साथ जुड़ें\n\nFocus Guardian एक वेबसाइट ब्लॉकर और टाइम ट्रैकर क्रोम एक्सटेंशन है। यह आपको फ़ोकस रहने और डूमस्क्रॉलिंग से बचने में मदद करता है।\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nइनवाइट कोड: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

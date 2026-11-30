@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "Focus Shield - Website Blocker & Time Tracker Extension"
+    "message": "Focus Guardian - Website Blocker & Time Tracker Extension"
   },
   "accessRestricted": {
     "message": "Access Restricted"
@@ -1414,7 +1414,7 @@
     "message": "Show me"
   },
   "inviteShareMessage": {
-    "message": "Join me on Focus Shield\n\nFocus Shield is a website blocker & time tracker chrome extension. It helps you Stay Focused and prevent doomscrolling.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nInvite: $CODE$",
+    "message": "Join me on Focus Guardian\n\nFocus Guardian is a website blocker & time tracker chrome extension. It helps you Stay Focused and prevent doomscrolling.\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nInvite: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

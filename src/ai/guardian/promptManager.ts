@@ -31,10 +31,14 @@ const MODULE_INSTRUCTIONS: Record<Exclude<GuardianIntentCategory, 'general'>, st
 - Only call update_settings when the user clearly asks to change a setting.
 - If update_settings returns confirmation_required (e.g. turning off Strict Mode or SafeSearch), ask the user to confirm via the action card.`,
 
-  appeal: `[Site Appeal Review]
-- An appealed site is pending review. Weigh the user's stated reason against their active goal and posture/Strict Mode.
-- If the reason is vague or missing, ask 1 concise clarifying question before deciding.
-- Your decision is strictly ALLOW (allow_site, prefer time-boxed durationMinutes when temporary or exact URL) or BLOCK (block_site). Never ask the user to appeal elsewhere.`,
+  appeal: `[Site Access & Appeals]
+- For a pending appeal, weigh the user's stated reason against their active goal and posture/Strict Mode; if vague or missing, ask 1 concise clarifying question before deciding.
+- Your decision is strictly ALLOW (allow_site, prefer time-boxed durationMinutes when temporary or exact URL) or BLOCK (block_site). Never ask the user to appeal elsewhere.
+- If the user asks to block or allow a site by name without a domain/URL (e.g. "block instagram"), call get_open_tabs(query) first to find the matching open tab's domain/URL.`,
+
+  tabs: `[Open & Focused Tabs]
+- Call get_open_tabs() to inspect currently open Chrome tabs, their URLs/domains/titles, and which tab is currently focused (focusedTab / isFocused=true).
+- Never guess which tab is focused or open without calling get_open_tabs() first.`,
 
   break: `[Controlled Break Policy]
 - When the user asks for a break/relaxation (especially with Stay in Control ON), check get_usage_stats(period="today") and get_focus_status() first.
@@ -42,6 +46,10 @@ const MODULE_INSTRUCTIONS: Record<Exclude<GuardianIntentCategory, 'general'>, st
 };
 
 const INTENT_PATTERNS: Array<{ category: Exclude<GuardianIntentCategory, 'general'>; re: RegExp }> = [
+  {
+    category: 'tabs',
+    re: /\b(tab|tabs|open|browser|window|url|urls|link|site|website|page|focused|active|current|watching|looking\s+at)\b/i,
+  },
   {
     category: 'appeal',
     re: /\b(appeal|block|blocked|unblock|allow|exception|access|whitelist|justify|need\s+to\s+(use|open|check|watch)|youtube|reddit|twitter|x\.com|instagram|tiktok|facebook)\b/i,
@@ -161,6 +169,7 @@ export function buildGuardianSystemPrompt(params: {
 
   const moduleOrder: Array<Exclude<GuardianIntentCategory, 'general'>> = [
     'appeal',
+    'tabs',
     'break',
     'focus',
     'stats',

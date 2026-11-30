@@ -428,6 +428,7 @@ export const GuardianAI: React.FC = () => {
                   url: pendingAppeal.url,
                   title: pendingAppeal.title,
                   verdict: pendingAppeal.verdict,
+                  requestedAt: pendingAppeal.requestedAt,
                   autoTriggered: pendingAppeal.autoTriggered,
                 }
               : undefined,

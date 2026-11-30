@@ -5,3 +5,4 @@ export * from './promptManager';
 export * from './contextManager';
 export * from './orchestrator';
 export * from './service';
+export { queryChromeOpenTabsFallback } from './tools/tabTools';

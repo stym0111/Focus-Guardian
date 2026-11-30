@@ -1408,7 +1408,7 @@
     "message": "拡張機能の誤った削除や衝動的な削除を防ぎます"
   },
   "inviteShareMessage": {
-    "message": "Focus Shieldで一緒に集中しましょう\n\nFocus Shieldはウェブサイトブロッカー＆タイムトラッカーのChrome拡張機能です。集中力を維持し、ドゥームスクロールを防ぐのに役立ちます。\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\n招待コード: $CODE$",
+    "message": "Focus Guardianで一緒に集中しましょう\n\nFocus Guardianはウェブサイトブロッカー＆タイムトラッカーのChrome拡張機能です。集中力を維持し、ドゥームスクロールを防ぐのに役立ちます。\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\n招待コード: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

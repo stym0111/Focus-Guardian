@@ -1408,7 +1408,7 @@
     "message": "Uzantının yanlışlıkla veya dürtüsel olarak kaldırılmasını önleyin"
   },
   "inviteShareMessage": {
-    "message": "Focus Shield'da bana katıl\n\nFocus Shield, bir web sitesi engelleyici ve zaman takibi Chrome uzantısıdır. Odaklanmana ve doomscrolling'i önlemene yardımcı olur.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nDavet Kodu: $CODE$",
+    "message": "Focus Guardian'da bana katıl\n\nFocus Guardian, bir web sitesi engelleyici ve zaman takibi Chrome uzantısıdır. Odaklanmana ve doomscrolling'i önlemene yardımcı olur.\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nDavet Kodu: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

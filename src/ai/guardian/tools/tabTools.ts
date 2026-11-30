@@ -10,20 +10,27 @@ export async function queryChromeOpenTabsFallback(): Promise<OpenTabInfo[]> {
     let focusedWindowId: number | undefined;
     if (chrome.windows?.getLastFocused) {
       try {
-        const lastFocused = await chrome.windows.getLastFocused();
+        const lastFocused = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
         if (lastFocused?.id !== undefined) {
           focusedWindowId = lastFocused.id;
         }
       } catch {
-        // Ignore window lookup errors
+        try {
+          const fallbackWin = await chrome.windows.getLastFocused();
+          if (fallbackWin?.id !== undefined) {
+            focusedWindowId = fallbackWin.id;
+          }
+        } catch {
+          // Ignore window lookup errors
+        }
       }
     }
 
     const tabs = await chrome.tabs.query({});
     return tabs
-      .filter((t) => Boolean(t.url))
+      .filter((t) => Boolean(t.url || (t as any).pendingUrl))
       .map((t) => {
-        const url = t.url || '';
+        const url = t.url || (t as any).pendingUrl || '';
         const domain = getDomainFromUrl(url) || '';
         const active = Boolean(t.active);
         const isFocused =

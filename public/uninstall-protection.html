@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Uninstall Protection — Focus Shield</title>
+  <title>Uninstall Protection — Focus Guardian</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -207,7 +208,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.15s ease, background-color 0.15s ease;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
       z-index: 10;
     }
 
@@ -265,12 +266,13 @@
     }
   </style>
 </head>
+
 <body>
 
   <div class="container">
     <div class="card">
       <header>
-        <img src="icons/icon128.png" alt="Focus Shield Logo">
+        <img src="icons/icon128.png" alt="Focus Guardian Logo">
         <div>
           <h1 id="page-title">Uninstall Protection</h1>
           <p class="subtitle" id="page-subtitle">Configure administrative settings to prevent extension removal</p>
@@ -280,7 +282,10 @@
       <!-- SCREEN 1: ENABLE PRE-SCREEN -->
       <section id="screen-enable-pre" class="screen">
         <div class="panel panel-warning">
-          If you're enabling this because you tend to uninstall or disable the extension impulsively, it's best to ask a trusted friend, sibling, parent, or guardian with basic PC knowledge to complete the next few steps for you. Otherwise, you may simply disable this protection later, defeating its purpose.<br><br>The setup only takes about 2–5 minutes.
+          If you're enabling this because you tend to uninstall or disable the extension impulsively, it's best to ask a
+          trusted friend, sibling, parent, or guardian with basic PC knowledge to complete the next few steps for you.
+          Otherwise, you may simply disable this protection later, defeating its purpose.<br><br>The setup only takes
+          about 2–5 minutes.
         </div>
         <button id="btn-enable-continue" class="btn btn-primary" disabled>Continue Setup (20s)</button>
       </section>
@@ -289,23 +294,32 @@
       <section id="screen-enable-guide" class="screen">
         <div class="steps">
           <div class="step-item">
-            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy" data-copy="regedit">regedit</span>, and press Enter.
+            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy"
+              data-copy="regedit">regedit</span>, and press Enter.
           </div>
 
           <div class="step-item">
-            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy" data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google</span>
+            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy"
+              data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google</span>
           </div>
 
           <div class="step-item">
-            3. If the folder <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span> doesn't exist under "Google", right-click Google → <strong>New → Key</strong> and name it exactly: <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span>
+            3. If the folder <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span>
+            doesn't exist under "Google", right-click Google → <strong>New → Key</strong> and name it exactly: <span
+              class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span>
           </div>
 
           <div class="step-item">
-            4. Right-click the <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span> folder → <strong>New → Key</strong> and name it exactly: <span class="copy-badge" data-tooltip="Click to copy" data-copy="ExtensionInstallForcelist">ExtensionInstallForcelist</span>
+            4. Right-click the <span class="copy-badge" data-tooltip="Click to copy" data-copy="Chrome">Chrome</span>
+            folder → <strong>New → Key</strong> and name it exactly: <span class="copy-badge"
+              data-tooltip="Click to copy" data-copy="ExtensionInstallForcelist">ExtensionInstallForcelist</span>
           </div>
 
           <div class="step-item">
-            5. Inside "ExtensionInstallForcelist", right-click the right-hand pane → select <strong>New → String Value</strong>. Name it <code>1</code>. Double-click <code>1</code>, and paste this into "Value data": <span class="copy-badge" data-tooltip="Click to copy" data-copy="fhdcogbongpehnmogknjmkoibfejjkdh;https://clients2.google.com/service/update2/crx">fhdcogbongpehnmogknjmkoibfejjkdh;https://clients2.google.com/service/update2/crx</span>
+            5. Inside "ExtensionInstallForcelist", right-click the right-hand pane → select <strong>New → String
+              Value</strong>. Name it <code>1</code>. Double-click <code>1</code>, and paste this into "Value data":
+            <span class="copy-badge" data-tooltip="Click to copy"
+              data-copy="ghgchnonkmhcpadhogbbbomeegialbgp;https://clients2.google.com/service/update2/crx">ghgchnonkmhcpadhogbbbomeegialbgp;https://clients2.google.com/service/update2/crx</span>
           </div>
 
           <div class="step-item">
@@ -324,7 +338,9 @@
       <!-- SCREEN 3: DISABLE PRE-SCREEN -->
       <section id="screen-disable-pre" class="screen">
         <div class="panel panel-calm">
-          Before you continue:<br><br>If you're here because of an impulse to uninstall or disable the extension, pause for a moment and take a few slow, deep breaths. Giving yourself even a minute to think can help you decide whether disabling this protection is really what you want.
+          Before you continue:<br><br>If you're here because of an impulse to uninstall or disable the extension, pause
+          for a moment and take a few slow, deep breaths. Giving yourself even a minute to think can help you decide
+          whether disabling this protection is really what you want.
         </div>
         <button id="btn-disable-continue" class="btn btn-dark" disabled>Show Guide (20s)</button>
       </section>
@@ -333,15 +349,19 @@
       <section id="screen-disable-guide" class="screen">
         <div class="steps">
           <div class="step-item">
-            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy" data-copy="regedit">regedit</span>, and press Enter.
+            1. Press <strong>Win + R</strong>, type <span class="copy-badge" data-tooltip="Click to copy"
+              data-copy="regedit">regedit</span>, and press Enter.
           </div>
 
           <div class="step-item">
-            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy" data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist</span>
+            2. Go to the path: <span class="copy-badge" data-tooltip="Click to copy"
+              data-copy="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist</span>
           </div>
 
           <div class="step-item">
-            3. Delete the value named <code>1</code> (or whichever value holds our ID): <span class="copy-badge" data-tooltip="Click to copy" data-copy="fhdcogbongpehnmogknjmkoibfejjkdh">fhdcogbongpehnmogknjmkoibfejjkdh</span>
+            3. Delete the value named <code>1</code> (or whichever value holds our ID): <span class="copy-badge"
+              data-tooltip="Click to copy"
+              data-copy="ghgchnonkmhcpadhogbbbomeegialbgp">ghgchnonkmhcpadhogbbbomeegialbgp</span>
           </div>
 
           <div class="step-item">
@@ -365,4 +385,5 @@
 
   <script src="uninstall-protection.js"></script>
 </body>
+
 </html>

@@ -1408,7 +1408,7 @@
     "message": "Verhindert das versehentliche oder impulsive Entfernen der Erweiterung"
   },
   "inviteShareMessage": {
-    "message": "Schließe dich mir auf Focus Shield an\n\nFocus Shield ist eine Chrome-Erweiterung zum Blockieren von Websites & zur Zeiterfassung. Sie hilft dir, fokussiert zu bleiben und Doomscrolling zu verhindern.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nEinladung: $CODE$",
+    "message": "Schließe dich mir auf Focus Guardian an\n\nFocus Guardian ist eine Chrome-Erweiterung zum Blockieren von Websites & zur Zeiterfassung. Sie hilft dir, fokussiert zu bleiben und Doomscrolling zu verhindern.\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nEinladung: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

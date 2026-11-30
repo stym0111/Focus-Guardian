@@ -1408,7 +1408,7 @@
     "message": "Voorkom onbedoelde of impulsieve verwijdering van de extensie"
   },
   "inviteShareMessage": {
-    "message": "Sluit je bij mij aan op Focus Shield\n\nFocus Shield is een Chrome-extensie voor het blokkeren van websites & tijdregistratie. Het helpt je gefocust te blijven en doomscrollen te voorkomen.\n\nhttps://chromewebstore.google.com/detail/fhdcogbongpehnmogknjmkoibfejjkdh?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nUitnodiging: $CODE$",
+    "message": "Sluit je bij mij aan op Focus Guardian\n\nFocus Guardian is een Chrome-extensie voor het blokkeren van websites & tijdregistratie. Het helpt je gefocust te blijven en doomscrollen te voorkomen.\n\nhttps://chromewebstore.google.com/detail/ghgchnonkmhcpadhogbbbomeegialbgp?utm_source=focus_extension&utm_medium=user_invite&utm_campaign=referral\n\nUitnodiging: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"

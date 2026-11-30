@@ -437,6 +437,34 @@ export async function runGuardianOrchestratorTurn(
       continue;
     }
 
+    // Enforce real tool execution if model claims an appeal/site decision without calling allow_site/block_site
+    const hasAppealTools = selectedTools.some(
+      (t) => t.name === 'allow_site' || t.name === 'block_site'
+    );
+    const claimsAppealDecision =
+      /\b(i['’]?ve|i have|we['’]?ve|now|successfully)\s+(allowed|unblocked|granted|permitted|approved|blocked)\b|\b(has|have)\s+been\s+(allowed|unblocked|approved|blocked)\b|\byou\s+(can\s+now|now\s+have)\s+(access|use|visit)\b/i.test(
+        visibleText
+      );
+    if (
+      hasAppealTools &&
+      input.env.pendingAppeal &&
+      !appealResolved &&
+      !pendingActionCard &&
+      claimsAppealDecision &&
+      round < MAX_ROUNDS - 1
+    ) {
+      contents.push({ role: 'model', parts: [{ text: visibleText }] });
+      contents.push({
+        role: 'user',
+        parts: [
+          {
+            text: `[System Correction] You have NOT executed allow_site or block_site yet, so ${input.env.pendingAppeal.domain} is still blocked. Call allow_site or block_site now (function call or [[TOOL:{"name":"allow_site","args":{"domain":"${input.env.pendingAppeal.domain}"}}]]) before confirming.`,
+          },
+        ],
+      });
+      continue;
+    }
+
     latestVisibleText = visibleText;
     break;
   }

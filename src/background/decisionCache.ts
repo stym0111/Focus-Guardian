@@ -1,3 +1,4 @@
+import { isDomainMatch } from '../lib/utils';
 import type { GuardianDecisionRecord } from '../types';
 
 export type SessionVerdictsMap = Record<string, Record<string, GuardianDecisionRecord>>;
@@ -28,9 +29,17 @@ export function lookupCachedDecision(
   const sessionVerdicts = verdictsMap?.[sessionId];
   if (!sessionVerdicts) return null;
 
-  // 1. Check domain-level override first
+  // 1. Check domain-level override first (exact key, then subdomain/parent match)
   const domainKey = `domain::${domain.toLowerCase()}`;
-  const domainOverride = sessionVerdicts[domainKey];
+  let domainOverride = sessionVerdicts[domainKey];
+  if (!domainOverride) {
+    domainOverride = Object.entries(sessionVerdicts).find(
+      ([k, v]) =>
+        k.startsWith('domain::') &&
+        v?.source === 'override' &&
+        isDomainMatch(v.domain, domain)
+    )?.[1];
+  }
   if (domainOverride) {
     const notExpired = !domainOverride.expiresAt || domainOverride.expiresAt > now;
     if (notExpired && domainOverride.verdict !== 1) {

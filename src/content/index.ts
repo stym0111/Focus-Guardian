@@ -510,6 +510,16 @@ export async function checkBlocking() {
 // INITIALIZATION & EVENT-DRIVEN NAVIGATION
 // ==========================================
 
+function clearAIBlockOverlay() {
+  isAIBlockedOnPage = false;
+  hideGoalPromptOverlay();
+  const root = hasExistingShadowRoot();
+  if (root) {
+    root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => el.remove());
+    checkAndHideHost();
+  }
+}
+
 if (IS_EXTENSION) {
   checkBlocking();
   startPersistenceObserver();
@@ -589,14 +599,7 @@ if (IS_EXTENSION) {
         }
       );
     } else if (message && message.type === 'GUARDIAN_CLEAR_BLOCK') {
-      isAIBlockedOnPage = false;
-      hideGoalPromptOverlay();
-      const root = hasExistingShadowRoot();
-      if (root) {
-        const bOverlay = root.getElementById('focus-blockscreen-overlay');
-        if (bOverlay) bOverlay.remove();
-        checkAndHideHost();
-      }
+      clearAIBlockOverlay();
     } else if (message && message.type === 'GUARDIAN_REQUEST_CONTEXT') {
       sendResponse(extractPageContext());
       return true;
@@ -661,6 +664,35 @@ if (IS_EXTENSION) {
 
   // 3. Storage update listener
   chrome.storage.onChanged.addListener((changes) => {
+    if (changes.guardianSession) {
+      const nextSession = changes.guardianSession.newValue as any;
+      if (!nextSession?.isActive || (nextSession?.breakUntil && nextSession.breakUntil > Date.now())) {
+        clearAIBlockOverlay();
+      }
+    }
+    if (changes.guardianVerdicts) {
+      const nextVerdicts = changes.guardianVerdicts.newValue as Record<string, Record<string, any>> | undefined;
+      if (nextVerdicts && typeof nextVerdicts === 'object') {
+        const currentDomain = getDomain();
+        const currentUrlKey = normalizeGuardianUrl(window.location.href, currentDomain);
+        const now = Date.now();
+        const hasAllowOverride = Object.values(nextVerdicts).some((sessionMap) =>
+          sessionMap &&
+          typeof sessionMap === 'object' &&
+          Object.values(sessionMap).some((rec: any) => {
+            if (!rec || rec.source !== 'override' || rec.verdict !== 0) return false;
+            if (rec.expiresAt && rec.expiresAt <= now) return false;
+            return (
+              (rec.domain && isDomainMatch(rec.domain, currentDomain)) ||
+              rec.urlKey === currentUrlKey
+            );
+          })
+        );
+        if (hasAllowOverride) {
+          clearAIBlockOverlay();
+        }
+      }
+    }
     if (
       changes.blockedByOverlay || changes.blockedByGentleNudge || changes.rules || changes.isFocusModeActive || 
       changes.isBlockAllExceptEnabled || changes.focusAllowedSites || 

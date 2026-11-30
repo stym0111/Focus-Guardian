@@ -9,6 +9,7 @@ import {
   guardianAIService,
   loadPersistedThreads,
   loadThreadsSync,
+  queryChromeOpenTabsFallback,
   savePersistedThreads,
   type GuardianToolEnv,
 } from '../../ai/guardian';
@@ -145,16 +146,15 @@ export function useGuardianChat() {
     });
   }, [settings?.strictMode]);
 
-  // Hydrate persisted threads & live extension state (sidepanel reopen / SW restart safe)
+  // Hydrate persisted threads & live extension state sequentially to prevent appeal injection races
   useEffect(() => {
     let mounted = true;
-    loadPersistedThreads().then(({ threads: loaded, activeThreadId: loadedActiveId }) => {
+
+    const init = async () => {
+      const { threads: loaded, activeThreadId: loadedActiveId } = await loadPersistedThreads();
       if (!mounted) return;
       hasHydratedRef.current = true;
-      setThreads(loaded);
-      setActiveThreadId(loadedActiveId);
 
-      // Remember any already-attached appeal timestamps to prevent duplicate prompts on reload
       for (const t of loaded) {
         if (t.pendingAppeal?.requestedAt) {
           lastHandledAppealTsRef.current = Math.max(
@@ -163,24 +163,31 @@ export function useGuardianChat() {
           );
         }
       }
-    });
+
+      setThreads(loaded);
+      setActiveThreadId(loadedActiveId);
+
+      if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const res = await chrome.storage.local.get([
+          STORAGE_KEYS.GUARDIAN_SESSION,
+          STORAGE_KEYS.GUARDIAN_PENDING_APPEAL,
+        ]);
+        if (!mounted) return;
+        if (res?.[STORAGE_KEYS.GUARDIAN_SESSION]) {
+          setGuardianSession(res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession);
+        }
+        const pending = res?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
+          | GuardianAppealContext
+          | undefined;
+        if (pending && Date.now() - Number(pending.requestedAt || 0) < 600_000) {
+          injectPendingAppealPrompt(pending);
+        }
+      }
+    };
+
+    void init();
 
     if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.get(
-        [STORAGE_KEYS.GUARDIAN_SESSION, STORAGE_KEYS.GUARDIAN_PENDING_APPEAL],
-        (res) => {
-          if (!mounted) return;
-          if (res?.[STORAGE_KEYS.GUARDIAN_SESSION]) {
-            setGuardianSession(res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession);
-          }
-          const pending = res?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
-            | GuardianAppealContext
-            | undefined;
-          if (pending && Date.now() - Number(pending.requestedAt || 0) < 600_000) {
-            injectPendingAppealPrompt(pending);
-          }
-        }
-      );
 
       const handleStorageChanged = (changes: Record<string, any>, areaName?: string) => {
         if (areaName && areaName !== 'local') return;
@@ -256,6 +263,7 @@ export function useGuardianChat() {
         focusSession,
         guardianSession,
         pendingAppeal: effectiveAppeal,
+        getOpenTabs: queryChromeOpenTabsFallback,
         getCategory: (domain: string) => dbService.getCategory(domain),
         updateSettings: async (patches: Partial<Settings>) => {
           appUpdateSettings(patches);
@@ -398,7 +406,7 @@ export function useGuardianChat() {
           reason?: string
         ) => {
           if (IS_EXTENSION) {
-            await sendRuntimeMessageSafe({
+            const res = await sendRuntimeMessageSafe<{ ok?: boolean; error?: string }>({
               type: 'GUARDIAN_OVERRIDE_VERDICT',
               domain,
               url,
@@ -406,6 +414,9 @@ export function useGuardianChat() {
               durationMinutes,
               reason,
             });
+            if (res && res.ok === false) {
+              throw new Error(res.error || 'Could not apply site override.');
+            }
           }
         },
         onResolveAppeal: async () => {

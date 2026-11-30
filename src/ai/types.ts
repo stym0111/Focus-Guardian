@@ -2,6 +2,7 @@ import type {
   Content,
   FunctionDeclaration,
   SchemaRequest,
+  ThinkingConfig,
   TypedSchema,
 } from 'firebase/ai';
 
@@ -40,6 +41,7 @@ export interface AIGenerationConfig {
   responseMimeType?: 'text/plain' | 'application/json' | 'text/x.enum';
   responseSchema?: TypedSchema | SchemaRequest;
   responseJsonSchema?: Record<string, unknown>;
+  thinkingConfig?: ThinkingConfig;
 }
 
 export interface AIConversationMessage {

@@ -89,6 +89,7 @@ function buildSDKGenerationConfig(
   if (merged.stopSequences !== undefined) cfg.stopSequences = merged.stopSequences;
   if (merged.responseSchema !== undefined) cfg.responseSchema = merged.responseSchema;
   if (merged.responseJsonSchema !== undefined) cfg.responseJsonSchema = merged.responseJsonSchema;
+  if (merged.thinkingConfig !== undefined) cfg.thinkingConfig = merged.thinkingConfig;
 
   if (responseMode === 'json' || merged.responseMimeType === 'application/json') {
     cfg.responseMimeType = 'application/json';
