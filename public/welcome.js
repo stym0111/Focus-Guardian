@@ -25,10 +25,13 @@
 
   const strictCard = document.getElementById('strict-card');
   const strictToggle = document.getElementById('strict-mode-toggle');
+  const startSessionBtn = document.getElementById('start-session-btn');
+  const startSessionLabel = document.getElementById('start-session-label');
 
   const summaryGoalText = document.getElementById('summary-goal-text');
   const summaryDurationText = document.getElementById('summary-duration-text');
   const summaryStrictText = document.getElementById('summary-strict-text');
+  const closeTabBtn = document.getElementById('close-tab-btn');
   const editCommitmentBtn = document.getElementById('edit-commitment-btn');
 
   const state = {
@@ -36,6 +39,8 @@
     durationMode: '45',
     customMinutes: 90,
     strictMode: false,
+    hasStartedSession: false,
+    isSubmitting: false,
   };
 
   // Graceful logo fallback (CSP-safe without inline onerror)
@@ -203,8 +208,80 @@
     toggleStrictMode();
   });
 
-  form.addEventListener('submit', (event) => {
+  function startDeepWorkSession(payload) {
+    return new Promise((resolve, reject) => {
+      if (
+        typeof chrome === 'undefined' ||
+        !chrome.runtime ||
+        typeof chrome.runtime.sendMessage !== 'function'
+      ) {
+        resolve({ ok: true, previewOnly: true });
+        return;
+      }
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'START_GUARDIAN_SESSION',
+          goal: payload.goal,
+          durationMinutes: payload.durationMinutes,
+          strictMode: payload.strictMode,
+          replaceExisting: payload.replaceExisting,
+        },
+        (response) => {
+          const lastError = chrome.runtime.lastError;
+          if (lastError) {
+            reject(new Error(lastError.message || 'Could not reach Focus Guardian background service.'));
+            return;
+          }
+          if (!response || response.ok === false) {
+            reject(new Error('Could not start your focus session. Please try again.'));
+            return;
+          }
+          resolve(response);
+        }
+      );
+    });
+  }
+
+  function closeCurrentTab() {
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.tabs &&
+      typeof chrome.tabs.getCurrent === 'function' &&
+      typeof chrome.tabs.remove === 'function'
+    ) {
+      chrome.tabs.getCurrent((tab) => {
+        if (!chrome.runtime?.lastError && tab && tab.id !== undefined) {
+          chrome.tabs.remove(tab.id);
+        } else {
+          window.close();
+        }
+      });
+      return;
+    }
+    window.close();
+  }
+
+  function setSubmitting(isSubmitting) {
+    state.isSubmitting = isSubmitting;
+    if (startSessionBtn) {
+      startSessionBtn.disabled = isSubmitting;
+    }
+    if (startSessionLabel) {
+      if (isSubmitting) {
+        startSessionLabel.textContent = 'Starting session...';
+      } else {
+        startSessionLabel.textContent = state.hasStartedSession
+          ? 'Update Focus Session'
+          : 'Start Focus Session';
+      }
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (state.isSubmitting) return;
+
     const goalText = goalInput.value.trim();
 
     if (!goalText) {
@@ -215,16 +292,44 @@
     }
 
     const minutes = getSelectedMinutes();
-    summaryGoalText.textContent = goalText;
-    summaryDurationText.textContent = formatDuration(minutes);
-    summaryStrictText.textContent = state.strictMode
-      ? 'Strict Mode enabled'
-      : 'Balanced protection';
+    textareaShell.classList.remove('has-error');
+    goalError.textContent = '';
+    setSubmitting(true);
 
-    setStep(3);
+    try {
+      await startDeepWorkSession({
+        goal: goalText,
+        durationMinutes: minutes,
+        strictMode: state.strictMode,
+        replaceExisting: state.hasStartedSession,
+      });
+
+      state.hasStartedSession = true;
+      summaryGoalText.textContent = goalText;
+      summaryDurationText.textContent = formatDuration(minutes);
+      summaryStrictText.textContent = state.strictMode
+        ? 'Strict Mode enabled'
+        : 'Balanced protection';
+
+      setStep(3);
+    } catch (err) {
+      goalError.textContent =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to start focus session. Please try again.';
+    } finally {
+      setSubmitting(false);
+    }
   });
 
+  if (closeTabBtn) {
+    closeTabBtn.addEventListener('click', () => {
+      closeCurrentTab();
+    });
+  }
+
   editCommitmentBtn.addEventListener('click', () => {
+    setSubmitting(false);
     setStep(2);
   });
 

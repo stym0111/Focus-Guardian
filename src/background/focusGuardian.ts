@@ -451,7 +451,8 @@ export async function startGuardianSessionInBackground(
   goal: string,
   durationMinutes: number,
   strictMode: boolean,
-  originTabId?: number
+  originTabId?: number,
+  options?: { replaceExisting?: boolean }
 ): Promise<GuardianGoalSession> {
   if (startSessionPromise) {
     return startSessionPromise;
@@ -468,19 +469,20 @@ export async function startGuardianSessionInBackground(
     );
 
     // Prevent duplicate sessions if another tab submitted right before us
-    if (activeSession) {
+    if (activeSession && !options?.replaceExisting) {
       broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
       return activeSession;
     }
 
-    const clampedMinutes = Math.max(1, Math.min(240, Math.round(Number(durationMinutes) || 45)));
+    const clampedMinutes = Math.max(1, Math.min(360, Math.round(Number(durationMinutes) || 45)));
     const durationSec = clampedMinutes * 60;
     const endsAt = now + durationSec * 1000;
+    const sessionId = options?.replaceExisting && activeSession ? activeSession.id : `gs_${now}`;
     const session: GuardianGoalSession = {
-      id: `gs_${now}`,
+      id: sessionId,
       goal: goal.trim(),
       durationMinutes: clampedMinutes,
-      startedAt: now,
+      startedAt: options?.replaceExisting && activeSession ? activeSession.startedAt : now,
       endsAt,
       strictMode: Boolean(strictMode),
       isActive: true,
@@ -489,7 +491,7 @@ export async function startGuardianSessionInBackground(
 
     const syncedFocusSession: FocusSession = {
       isActive: true,
-      startTime: now,
+      startTime: session.startedAt,
       endTime: endsAt,
       duration: durationSec,
       remainingTime: durationSec,
@@ -500,8 +502,11 @@ export async function startGuardianSessionInBackground(
       strictMode: session.strictMode,
     };
 
-    const nextSettings = strictMode
-      ? { ...(state.settings || {}), strictMode: true }
+    const shouldUpdateSettings =
+      Boolean(strictMode) ||
+      (Boolean(options?.replaceExisting) && Boolean(state.settings?.strictMode) !== Boolean(strictMode));
+    const nextSettings = shouldUpdateSettings
+      ? { ...(state.settings || {}), strictMode: Boolean(strictMode) }
       : state.settings;
 
     await clearAllGuardianRecheckAlarms();
@@ -514,15 +519,23 @@ export async function startGuardianSessionInBackground(
         [STORAGE_KEYS.FOCUS_SESSION]: syncedFocusSession,
         [STORAGE_KEYS.IS_FOCUS_MODE_ON]: true,
         isFocusModeActive: true,
-        ...(strictMode ? { [STORAGE_KEYS.SETTINGS]: nextSettings } : {}),
+        ...(shouldUpdateSettings ? { [STORAGE_KEYS.SETTINGS]: nextSettings } : {}),
       });
+    }
+
+    if (shouldUpdateSettings) {
+      try {
+        await dbService.saveSettings(nextSettings);
+      } catch {
+        // Ignore IDB errors in non-browser unit test contexts
+      }
     }
 
     // Seed initial FocusHistory record so Deep Work statistics stay unified
     try {
       await dbService.saveFocusHistory({
         id: session.id,
-        startTime: now,
+        startTime: session.startedAt,
         duration: 0,
         targetDuration: durationSec,
         mode: 'Focus',

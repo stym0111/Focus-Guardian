@@ -194,7 +194,7 @@
             <!-- Primary submit CTA -->
             <div class="submit-wrap">
               <button type="submit" id="start-session-btn" class="primary-btn">
-                <span>Start Focus Session</span>
+                <span id="start-session-label">Start Focus Session</span>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M5 12h14" />
                   <path d="m12 5 7 7-7 7" />
@@ -204,7 +204,7 @@
           </form>
         </section>
 
-        <!-- UI Preview Confirmation State (until extension backend is wired) -->
+        <!-- Confirmation State: Focus session active -->
         <section id="step-complete" class="step-panel" aria-labelledby="armed-heading" hidden>
           <div class="confirm-icon-wrap" aria-hidden="true">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -215,7 +215,7 @@
           <div class="welcome-header">
             <h1 id="armed-heading" class="headline headline--step2">Your browser is armed</h1>
             <p class="question-subtitle">
-              Focus Guardian is ready to keep your browsing aligned with this mission.
+              Deep Work is active and Focus Guardian is keeping your browsing aligned with this mission.
             </p>
           </div>
 
@@ -232,6 +232,9 @@
           </div>
 
           <div class="confirm-actions">
+            <button type="button" id="close-tab-btn" class="primary-btn">
+              <span>Close this tab</span>
+            </button>
             <button type="button" id="edit-commitment-btn" class="secondary-btn">
               Edit commitment
             </button>

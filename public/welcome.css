@@ -329,6 +329,16 @@ body {
   transform: translateX(3px);
 }
 
+.primary-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.primary-btn:disabled svg {
+  transform: none;
+}
+
 .secondary-btn {
   width: 100%;
   height: 46px;

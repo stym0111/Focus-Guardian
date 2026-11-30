@@ -57,6 +57,7 @@ export interface AIRoleConfig {
   defaultSystemInstruction?: string;
   defaultGenerationConfig?: AIGenerationConfig;
   defaultTimeoutMs: number;
+  defaultOnDeviceTimeoutMs?: number;
   onDeviceTopK?: number;
   onDeviceTemperature?: number;
 }

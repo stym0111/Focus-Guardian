@@ -2387,7 +2387,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         message.goal,
         Number(message.durationMinutes) || 45,
         Boolean(message.strictMode),
-        sender?.tab?.id
+        sender?.tab?.id,
+        { replaceExisting: Boolean(message.replaceExisting) }
       ).then((session) => {
         if (sendResponse) sendResponse({ ok: true, session });
       });
