@@ -7,6 +7,19 @@ export interface AIBlockOptions {
   onAppeal?: () => void;
 }
 
+function pauseActiveMedia() {
+  try {
+    document.querySelectorAll('video, audio').forEach((mediaEl) => {
+      const media = mediaEl as HTMLMediaElement;
+      if (typeof media.pause === 'function' && !media.paused) {
+        media.pause();
+      }
+    });
+  } catch {
+    // Ignore media pause errors on restricted elements
+  }
+}
+
 export function showBlockscreenOverlay(
   domain: string,
   message: string, 
@@ -29,6 +42,7 @@ export function showBlockscreenOverlay(
     }
   }
   lockScroll();
+  pauseActiveMedia();
 
   const overlay = document.createElement('div');
   overlay.id = 'focus-blockscreen-overlay';

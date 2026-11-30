@@ -17,8 +17,10 @@ import {
   getAIRoleConfig,
   getConfiguredBackend,
   getConfiguredVertexLocation,
+  resolveOnDeviceOutputLanguage,
 } from './config';
 import {
+  buildLanguageModelExpectedOptions,
   checkOnDeviceAvailability,
   getLocalModelDiagnostics,
   initializeLocalModel,
@@ -33,6 +35,7 @@ import {
   type AIGenerationConfig,
   type AIInferencePreference,
   type AIUsageMetadata,
+  type OnDeviceOutputLanguage,
   type OnDeviceStatus,
 } from './types';
 
@@ -110,6 +113,7 @@ function getOrCreateGenerativeModel(params: {
   systemInstruction?: string;
   generationConfig: GenerationConfig;
   tools?: AIGenerateRequest['tools'];
+  outputLanguage: OnDeviceOutputLanguage;
   onDeviceTemperature?: number;
   onDeviceTopK?: number;
 }): GenerativeModel {
@@ -121,6 +125,7 @@ function getOrCreateGenerativeModel(params: {
     systemInstruction,
     generationConfig,
     tools,
+    outputLanguage,
     onDeviceTemperature,
     onDeviceTopK,
   } = params;
@@ -133,6 +138,7 @@ function getOrCreateGenerativeModel(params: {
     systemInstruction || '',
     generationConfig,
     tools?.map((t) => t.name) || [],
+    outputLanguage,
     onDeviceTemperature,
     onDeviceTopK,
   ]);
@@ -142,6 +148,7 @@ function getOrCreateGenerativeModel(params: {
 
   const ai = getOrCreateAIClient(backend);
   const sdkMode = mapInferencePreference(inferenceMode);
+  const expectedLangOpts = buildLanguageModelExpectedOptions(outputLanguage);
 
   const model = getGenerativeModel(ai, {
     mode: sdkMode,
@@ -153,6 +160,7 @@ function getOrCreateGenerativeModel(params: {
     },
     onDeviceParams: {
       createOptions: {
+        ...expectedLangOpts,
         ...(systemInstruction
           ? {
               initialPrompts: [
@@ -304,6 +312,8 @@ function resolveRequestParams(request: AIGenerateRequest) {
   const systemInstruction = request.systemInstruction ?? roleCfg.defaultSystemInstruction;
   const timeoutMs = request.timeoutMs ?? roleCfg.defaultTimeoutMs;
 
+  const outputLanguage = resolveOnDeviceOutputLanguage(request.outputLanguage);
+
   const mergedGenConfig: AIGenerationConfig = {
     ...(roleCfg.defaultGenerationConfig || {}),
     ...(request.generationConfig || {}),
@@ -315,6 +325,7 @@ function resolveRequestParams(request: AIGenerateRequest) {
     inferenceMode,
     cloudModel,
     backend,
+    outputLanguage,
     systemInstruction,
     timeoutMs,
     sdkGenConfig,
@@ -345,6 +356,7 @@ export const aiService = {
         systemInstruction: resolved.systemInstruction,
         generationConfig: resolved.sdkGenConfig,
         tools: request.tools,
+        outputLanguage: resolved.outputLanguage,
         onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
         onDeviceTopK: resolved.roleCfg.onDeviceTopK,
       });
@@ -454,6 +466,7 @@ export const aiService = {
         systemInstruction: resolved.systemInstruction,
         generationConfig: resolved.sdkGenConfig,
         tools: request.tools,
+        outputLanguage: resolved.outputLanguage,
         onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
         onDeviceTopK: resolved.roleCfg.onDeviceTopK,
       });

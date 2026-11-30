@@ -212,8 +212,9 @@ export async function evaluateFocusDecision(
       inferenceMode,
       cloudModel,
       generationConfig: {
-        maxOutputTokens: 4,
+        maxOutputTokens: 16,
         temperature: 0.1,
+        thinkingConfig: { thinkingBudget: 0 },
       },
     });
 
@@ -221,6 +222,9 @@ export async function evaluateFocusDecision(
     const parsed = parseDecisionVerdict(rawText);
 
     if (!parsed.valid) {
+      console.warn(
+        `[AI1] Unparseable verdict "${rawText}" (${result.source}/${result.model}); failing safe to ALLOW.`
+      );
       return {
         verdict: 0,
         source: result.source,
@@ -241,6 +245,7 @@ export async function evaluateFocusDecision(
     };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[AI1] Evaluation failed, failing safe to ALLOW:', errMsg);
     return {
       verdict: 0,
       source: 'in_cloud',

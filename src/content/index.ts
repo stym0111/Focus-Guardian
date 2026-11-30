@@ -20,8 +20,16 @@ const pageLoadTimestamp = Date.now();
 let wasPageEverAllowed = false;
 let wrapUpEndTime: number | null = null;
 let wrapUpIntervalId: any = null;
+function normalizeTitleForCompare(raw: string): string {
+  return (raw || '').replace(/^\(\d+\+?\)\s*/g, '').replace(/\s+/g, ' ').trim();
+}
+
 let lastEvaluatedUrl = typeof window !== 'undefined' ? window.location.href : '';
-let lastObservedTitle = typeof document !== 'undefined' ? (document.title || '').trim() : '';
+let lastEvaluatedUrlKey =
+  typeof window !== 'undefined'
+    ? normalizeGuardianUrl(window.location.href, getDomainFromUrl(window.location.href) || '')
+    : '';
+let lastObservedTitle = typeof document !== 'undefined' ? normalizeTitleForCompare(document.title || '') : '';
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
 let isAIBlockedOnPage = false;
 
@@ -29,9 +37,17 @@ export function getDomain(): string {
   return getDomainFromUrl(window.location.href) || window.location.hostname.replace('www.', '');
 }
 
+function isElementVisible(el: Element | null): el is HTMLElement {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+  const closestHidden = el.closest('[hidden], [aria-hidden="true"]');
+  if (closestHidden) return false;
+  return true;
+}
+
 /**
  * Extracts compact, high-signal visible page context (URL, title, ~95 words of visible
- * primary content avoiding navigation menus, scripts, and hidden markup).
+ * primary headings, metadata, and content avoiding hidden SPA containers and nav menus).
  */
 function extractPageContext() {
   const url = window.location.href;
@@ -39,12 +55,66 @@ function extractPageContext() {
   const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   let snippet = '';
   try {
-    const mainEl = document.querySelector('main, article, [role="main"]') as HTMLElement | null;
-    const candidateText = (mainEl?.innerText || '').replace(/\s+/g, ' ').trim();
-    const rawText =
-      candidateText.length >= 25
-        ? candidateText
-        : (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+    const parts: string[] = [];
+
+    // Prefer visible page/video heading (e.g., YouTube watch title, article H1)
+    const headingSelectors = [
+      'ytd-watch-metadata h1',
+      '#title h1',
+      'article h1',
+      'main h1',
+      'h1',
+    ];
+    for (const sel of headingSelectors) {
+      const candidates = document.querySelectorAll(sel);
+      let foundHeading = '';
+      for (const el of Array.from(candidates)) {
+        if (!isElementVisible(el)) continue;
+        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length >= 3) {
+          foundHeading = txt.slice(0, 140);
+          break;
+        }
+      }
+      if (foundHeading) {
+        parts.push(foundHeading);
+        break;
+      }
+    }
+
+    // Channel / author metadata if visible
+    const metaDesc = (
+      document.querySelector('meta[name="description"]')?.getAttribute('content') ||
+      document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+    if (metaDesc) {
+      parts.push(metaDesc);
+    }
+
+    // Visible primary content container (skipping Polymer/SPA hidden views)
+    let primaryText = '';
+    const mainCandidates = document.querySelectorAll('ytd-watch-metadata, main, article, [role="main"]');
+    for (const el of Array.from(mainCandidates)) {
+      if (!isElementVisible(el)) continue;
+      const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 25) {
+        primaryText = txt;
+        break;
+      }
+    }
+
+    if (!primaryText) {
+      primaryText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+    if (primaryText) {
+      parts.push(primaryText);
+    }
+
+    const rawText = parts.join(' ').replace(/\s+/g, ' ').trim();
     if (rawText) {
       snippet = rawText.split(' ').filter(Boolean).slice(0, 95).join(' ').slice(0, 540);
     }
@@ -452,12 +522,17 @@ if (IS_EXTENSION) {
   // 1. Listen for background push notifications (webNavigation, tabs.onUpdated, pre-block warnings, Guardian AI)
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message && message.type === 'URL_CHANGED') {
-      if (window.location.href !== lastEvaluatedUrl) {
+      const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
+      if (nextUrlKey !== lastEvaluatedUrlKey) {
+        lastEvaluatedUrlKey = nextUrlKey;
         lastEvaluatedUrl = window.location.href;
+        lastObservedTitle = normalizeTitleForCompare(document.title || '');
         isAIBlockedOnPage = false;
+        checkBlocking();
+        scheduleGuardianEvaluation(650);
+      } else {
+        checkBlocking();
       }
-      checkBlocking();
-      scheduleGuardianEvaluation(650);
     } else if (message && message.type === 'PRE_BLOCK_WARNING' && message.domain) {
       showPreBlockWarningToast(message.domain, message.secondsLeft);
     } else if (message && message.type === 'GUARDIAN_SHOW_GOAL_PROMPT') {
@@ -530,9 +605,11 @@ if (IS_EXTENSION) {
 
   // 2. Event-driven SPA URL & meaningful title change listeners
   const onUrlChange = () => {
-    if (window.location.href !== lastEvaluatedUrl) {
+    const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
+    if (nextUrlKey !== lastEvaluatedUrlKey) {
+      lastEvaluatedUrlKey = nextUrlKey;
       lastEvaluatedUrl = window.location.href;
-      lastObservedTitle = (document.title || '').trim();
+      lastObservedTitle = normalizeTitleForCompare(document.title || '');
       isAIBlockedOnPage = false;
       checkBlocking();
       scheduleGuardianEvaluation(750);
@@ -548,7 +625,7 @@ if (IS_EXTENSION) {
     const titleEl = document.querySelector('title');
     if (!titleEl) return;
     const titleObserver = new MutationObserver(() => {
-      const nextTitle = (document.title || '').trim();
+      const nextTitle = normalizeTitleForCompare(document.title || '');
       if (nextTitle && nextTitle !== lastObservedTitle) {
         lastObservedTitle = nextTitle;
         if (titleDebounceTimer) clearTimeout(titleDebounceTimer);

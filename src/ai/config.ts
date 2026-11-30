@@ -5,11 +5,37 @@ import type {
   AIInferencePreference,
   AIRoleConfig,
   AIRoleName,
+  OnDeviceOutputLanguage,
 } from './types';
 
 export const DEFAULT_INFERENCE_MODE: AIInferencePreference = 'prefer_on_device';
 export const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
 export const DEFAULT_VERTEX_LOCATION = 'us-central1';
+
+export const SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES: readonly OnDeviceOutputLanguage[] = [
+  'de',
+  'en',
+  'es',
+  'fr',
+  'ja',
+];
+export const DEFAULT_ON_DEVICE_OUTPUT_LANGUAGE: OnDeviceOutputLanguage = 'en';
+
+export function resolveOnDeviceOutputLanguage(
+  requested?: string | null
+): OnDeviceOutputLanguage {
+  if (typeof requested === 'string') {
+    const normalized = requested.trim().toLowerCase().split(/[-_]/)[0];
+    if (
+      (SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES as readonly string[]).includes(
+        normalized
+      )
+    ) {
+      return normalized as OnDeviceOutputLanguage;
+    }
+  }
+  return DEFAULT_ON_DEVICE_OUTPUT_LANGUAGE;
+}
 
 function readEnvVar(key: string): string | undefined {
   try {

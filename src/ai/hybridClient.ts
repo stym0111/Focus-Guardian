@@ -1,8 +1,9 @@
 import { checkOnDeviceAvailability } from './localModel';
 import { evaluateFocusDecision } from './focusDecision';
-import { type PageContextInput, buildSupremeCourtContextBlock } from './prompts';
+import type { PageContextInput } from './prompts';
 import type { GuardianToolContext } from './tools';
 import { runGuardianOrchestratorTurn } from './guardian/orchestrator';
+import type { GuardianLiveContextSnapshot } from './guardian/types';
 import type {
   AICloudModel,
   AIInferencePreference,
@@ -46,7 +47,7 @@ export async function classifyPageHybrid(
 export interface StreamSupremeCourtParams {
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   userMessage: string;
-  contextSnapshot: Parameters<typeof buildSupremeCourtContextBlock>[0];
+  contextSnapshot: GuardianLiveContextSnapshot;
   toolContext: GuardianToolContext;
   inferenceMode?: AIInferencePreference;
   cloudModel?: AICloudModel;

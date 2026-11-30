@@ -1,5 +1,5 @@
-import { detectExecutionContext } from './config';
-import type { AIExecutionContext, OnDeviceStatus } from './types';
+import { detectExecutionContext, resolveOnDeviceOutputLanguage } from './config';
+import type { AIExecutionContext, OnDeviceOutputLanguage, OnDeviceStatus } from './types';
 
 export interface LocalModelCapabilities {
   status: OnDeviceStatus;
@@ -29,15 +29,27 @@ function normalizeAvailability(raw: unknown): OnDeviceStatus {
   return 'unavailable';
 }
 
+export function buildLanguageModelExpectedOptions(outputLanguage?: OnDeviceOutputLanguage) {
+  const lang = resolveOnDeviceOutputLanguage(outputLanguage);
+  return {
+    expectedInputs: [{ type: 'text' as const, languages: [lang] }],
+    expectedOutputs: [{ type: 'text' as const, languages: [lang] }],
+  };
+}
+
 /**
  * Checks local Chrome Prompt API (Gemini Nano) availability without triggering downloads.
  */
-export async function checkOnDeviceAvailability(): Promise<OnDeviceStatus> {
-  const caps = await getLocalModelDiagnostics();
+export async function checkOnDeviceAvailability(
+  outputLanguage?: OnDeviceOutputLanguage
+): Promise<OnDeviceStatus> {
+  const caps = await getLocalModelDiagnostics(outputLanguage);
   return caps.status;
 }
 
-export async function getLocalModelDiagnostics(): Promise<LocalModelCapabilities> {
+export async function getLocalModelDiagnostics(
+  outputLanguage?: OnDeviceOutputLanguage
+): Promise<LocalModelCapabilities> {
   const executionContext = detectExecutionContext();
   const { api, apiSource } = getPromptApiProvider();
 
@@ -52,10 +64,7 @@ export async function getLocalModelDiagnostics(): Promise<LocalModelCapabilities
 
   try {
     if (apiSource === 'LanguageModel') {
-      const raw = await api.availability({
-        expectedInputs: [{ type: 'text' }],
-        expectedOutputs: [{ type: 'text' }],
-      });
+      const raw = await api.availability(buildLanguageModelExpectedOptions(outputLanguage));
       return {
         status: normalizeAvailability(raw),
         executionContext,
@@ -87,14 +96,15 @@ export async function getLocalModelDiagnostics(): Promise<LocalModelCapabilities
  * when initiating a fresh model download.
  */
 export async function initializeLocalModel(
-  onProgress?: (progress0To1: number) => void
+  onProgress?: (progress0To1: number) => void,
+  outputLanguage?: OnDeviceOutputLanguage
 ): Promise<OnDeviceStatus> {
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
-    return checkOnDeviceAvailability();
+    return checkOnDeviceAvailability(outputLanguage);
   }
 
-  const current = await checkOnDeviceAvailability();
+  const current = await checkOnDeviceAvailability(outputLanguage);
   if (current === 'unavailable') return 'unavailable';
   if (current === 'available') {
     onProgress?.(1);
@@ -104,8 +114,7 @@ export async function initializeLocalModel(
   let session: any = null;
   try {
     session = await api.create({
-      expectedInputs: [{ type: 'text' }],
-      expectedOutputs: [{ type: 'text' }],
+      ...buildLanguageModelExpectedOptions(outputLanguage),
       monitor(m: any) {
         if (m && typeof m.addEventListener === 'function') {
           m.addEventListener('downloadprogress', (e: any) => {
@@ -119,7 +128,7 @@ export async function initializeLocalModel(
     onProgress?.(1);
     return 'available';
   } catch {
-    return checkOnDeviceAvailability();
+    return checkOnDeviceAvailability(outputLanguage);
   } finally {
     if (session && typeof session.destroy === 'function') {
       try {

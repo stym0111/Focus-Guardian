@@ -8,6 +8,7 @@ export {
   type AppCheckTokenFetcher,
 } from './appCheck';
 export {
+  buildLanguageModelExpectedOptions,
   checkOnDeviceAvailability,
   getLocalModelDiagnostics,
   initializeLocalModel,
@@ -16,13 +17,16 @@ export {
 export {
   DEFAULT_CLOUD_MODEL,
   DEFAULT_INFERENCE_MODE,
+  DEFAULT_ON_DEVICE_OUTPUT_LANGUAGE,
   DEFAULT_VERTEX_LOCATION,
+  SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES,
   detectExecutionContext,
   getAIRoleConfig,
   getConfiguredBackend,
   getConfiguredVertexLocation,
   isExtensionDevBuild,
   registerAIRole,
+  resolveOnDeviceOutputLanguage,
 } from './config';
 export {
   AIServiceError,
@@ -39,5 +43,6 @@ export {
   type AIRoleName,
   type AIServiceErrorCode,
   type AIUsageMetadata,
+  type OnDeviceOutputLanguage,
   type OnDeviceStatus,
 } from './types';

@@ -21,6 +21,8 @@ export type InferenceRuntimeSource = 'on_device' | 'in_cloud' | 'override' | 'ca
 
 export type OnDeviceStatus = 'available' | 'downloadable' | 'downloading' | 'unavailable';
 
+export type OnDeviceOutputLanguage = 'de' | 'en' | 'es' | 'fr' | 'ja';
+
 export type AIRoleName = 'focus-decision' | 'guardian-chat' | (string & {});
 
 export type AIExecutionContext =
@@ -68,6 +70,7 @@ export interface AIGenerateRequest {
   inferenceMode?: AIInferencePreference;
   cloudModel?: AICloudModel;
   backend?: AIBackendKind;
+  outputLanguage?: OnDeviceOutputLanguage;
   tools?: FunctionDeclaration[];
   timeoutMs?: number;
   signal?: AbortSignal;

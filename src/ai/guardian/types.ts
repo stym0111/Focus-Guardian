@@ -23,7 +23,19 @@ export type GuardianIntentCategory =
   | 'stats'
   | 'settings'
   | 'appeal'
-  | 'break';
+  | 'break'
+  | 'tabs';
+
+export interface OpenTabInfo {
+  id?: number;
+  windowId?: number;
+  title: string;
+  url: string;
+  domain: string;
+  active: boolean;
+  isFocused: boolean;
+  audible?: boolean;
+}
 
 export type GuardianToolRisk = 'read_only' | 'reversible' | 'consequential';
 
@@ -52,6 +64,7 @@ export interface GuardianToolEnv {
   focusSession?: FocusSession | null;
   guardianSession: GuardianGoalSession | null;
   pendingAppeal?: GuardianAppealContext | null;
+  getOpenTabs?: () => Promise<OpenTabInfo[]>;
   getCategory?: (domain: string) => Promise<number | undefined>;
   updateSettings: (patches: Partial<Settings>) => void | Promise<void>;
   onStartGuardianSession: (

@@ -59,7 +59,7 @@ export function isDomainMatch(target: string, active: string): boolean {
   const t = normalizeDomain(target);
   const a = normalizeDomain(active);
   
-  if (t === a) return true;
+  if (t === a || a.endsWith('.' + t)) return true;
   
   // Handle wildcard target like "gemini.google.*" or "*.google.com"
   const escapedT = t.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');

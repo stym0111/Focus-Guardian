@@ -25,6 +25,7 @@ import {
   extendGuardianSessionInBackground,
   updateGuardianGoalInBackground,
 } from './background/focusGuardian';
+import { isEligibleWebUrl } from './ai/focusDecision';
 import type { GuardianGoalSession } from './types';
 
 // Listen for notification button clicks
@@ -928,6 +929,13 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
           startBadgeTicker();
         }
         await handleWebstoreTabFocus(tab.url);
+        if (isEligibleWebUrl(tab.url)) {
+          chrome.tabs.sendMessage(activeTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
+            if (!chrome.runtime?.lastError && ctx?.url) {
+              void evaluateTabForGuardian(activeTabId, ctx);
+            }
+          });
+        }
       } else {
         await handleWebstoreTabFocus(null);
       }
@@ -2161,7 +2169,6 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.url) {
       checkFocusTab(tabId, changeInfo.url);
-      chrome.tabs.sendMessage(tabId, { type: 'URL_CHANGED', url: changeInfo.url }).catch(() => {});
     } else if (changeInfo.status === 'loading' && tab.url) {
       checkFocusTab(tabId, tab.url);
     }

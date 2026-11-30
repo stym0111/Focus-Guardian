@@ -137,11 +137,22 @@ export async function getGuardianStorageState(): Promise<{
     STORAGE_KEYS.GUARDIAN_VERDICTS,
     STORAGE_KEYS.SETTINGS,
   ]);
+  let settings = (res[STORAGE_KEYS.SETTINGS] as any) || {};
+  if (!settings || settings.aiInferenceMode === undefined) {
+    try {
+      const dbSettings = await dbService.getSettings();
+      if (dbSettings) {
+        settings = { ...dbSettings, ...settings };
+      }
+    } catch {
+      // Ignore IDB errors in non-browser unit test contexts
+    }
+  }
   return {
     session: (res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession) || null,
     focusSession: (res[STORAGE_KEYS.FOCUS_SESSION] as FocusSession) || null,
     verdicts: (res[STORAGE_KEYS.GUARDIAN_VERDICTS] as SessionVerdictsMap) || {},
-    settings: (res[STORAGE_KEYS.SETTINGS] as any) || {},
+    settings,
   };
 }
 
@@ -246,7 +257,6 @@ export async function evaluateTabForGuardian(
   const snippet = (ctx.snippet || '').replace(/\s+/g, ' ').trim();
   const contentFingerprint = computeContentFingerprint(title, snippet);
 
-  const mySeq = nextTabSeq(tabId, urlKey);
   const now = Date.now();
 
   const { session: storedGuardian, focusSession, verdicts, settings } =
@@ -264,16 +274,18 @@ export async function evaluateTabForGuardian(
     await deactivateGuardianSessionState({ clearBreak: false });
   }
 
-  // Active break -> never block or prompt
+  // Active break -> supersede any older eval and never block or prompt
   if (isOnBreak) {
+    nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     return;
   }
 
-  // No active focus session -> show Session Initialization overlay on eligible page
+  // No active focus session -> supersede any older eval and show Session Initialization overlay
   if (!activeSession) {
+    nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     sendTabMessageSafe(tabId, {
@@ -299,9 +311,8 @@ export async function evaluateTabForGuardian(
   );
 
   if (cached) {
+    nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
-    const currentSeq = tabEvalState.get(tabId);
-    if (!currentSeq || currentSeq.seq !== mySeq) return;
 
     if (cached.verdict === 0) {
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
@@ -319,10 +330,12 @@ export async function evaluateTabForGuardian(
     }
   }
 
-  // Deduplicate concurrent identical in-flight evaluations
+  // Deduplicate concurrent identical in-flight evaluations BEFORE advancing tab sequence
+  // so duplicate triggers never self-cancel the running request's verdict.
   const inflightKey = `${tabId}::${activeSession.id}::${urlKey}::${contentFingerprint}`;
   if (inFlightKeys.has(inflightKey)) return;
   inFlightKeys.add(inflightKey);
+  const mySeq = nextTabSeq(tabId, urlKey);
 
   try {
     const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
