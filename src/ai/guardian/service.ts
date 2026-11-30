@@ -1,0 +1,80 @@
+import type { GuardianAppealContext } from '../../types';
+import { buildModelConversationWindow } from './contextManager';
+import {
+  executeConfirmedToolAction,
+  runGuardianOrchestratorTurn,
+  type AIStreamFn,
+} from './orchestrator';
+import type {
+  GuardianOrchestratorTurnOutput,
+  GuardianToolEnv,
+  GuardianToolExecutionResult,
+} from './types';
+import type { ChatMessage, ContextAttachment, GuardianMode } from '../../components/guardian/types';
+import type { AICloudModel, AIInferencePreference } from '../types';
+
+export interface SendGuardianMessageParams {
+  messagesBeforeTurn: ChatMessage[];
+  rollingSummary?: string;
+  userMessage: string;
+  mode: GuardianMode;
+  attachment?: ContextAttachment;
+  env: GuardianToolEnv;
+  inferenceMode?: AIInferencePreference;
+  cloudModel?: AICloudModel;
+  signal?: AbortSignal;
+  onTextUpdate?: (visibleText: string) => void;
+  onToolAction?: (summary: string) => void;
+}
+
+export interface SendGuardianMessageResult extends GuardianOrchestratorTurnOutput {
+  nextRollingSummary?: string;
+}
+
+export const guardianAIService = {
+  async sendMessageStream(
+    params: SendGuardianMessageParams,
+    deps?: { streamFn?: AIStreamFn }
+  ): Promise<SendGuardianMessageResult> {
+    const { recentHistory, rollingSummary } = buildModelConversationWindow(
+      params.messagesBeforeTurn,
+      params.rollingSummary
+    );
+
+    const output = await runGuardianOrchestratorTurn(
+      {
+        history: recentHistory,
+        rollingSummary,
+        userMessage: params.userMessage,
+        mode: params.mode,
+        attachment: params.attachment,
+        env: params.env,
+        inferenceMode: params.inferenceMode,
+        cloudModel: params.cloudModel,
+        signal: params.signal,
+        onTextUpdate: params.onTextUpdate,
+        onToolAction: params.onToolAction,
+      },
+      deps
+    );
+
+    return {
+      ...output,
+      nextRollingSummary: rollingSummary,
+    };
+  },
+
+  async confirmPendingAction(
+    pendingTool: { name: string; args: Record<string, any> },
+    env: GuardianToolEnv
+  ): Promise<GuardianToolExecutionResult> {
+    return executeConfirmedToolAction(pendingTool, env);
+  },
+
+  formatAppealPromptMessage(appeal: GuardianAppealContext): string {
+    const titlePart = appeal.title ? ` (“${appeal.title.slice(0, 70)}”)` : '';
+    const goalPart = appeal.goal ? ` while your focus goal is **${appeal.goal}**` : '';
+    const reasonHint = appeal.reason ? `\n\nFlagged context: ${appeal.reason}` : '';
+    return `You paused on **${appeal.domain}**${titlePart}${goalPart}.${reasonHint}\n\nTell me briefly what you need this page for and roughly how long you need it—I will review and either allow it or keep it blocked.`;
+  },
+};

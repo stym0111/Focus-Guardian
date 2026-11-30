@@ -1,3 +1,10 @@
+import type {
+  Content,
+  FunctionDeclaration,
+  SchemaRequest,
+  TypedSchema,
+} from 'firebase/ai';
+
 export type AIVerdictCode = 0 | 1 | 2 | 3;
 
 export type AIInferencePreference =
@@ -6,9 +13,118 @@ export type AIInferencePreference =
   | 'prefer_in_cloud'
   | 'only_in_cloud';
 
+export type AICloudModel = 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
+
+export type AIBackendKind = 'google_ai' | 'vertex_ai';
+
 export type InferenceRuntimeSource = 'on_device' | 'in_cloud' | 'override' | 'cached';
 
 export type OnDeviceStatus = 'available' | 'downloadable' | 'downloading' | 'unavailable';
+
+export type AIRoleName = 'focus-decision' | 'guardian-chat' | (string & {});
+
+export type AIExecutionContext =
+  | 'window'
+  | 'service_worker'
+  | 'offscreen'
+  | 'unknown';
+
+export interface AIGenerationConfig {
+  temperature?: number;
+  maxOutputTokens?: number;
+  topP?: number;
+  topK?: number;
+  stopSequences?: string[];
+  responseMimeType?: 'text/plain' | 'application/json' | 'text/x.enum';
+  responseSchema?: TypedSchema | SchemaRequest;
+  responseJsonSchema?: Record<string, unknown>;
+}
+
+export interface AIConversationMessage {
+  role: 'user' | 'assistant' | 'model' | 'function';
+  text?: string;
+  content?: Content;
+}
+
+export interface AIRoleConfig {
+  role: AIRoleName;
+  defaultInferenceMode: AIInferencePreference;
+  defaultCloudModel: AICloudModel;
+  defaultSystemInstruction?: string;
+  defaultGenerationConfig?: AIGenerationConfig;
+  defaultTimeoutMs: number;
+  onDeviceTopK?: number;
+  onDeviceTemperature?: number;
+}
+
+export interface AIGenerateRequest {
+  role: AIRoleName;
+  systemInstruction?: string;
+  prompt?: string;
+  messages?: AIConversationMessage[];
+  contents?: Content[];
+  generationConfig?: AIGenerationConfig;
+  responseMode?: 'text' | 'json';
+  inferenceMode?: AIInferencePreference;
+  cloudModel?: AICloudModel;
+  backend?: AIBackendKind;
+  tools?: FunctionDeclaration[];
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export interface AIUsageMetadata {
+  promptTokens?: number;
+  candidatesTokens?: number;
+  totalTokens?: number;
+  thoughtsTokens?: number;
+  cachedTokens?: number;
+}
+
+export interface AIGenerateResult<TJson = unknown> {
+  text: string;
+  parsedJson?: TJson;
+  source: 'on_device' | 'in_cloud';
+  role: AIRoleName;
+  model: string;
+  backend: AIBackendKind;
+  latencyMs: number;
+  usage?: AIUsageMetadata;
+  fallbackUsed: boolean;
+  fallbackReason?: string;
+  rawResponse?: unknown;
+}
+
+export interface AIGenerateStreamCallbacks {
+  onChunk?: (deltaText: string, accumulatedText: string) => void;
+  onFallback?: (reason: string, targetSource: 'in_cloud' | 'on_device') => void;
+}
+
+export type AIServiceErrorCode =
+  | 'UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'APP_CHECK_REQUIRED'
+  | 'NETWORK'
+  | 'INVALID_REQUEST'
+  | 'UNKNOWN';
+
+export class AIServiceError extends Error {
+  readonly code: AIServiceErrorCode;
+  readonly role?: AIRoleName;
+  readonly causeError?: unknown;
+
+  constructor(
+    code: AIServiceErrorCode,
+    message: string,
+    options?: { role?: AIRoleName; cause?: unknown }
+  ) {
+    super(message);
+    this.name = 'AIServiceError';
+    this.code = code;
+    this.role = options?.role;
+    this.causeError = options?.cause;
+  }
+}
 
 export interface GuardianSession {
   id: string;

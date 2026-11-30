@@ -1,4 +1,4 @@
-import { getShadowRoot, checkAndHideHost, lockScroll } from '../shadowHost';
+import { getShadowRoot, hasExistingShadowRoot, checkAndHideHost, lockScroll } from '../shadowHost';
 
 export interface GoalPromptOptions {
   reasonText?: string;
@@ -7,8 +7,8 @@ export interface GoalPromptOptions {
 }
 
 /**
- * Full-screen Shadow DOM commitment prompt displayed on the first webpage of a session
- * (or when Stay in Control starts the next focus cycle).
+ * Full-screen Shadow DOM commitment prompt displayed on the first eligible webpage
+ * when no active focus session exists.
  */
 export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   const root = getShadowRoot();
@@ -66,13 +66,13 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
           <input
             id="guardian-custom-minutes"
             type="number"
-            min="5"
+            min="1"
             max="240"
             value="30"
             class="input-field"
             style="width: 120px; padding: 10px 14px; font-size: 15px; margin-bottom: 0;"
           />
-          <span style="font-size: 14px; color: rgba(255,255,255,0.65);">minutes (5–240)</span>
+          <span style="font-size: 14px; color: rgba(255,255,255,0.65);">minutes (1–240)</span>
         </div>
       </div>
 
@@ -156,7 +156,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     }
 
     const mins = isCustom
-      ? Math.max(5, Math.min(240, parseInt(customInput?.value || '30', 10) || 30))
+      ? Math.max(1, Math.min(240, parseInt(customInput?.value || '30', 10) || 30))
       : selectedMinutes;
     const strict = Boolean(strictCheckbox?.checked);
 
@@ -169,12 +169,17 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     if (options.onSubmitted) {
       options.onSubmitted(goalText, mins, strict);
     } else if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-      chrome.runtime.sendMessage({
-        type: 'START_GUARDIAN_SESSION',
-        goal: goalText,
-        durationMinutes: mins,
-        strictMode: strict,
-      });
+      chrome.runtime.sendMessage(
+        {
+          type: 'START_GUARDIAN_SESSION',
+          goal: goalText,
+          durationMinutes: mins,
+          strictMode: strict,
+        },
+        () => {
+          void chrome.runtime?.lastError;
+        }
+      );
     }
   };
 
@@ -188,7 +193,8 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
 }
 
 export function hideGoalPromptOverlay() {
-  const root = getShadowRoot();
+  const root = hasExistingShadowRoot();
+  if (!root) return;
   const existing = root.getElementById('focus-goal-prompt-overlay');
   if (existing) {
     existing.remove();

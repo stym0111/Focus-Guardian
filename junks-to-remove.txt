@@ -1,0 +1,49 @@
+# Junk Files to Remove
+# Verified against imports, vite.config.ts, package.json, and TypeScript references.
+# Removing any file in Sections 1 and 2 will NOT break active app imports.
+
+## 1. Planning, Notes & Old Cleanup Lists (Root)
+plan.txt
+garbage-files.txt
+suggestions.txt
+user_simulation_feedback.txt
+
+## 2. One-Off Patch, Refactor & Translation Scripts (Root)
+fix-bg.cjs
+fix-content.cjs
+replace.cjs
+translate.cjs
+
+## 3. Duplicate Lockfile
+# Project scripts use npm/npx/node with package-lock.json
+bun.lock
+
+## 4. Unused / Orphaned Source Files (Zero Active References)
+# Unreferenced UI components
+src/components/RatingModal.tsx
+src/components/GuardianAI.tsx  # App.tsx imports src/components/guardian instead (note: contains older hybridClient wiring if you still want to reference it)
+
+# Unbundled & broken offscreen/AI service layer (not in vite.config.ts or package.json; fails tsc due to missing types in src/ai/types.ts)
+# Active AI files kept: src/ai/hybridClient.ts, src/ai/prompts.ts, src/ai/tools.ts
+src/offscreen.ts
+src/ai/index.ts
+src/ai/service.ts
+src/ai/provider.ts
+src/ai/config.ts
+src/ai/appCheck.ts
+src/ai/availability.ts
+src/ai/offscreenBridge.ts
+src/ai/types.ts
+
+## 5. Optional Non-Runtime Docs & Store Assets (Not Used by Build/App)
+README_EXTENSION.md
+webstore_assets/description_1.txt
+webstore_assets/description_2.txt
+webstore_assets/permissions_justification.txt
+webstore_assets/privacy_policy.txt
+webstore_assets/terms_and_conditions.txt
+webstore_assets/screenshots/1_hook.html
+webstore_assets/screenshots/2_blocking.html
+webstore_assets/screenshots/3_pomodoro.html
+webstore_assets/screenshots/4_analytics.html
+webstore_assets/screenshots/5_community.html

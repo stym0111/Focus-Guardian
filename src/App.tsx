@@ -470,6 +470,52 @@ export default function App() {
 
   const [strictModeCountdown, setStrictModeCountdown] = useState<number | null>(null);
 
+  const lastHandledAppealTsRef = useRef<number>(0);
+
+  // Guardian AI Appeal handoff: switch sidepanel to Guardian AI tab when user clicks Appeal
+  useEffect(() => {
+    const navigateToGuardianForAppeal = (appeal: any) => {
+      if (!appeal) return;
+      const ts = Number(appeal.requestedAt) || Date.now();
+      if (ts <= lastHandledAppealTsRef.current) return;
+      lastHandledAppealTsRef.current = ts;
+      navigate('/guardian');
+    };
+
+    if (IS_EXTENSION && typeof chrome !== 'undefined') {
+      if (chrome.storage?.local) {
+        chrome.storage.local.get([STORAGE_KEYS.GUARDIAN_PENDING_APPEAL], (res) => {
+          const pending = res?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as any;
+          if (pending && typeof pending.requestedAt === 'number' && Date.now() - pending.requestedAt < 120_000) {
+            navigateToGuardianForAppeal(pending);
+          }
+        });
+      }
+
+      const handleAppealStorage = (changes: any, areaName?: string) => {
+        if (areaName && areaName !== 'local') return;
+        const nextAppeal = changes?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]?.newValue;
+        if (nextAppeal) {
+          navigateToGuardianForAppeal(nextAppeal);
+        }
+      };
+
+      const handleRuntimeMessage = (message: any) => {
+        if (message?.type === 'NAVIGATE_GUARDIAN_APPEAL' && message.appeal) {
+          navigateToGuardianForAppeal(message.appeal);
+        }
+      };
+
+      chrome.storage?.onChanged?.addListener(handleAppealStorage);
+      chrome.runtime?.onMessage?.addListener(handleRuntimeMessage);
+
+      return () => {
+        chrome.storage?.onChanged?.removeListener(handleAppealStorage);
+        chrome.runtime?.onMessage?.removeListener(handleRuntimeMessage);
+      };
+    }
+  }, [navigate]);
+
   // Side Panel Heartbeat: Increase update frequency when UI is open & handle Rating Flow
   useEffect(() => {
     if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) {
@@ -1129,6 +1175,13 @@ export default function App() {
       handleStorageChange = (changes: any) => {
         if (changes[STORAGE_KEYS.FOCUS_SESSION] || changes['lastFocusHistoryUpdated']) {
           refreshFocusHistory();
+        }
+        if (changes[STORAGE_KEYS.IS_FOCUS_MODE_ON]?.newValue !== undefined) {
+          isInternalUpdate.current = true;
+          setIsFocusModeOn(Boolean(changes[STORAGE_KEYS.IS_FOCUS_MODE_ON].newValue));
+          setTimeout(() => {
+            isInternalUpdate.current = false;
+          }, 100);
         }
         if (changes[STORAGE_KEYS.SETTINGS]?.newValue) {
           isInternalUpdate.current = true;

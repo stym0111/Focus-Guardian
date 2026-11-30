@@ -40,6 +40,7 @@ export interface FocusSession {
   sessionId?: string;
   task?: string;
   taskId?: string; // Link to PomodoroTask
+  strictMode?: boolean;
 }
 
 export interface UsageHistory {
@@ -162,6 +163,61 @@ export interface Settings {
   autoStartBreaks?: boolean;
   autoStartFocus?: boolean;
   voiceVolume?: number;
+  stayInControl?: boolean;
+  aiInferenceMode?: 'prefer_on_device' | 'only_on_device' | 'prefer_in_cloud' | 'only_in_cloud';
+  aiCloudModel?: 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
+}
+
+export type GuardianVerdictCode = 0 | 1 | 2 | 3;
+
+export interface GuardianGoalSession {
+  id: string;
+  goal: string;
+  startedAt: number;
+  endsAt: number;
+  durationMinutes: number;
+  strictMode: boolean;
+  isActive: boolean;
+  breakUntil?: number | null;
+}
+
+export interface GuardianDecisionRecord {
+  urlKey: string;
+  domain: string;
+  url: string;
+  title: string;
+  verdict: GuardianVerdictCode;
+  source: 'on_device' | 'in_cloud' | 'override' | 'cached';
+  decidedAt: number;
+  expiresAt?: number;
+  reason?: string;
+  contentFingerprint?: string;
+}
+
+export interface GuardianAppealContext {
+  sessionId?: string;
+  goal?: string;
+  remainingMinutes?: number;
+  endsAt?: number;
+  strictMode?: boolean;
+  url: string;
+  domain: string;
+  title: string;
+  snippet?: string;
+  verdict: GuardianVerdictCode;
+  reason?: string;
+  requestedAt: number;
+  autoTriggered?: boolean;
+}
+
+export interface GuardianChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: number;
+  isStreaming?: boolean;
+  source?: 'on_device' | 'in_cloud';
+  toolActions?: string[];
 }
 
 export interface TimelineSegment {

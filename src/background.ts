@@ -9,402 +9,23 @@ import { isTargetHostUnlocked } from './lib/password';
 import { isUrlMatch } from './lib/matcher';
 import { generatePremiumSignature, generateSyncChecksum } from './lib/premiumSecurity';
 import { speak, speechMessages } from './lib/speech';
-import { classifyPageHybrid } from './ai/hybridClient';
-import type { GuardianGoalSession, GuardianDecisionRecord, GuardianVerdictCode } from './types';
-
-// ==========================================
-// GUARDIAN AI BACKGROUND ORCHESTRATOR
-// ==========================================
-const GUARDIAN_RECHECK_PREFIX = 'guardian-recheck::';
-const guardianInFlightKeys = new Set<string>();
-
-function buildGuardianUrlKey(urlStr: string, domain: string): string {
-  try {
-    const u = new URL(urlStr);
-    // Keep meaningful path + video/search query params, drop tracking params
-    const keptParams = ['v', 'q', 'query', 'search_query', 'p', 'id']
-      .map((k) => (u.searchParams.has(k) ? `${k}=${u.searchParams.get(k)}` : null))
-      .filter(Boolean)
-      .join('&');
-    const cleanPath = u.pathname.replace(/\/+$/, '') || '/';
-    return `${domain}${cleanPath}${keptParams ? '?' + keptParams : ''}`.slice(0, 180);
-  } catch {
-    return domain;
-  }
-}
-
-async function getGuardianStorageState(): Promise<{
-  session: GuardianGoalSession | null;
-  verdicts: Record<string, Record<string, GuardianDecisionRecord>>;
-  settings: any;
-}> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
-    return { session: null, verdicts: {}, settings: {} };
-  }
-  const res = await chrome.storage.local.get([
-    STORAGE_KEYS.GUARDIAN_SESSION,
-    STORAGE_KEYS.GUARDIAN_VERDICTS,
-    STORAGE_KEYS.SETTINGS,
-  ]);
-  return {
-    session: (res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession) || null,
-    verdicts: (res[STORAGE_KEYS.GUARDIAN_VERDICTS] as any) || {},
-    settings: (res[STORAGE_KEYS.SETTINGS] as any) || {},
-  };
-}
-
-function sendTabMessageSafe(tabId: number, payload: any) {
-  if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) return;
-  chrome.tabs.sendMessage(tabId, payload, () => {
-    void chrome.runtime.lastError;
-  });
-}
-
-async function openGuardianSidePanel(tabId?: number, windowId?: number) {
-  if (typeof chrome === 'undefined' || !chrome.sidePanel?.open) return;
-  try {
-    if (tabId !== undefined) {
-      await chrome.sidePanel.open({ tabId });
-      return;
-    }
-    if (windowId !== undefined) {
-      await chrome.sidePanel.open({ windowId });
-      return;
-    }
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tabs[0]?.id !== undefined) {
-      await chrome.sidePanel.open({ tabId: tabs[0].id });
-    }
-  } catch (err) {
-    console.warn('[Guardian] Could not open sidePanel automatically:', err);
-  }
-}
-
-async function evaluateTabForGuardian(
-  tabId: number,
-  ctx: { url: string; domain: string; title: string; snippet?: string },
-  forceRecheck: boolean = false
-) {
-  if (!ctx.url || ctx.url.startsWith('chrome://') || ctx.url.startsWith('chrome-extension://') || ctx.url.startsWith('about:')) {
-    return;
-  }
-
-  const { session, verdicts, settings } = await getGuardianStorageState();
-  const now = Date.now();
-
-  // Check if session exists & is still active
-  if (!session || !session.isActive || now >= session.endsAt) {
-    if (session && session.isActive && now >= session.endsAt) {
-      const ended = { ...session, isActive: false };
-      await chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_SESSION]: ended });
-    }
-
-    // Show Goal Commitment overlay on first website of session (or whenever Stay in Control is enabled)
-    const stayInControl = Boolean(settings?.stayInControl);
-    const hasBreak = Boolean(session?.breakUntil && session.breakUntil > now);
-    if (!hasBreak) {
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_GOAL_PROMPT',
-        reasonText: stayInControl
-          ? 'Stay in Control is active. Set your next clear focus goal to continue.'
-          : 'Define one clear task. Be specific about what you want to accomplish.',
-        defaultStrictMode: Boolean(settings?.strictMode),
-      });
-    }
-    return;
-  }
-
-  // Controlled break active -> allow temporarily
-  if (session.breakUntil && session.breakUntil > now) {
-    sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-    return;
-  }
-
-  const sessionVerdicts = verdicts[session.id] || {};
-  const urlKey = buildGuardianUrlKey(ctx.url, ctx.domain);
-  const domainKey = `domain::${ctx.domain}`;
-
-  // Check domain-level Supreme Court override first, then URL-level cache
-  const domainOverride = sessionVerdicts[domainKey];
-  if (domainOverride && (!domainOverride.expiresAt || domainOverride.expiresAt > now)) {
-    if (domainOverride.verdict === 0) {
-      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-      return;
-    }
-    if (domainOverride.verdict === 3 || domainOverride.verdict === 2) {
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_BLOCK',
-        verdict: domainOverride.verdict,
-        goal: session.goal,
-        reason: domainOverride.reason,
-      });
-      return;
-    }
-  }
-
-  const cached = sessionVerdicts[urlKey];
-  if (!forceRecheck && cached && (!cached.expiresAt || cached.expiresAt > now)) {
-    if (cached.verdict === 0) {
-      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-      return;
-    }
-    if (cached.verdict === 2 || cached.verdict === 3) {
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_BLOCK',
-        verdict: cached.verdict,
-        goal: session.goal,
-        reason: cached.reason,
-      });
-      return;
-    }
-  }
-
-  const inflightKey = `${session.id}::${urlKey}`;
-  if (guardianInFlightKeys.has(inflightKey)) return;
-  guardianInFlightKeys.add(inflightKey);
-
-  try {
-    const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
-    const cloudModel = settings?.aiCloudModel || 'gemini-2.5-flash-lite';
-
-    const classification = await classifyPageHybrid(
-      {
-        goal: session.goal,
-        domain: ctx.domain,
-        url: ctx.url,
-        title: ctx.title,
-        snippet: ctx.snippet,
-      },
-      inferenceMode,
-      cloudModel
-    );
-
-    const verdict: GuardianVerdictCode = classification.verdict;
-    const record: GuardianDecisionRecord = {
-      urlKey,
-      domain: ctx.domain,
-      url: ctx.url,
-      title: ctx.title,
-      verdict,
-      source: classification.source,
-      decidedAt: Date.now(),
-    };
-
-    // Persist verdict in session cache (except Wait & Watch which re-checks in 2 min)
-    if (verdict !== 1) {
-      const updatedVerdicts = {
-        ...verdicts,
-        [session.id]: {
-          ...sessionVerdicts,
-          [urlKey]: record,
-        },
-      };
-      await chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_VERDICTS]: updatedVerdicts });
-    }
-
-    if (verdict === 0) {
-      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-    } else if (verdict === 1) {
-      // Wait & Watch: allow for now and schedule alarm to check again in 2 minutes
-      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-      if (chrome.alarms) {
-        chrome.alarms.create(`${GUARDIAN_RECHECK_PREFIX}${tabId}`, { delayInMinutes: 2 });
-      }
-    } else if (verdict === 2) {
-      // Ask Justification: block + open sidepanel Guardian AI chat automatically
-      const appealPayload = {
-        url: ctx.url,
-        domain: ctx.domain,
-        title: ctx.title,
-        snippet: ctx.snippet || '',
-        verdict: 2 as GuardianVerdictCode,
-        requestedAt: Date.now(),
-        autoTriggered: true,
-      };
-      await chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: appealPayload });
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_BLOCK',
-        verdict: 2,
-        goal: session.goal,
-      });
-      await openGuardianSidePanel(tabId);
-      chrome.runtime.sendMessage({ type: 'NAVIGATE_GUARDIAN_APPEAL', appeal: appealPayload }, () => {
-        void chrome.runtime.lastError;
-      });
-    } else {
-      // 3: Block Outright with Appeal button
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_BLOCK',
-        verdict: 3,
-        goal: session.goal,
-      });
-    }
-  } catch (err) {
-    console.error('[Guardian] Hybrid classification failed:', err);
-  } finally {
-    guardianInFlightKeys.delete(inflightKey);
-  }
-}
-
-async function startGuardianSessionInBackground(
-  goal: string,
-  durationMinutes: number,
-  strictMode: boolean,
-  originTabId?: number
-) {
-  const now = Date.now();
-  const durationSec = Math.max(1, Math.min(240, durationMinutes)) * 60;
-  const endsAt = now + durationSec * 1000;
-  const session: GuardianGoalSession = {
-    id: `gs_${now}`,
-    goal: goal.trim(),
-    durationMinutes,
-    startedAt: now,
-    endsAt,
-    strictMode,
-    isActive: true,
-    breakUntil: null,
-  };
-
-  // Sync with Deep Work focusSession so timer, badge, and history stay unified
-  const syncedFocusSession = {
-    isActive: true,
-    startTime: now,
-    endTime: endsAt,
-    duration: durationSec,
-    remainingTime: durationSec,
-    mode: 'Focus',
-    isBreak: false,
-    sessionId: session.id,
-    task: session.goal,
-  };
-
-  const { settings } = await getGuardianStorageState();
-  const nextSettings = strictMode ? { ...settings, strictMode: true } : settings;
-
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.GUARDIAN_SESSION]: session,
-    [STORAGE_KEYS.GUARDIAN_VERDICTS]: { [session.id]: {} },
-    [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
-    [STORAGE_KEYS.FOCUS_SESSION]: syncedFocusSession,
-    [STORAGE_KEYS.IS_FOCUS_MODE_ON]: true,
-    isFocusModeActive: true,
-    ...(strictMode ? { [STORAGE_KEYS.SETTINGS]: nextSettings } : {}),
-  });
-
-  if (chrome.alarms) {
-    // Periodic check every 18 minutes during active session
-    chrome.alarms.create(ALARMS.GUARDIAN_PERIODIC_CHECK, {
-      delayInMinutes: 18,
-      periodInMinutes: 18,
-    });
-    chrome.alarms.create(ALARMS.GUARDIAN_SESSION_END, {
-      when: endsAt,
-    });
-  }
-
-  // Dismiss goal prompt on all open tabs & immediately evaluate active tab
-  if (chrome.tabs?.query) {
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach((t) => {
-        if (t.id !== undefined) {
-          sendTabMessageSafe(t.id, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
-        }
-      });
-    });
-
-    const targetTabId = originTabId;
-    if (targetTabId !== undefined) {
-      chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-        if (!chrome.runtime.lastError && ctx?.url) {
-          evaluateTabForGuardian(targetTabId, ctx, true);
-        }
-      });
-    } else {
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        const active = tabs[0];
-        if (active?.id !== undefined) {
-          chrome.tabs.sendMessage(active.id, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-            if (!chrome.runtime.lastError && ctx?.url) {
-              evaluateTabForGuardian(active.id!, ctx, true);
-            }
-          });
-        }
-      });
-    }
-  }
-
-  return session;
-}
-
-async function applyGuardianOverrideInBackground(payload: {
-  domain: string;
-  url?: string;
-  allow: boolean;
-  durationMinutes?: number;
-  reason?: string;
-}) {
-  const { session, verdicts } = await getGuardianStorageState();
-  if (!session) return;
-
-  const sessionVerdicts = verdicts[session.id] || {};
-  const expiresAt = payload.durationMinutes ? Date.now() + payload.durationMinutes * 60_000 : undefined;
-  const verdict: GuardianVerdictCode = payload.allow ? 0 : 3;
-
-  const domainKey = `domain::${payload.domain}`;
-  const updatedSessionVerdicts: Record<string, GuardianDecisionRecord> = {
-    ...sessionVerdicts,
-    [domainKey]: {
-      urlKey: domainKey,
-      domain: payload.domain,
-      url: payload.url || `https://${payload.domain}`,
-      title: payload.domain,
-      verdict,
-      source: 'override',
-      decidedAt: Date.now(),
-      expiresAt,
-      reason: payload.reason,
-    },
-  };
-
-  if (payload.url) {
-    const urlKey = buildGuardianUrlKey(payload.url, payload.domain);
-    updatedSessionVerdicts[urlKey] = {
-      ...updatedSessionVerdicts[domainKey],
-      urlKey,
-    };
-  }
-
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.GUARDIAN_VERDICTS]: {
-      ...verdicts,
-      [session.id]: updatedSessionVerdicts,
-    },
-    ...(payload.allow ? { [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null } : {}),
-  });
-
-  // Immediately push clear or block to all matching tabs
-  if (chrome.tabs?.query) {
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach((tab) => {
-        if (!tab.id || !tab.url) return;
-        const tabDomain = getDomainFromUrl(tab.url);
-        if (tabDomain && isDomainMatch(payload.domain, tabDomain)) {
-          if (payload.allow) {
-            sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
-          } else {
-            sendTabMessageSafe(tab.id, {
-              type: 'GUARDIAN_SHOW_BLOCK',
-              verdict: 3,
-              goal: session.goal,
-              reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
-            });
-          }
-        }
-      });
-    });
-  }
-}
+import {
+  GUARDIAN_RECHECK_PREFIX,
+  applyGuardianOverrideInBackground,
+  deactivateGuardianSessionState,
+  evaluateTabForGuardian,
+  getGuardianStorageState,
+  handleOpenGuardianAppeal,
+  handleTabClosedForGuardian,
+  handleTabNavigatedForGuardian,
+  resolveEffectiveSession,
+  sendTabMessageSafe,
+  startGuardianSessionInBackground,
+  syncGuardianFromFocusSessionChange,
+  extendGuardianSessionInBackground,
+  updateGuardianGoalInBackground,
+} from './background/focusGuardian';
+import type { GuardianGoalSession } from './types';
 
 // Listen for notification button clicks
 if (typeof chrome !== 'undefined' && chrome.notifications) {
@@ -1327,6 +948,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
   chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     const currentUrl = changeInfo.url || tab.url;
     if (changeInfo.url) {
+      handleTabNavigatedForGuardian(tabId, changeInfo.url);
       chrome.tabs.sendMessage(tabId, { type: 'URL_CHANGED', url: changeInfo.url }).catch(() => {});
     }
     if (currentUrl) {
@@ -1364,6 +986,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
   });
 
   chrome.tabs.onRemoved.addListener(async (tabId) => {
+    handleTabClosedForGuardian(tabId);
     if (chrome.storage) {
       try {
         chrome.storage.local.get(['tabUnlockedHosts'], (result) => {
@@ -1547,22 +1170,43 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       }
     }
 
-    // Guardian AI: Wait & Watch re-check alarm (1-3 min later)
+    // Guardian AI: Wait & Watch re-check alarm (2 min later)
     if (alarm.name.startsWith(GUARDIAN_RECHECK_PREFIX)) {
       const targetTabId = parseInt(alarm.name.slice(GUARDIAN_RECHECK_PREFIX.length), 10);
-      if (!isNaN(targetTabId) && chrome.tabs?.sendMessage) {
-        chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-          if (!chrome.runtime.lastError && ctx?.url) {
-            evaluateTabForGuardian(targetTabId, ctx, true);
-          }
-        });
+      if (!isNaN(targetTabId) && chrome.tabs?.get && chrome.tabs?.sendMessage) {
+        const state = await getGuardianStorageState();
+        const { activeSession, isOnBreak } = resolveEffectiveSession(
+          state.session,
+          state.focusSession,
+          state.settings,
+          Date.now()
+        );
+        if (!activeSession || isOnBreak) return;
+
+        try {
+          const tab = await chrome.tabs.get(targetTabId);
+          if (!tab?.url) return;
+          chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
+            if (!chrome.runtime.lastError && ctx?.url) {
+              evaluateTabForGuardian(targetTabId, ctx, true);
+            }
+          });
+        } catch {
+          // Tab no longer exists
+        }
       }
     }
 
     // Guardian AI: Periodic 18-minute check on active tab during focus session
     if (alarm.name === ALARMS.GUARDIAN_PERIODIC_CHECK && chrome.tabs?.query) {
-      const { session } = await getGuardianStorageState();
-      if (session && session.isActive && Date.now() < session.endsAt) {
+      const state = await getGuardianStorageState();
+      const { activeSession, isOnBreak } = resolveEffectiveSession(
+        state.session,
+        state.focusSession,
+        state.settings,
+        Date.now()
+      );
+      if (activeSession && !isOnBreak) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const active = tabs[0];
           if (active?.id !== undefined) {
@@ -1578,28 +1222,15 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       }
     }
 
-    // Guardian AI: Session ended -> prompt for next session immediately if Stay in Control is enabled
+    // Guardian AI: Session ended -> deactivate cleanly without Stay-in-Control auto-chaining
     if (alarm.name === ALARMS.GUARDIAN_SESSION_END) {
-      const { session, settings } = await getGuardianStorageState();
-      if (session && session.isActive && Date.now() >= session.endsAt - 1500) {
-        await chrome.storage.local.set({
-          [STORAGE_KEYS.GUARDIAN_SESSION]: { ...session, isActive: false },
-          [STORAGE_KEYS.IS_FOCUS_MODE_ON]: false,
-          isFocusModeActive: false,
+      const state = await getGuardianStorageState();
+      if (state.session && state.session.isActive && Date.now() >= state.session.endsAt - 1500) {
+        const onBreak = Boolean(state.focusSession?.isActive && state.focusSession?.isBreak);
+        await deactivateGuardianSessionState({
+          clearBreak: !onBreak,
+          breakUntil: onBreak ? state.focusSession?.endTime || null : null,
         });
-        chrome.alarms.clear(ALARMS.GUARDIAN_PERIODIC_CHECK);
-        if (settings?.stayInControl && chrome.tabs?.query) {
-          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            const active = tabs[0];
-            if (active?.id !== undefined) {
-              sendTabMessageSafe(active.id, {
-                type: 'GUARDIAN_SHOW_GOAL_PROMPT',
-                reasonText: 'Session complete! Stay in Control is enabled — set your next goal or ask Guardian AI for a break.',
-                defaultStrictMode: Boolean(settings?.strictMode),
-              });
-            }
-          });
-        }
       }
     }
 
@@ -2702,6 +2333,9 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
         }
       }
 
+      // Keep Guardian AI unified with Deep Work focusSession transitions
+      void syncGuardianFromFocusSessionChange(oldSession, session);
+
       if (session && session.isActive && session.endTime) {
         chrome.alarms.create(ALARMS.FOCUS_TIMER, { when: session.endTime });
         if (!session.isBreak) {
@@ -2753,24 +2387,22 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message.type === 'END_GUARDIAN_SESSION') {
-      getGuardianStorageState().then(async ({ session }) => {
-        if (session) {
-          await chrome.storage.local.set({
-            [STORAGE_KEYS.GUARDIAN_SESSION]: { ...session, isActive: false },
-            [STORAGE_KEYS.IS_FOCUS_MODE_ON]: false,
-            isFocusModeActive: false,
-          });
-        }
-        if (chrome.alarms) {
-          chrome.alarms.clear(ALARMS.GUARDIAN_PERIODIC_CHECK);
-          chrome.alarms.clear(ALARMS.GUARDIAN_SESSION_END);
-        }
-        chrome.tabs?.query({}, (tabs) => {
-          tabs.forEach((t) => {
-            if (t.id !== undefined) sendTabMessageSafe(t.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
-          });
-        });
+      deactivateGuardianSessionState({ clearBreak: true }).then(() => {
         if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
+    }
+
+    if (message.type === 'EXTEND_GUARDIAN_SESSION') {
+      extendGuardianSessionInBackground(Number(message.minutes) || 15).then((session) => {
+        if (sendResponse) sendResponse({ ok: Boolean(session), session });
+      });
+      return true;
+    }
+
+    if (message.type === 'UPDATE_GUARDIAN_GOAL' && message.goal) {
+      updateGuardianGoalInBackground(String(message.goal)).then((session) => {
+        if (sendResponse) sendResponse({ ok: Boolean(session), session });
       });
       return true;
     }
@@ -2806,21 +2438,21 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message.type === 'OPEN_GUARDIAN_APPEAL') {
-      const appealPayload = {
-        url: message.url || '',
-        domain: message.domain || '',
-        title: message.title || '',
-        snippet: message.snippet || '',
-        verdict: (message.verdict ?? 3) as GuardianVerdictCode,
-        requestedAt: Date.now(),
-        autoTriggered: false,
-      };
-      chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: appealPayload }, () => {
-        openGuardianSidePanel(sender?.tab?.id, sender?.tab?.windowId);
-        chrome.runtime.sendMessage({ type: 'NAVIGATE_GUARDIAN_APPEAL', appeal: appealPayload }, () => {
-          void chrome.runtime.lastError;
-        });
-        if (sendResponse) sendResponse({ ok: true });
+      handleOpenGuardianAppeal(
+        {
+          url: message.url,
+          domain: message.domain,
+          title: message.title,
+          snippet: message.snippet,
+          verdict: message.verdict,
+          reason: message.reason,
+        },
+        {
+          tabId: sender?.tab?.id,
+          windowId: sender?.tab?.windowId,
+        }
+      ).then((appeal) => {
+        if (sendResponse) sendResponse({ ok: true, appeal });
       });
       return true;
     }

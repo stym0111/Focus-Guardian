@@ -1,0 +1,467 @@
+import type { Content, Part } from 'firebase/ai';
+import type { AIGenerateRequest, AIGenerateResult, AIGenerateStreamCallbacks } from '../types';
+import { aiService } from '../service';
+import type { GuardianActionCard } from '../../components/guardian/types';
+import { guardianToolRegistry } from './toolRegistry';
+import { guardianToolExecutor } from './toolExecutor';
+import {
+  buildGuardianSystemPrompt,
+  createLiveSnapshotFromEnv,
+  detectGuardianIntents,
+} from './promptManager';
+import type {
+  GuardianConfirmationDescriptor,
+  GuardianOrchestratorTurnInput,
+  GuardianOrchestratorTurnOutput,
+  GuardianToolEnv,
+  GuardianToolExecutionResult,
+} from './types';
+
+export type AIStreamFn = (
+  request: AIGenerateRequest,
+  callbacks?: AIGenerateStreamCallbacks
+) => Promise<AIGenerateResult<unknown>>;
+
+export interface ExtractedDirective {
+  name: string;
+  args: Record<string, any>;
+}
+
+const TOOL_MARKER_PREFIX = '[[TOOL:';
+
+/**
+ * Strips complete `[[TOOL:{...}]]` blocks (supporting nested braces & quoted strings)
+ * as well as incomplete trailing marker prefixes while streaming so internal syntax
+ * never flashes in visible chat bubbles.
+ */
+export function stripInternalDirectives(fullText: string): {
+  visibleText: string;
+  toolDirectives: ExtractedDirective[];
+  hadMalformedDirective: boolean;
+} {
+  const toolDirectives: ExtractedDirective[] = [];
+  let hadMalformedDirective = false;
+  let result = '';
+  let i = 0;
+
+  while (i < fullText.length) {
+    const markerIdx = fullText.indexOf(TOOL_MARKER_PREFIX, i);
+    if (markerIdx === -1) {
+      result += fullText.slice(i);
+      break;
+    }
+
+    result += fullText.slice(i, markerIdx);
+    const jsonStart = markerIdx + TOOL_MARKER_PREFIX.length;
+
+    // Scan balanced JSON object {...}
+    let braceStart = jsonStart;
+    while (braceStart < fullText.length && /\s/.test(fullText[braceStart])) {
+      braceStart++;
+    }
+
+    if (braceStart >= fullText.length || fullText[braceStart] !== '{') {
+      // Partial prefix at end of stream or malformed start
+      if (braceStart >= fullText.length) {
+        // Incomplete streaming marker -> hide rest
+        i = fullText.length;
+        break;
+      }
+      hadMalformedDirective = true;
+      // Skip past '[[TOOL:' so we don't print raw marker
+      const closeIdx = fullText.indexOf(']]', markerIdx);
+      if (closeIdx !== -1) {
+        i = closeIdx + 2;
+      } else {
+        i = fullText.length;
+      }
+      continue;
+    }
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let jsonEnd = -1;
+
+    for (let pos = braceStart; pos < fullText.length; pos++) {
+      const ch = fullText[pos];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          jsonEnd = pos;
+          break;
+        }
+      }
+    }
+
+    if (jsonEnd === -1) {
+      // Incomplete JSON during streaming -> strip remainder cleanly
+      i = fullText.length;
+      break;
+    }
+
+    // Look for closing ']]'
+    let afterJson = jsonEnd + 1;
+    while (afterJson < fullText.length && /\s/.test(fullText[afterJson])) {
+      afterJson++;
+    }
+
+    if (fullText.slice(afterJson, afterJson + 2) === ']]') {
+      const jsonSlice = fullText.slice(braceStart, jsonEnd + 1);
+      try {
+        const parsed = JSON.parse(jsonSlice);
+        if (parsed && typeof parsed.name === 'string') {
+          toolDirectives.push({
+            name: parsed.name,
+            args: parsed.args && typeof parsed.args === 'object' ? parsed.args : {},
+          });
+        } else {
+          hadMalformedDirective = true;
+        }
+      } catch {
+        hadMalformedDirective = true;
+      }
+      i = afterJson + 2;
+    } else if (afterJson >= fullText.length || fullText.slice(afterJson) === ']') {
+      // Streaming right before ']]' arrives
+      i = fullText.length;
+      break;
+    } else {
+      hadMalformedDirective = true;
+      i = jsonEnd + 1;
+    }
+  }
+
+  // Strip any partial prefix of `[[TOOL:` at the very end of the visible text while streaming
+  for (let len = TOOL_MARKER_PREFIX.length - 1; len >= 1; len--) {
+    const partial = TOOL_MARKER_PREFIX.slice(0, len);
+    if (result.endsWith(partial)) {
+      result = result.slice(0, result.length - len);
+      break;
+    }
+  }
+
+  return {
+    visibleText: result.replace(/^\s+/, ''),
+    toolDirectives,
+    hadMalformedDirective,
+  };
+}
+
+function toActionCard(desc: GuardianConfirmationDescriptor): GuardianActionCard {
+  return {
+    id: `card_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: desc.kind,
+    title: desc.title,
+    summary: desc.summary,
+    meta: desc.meta,
+    primaryLabel: desc.primaryLabel,
+    secondaryLabel: desc.secondaryLabel,
+    status: 'pending',
+    goalText: desc.goalText,
+    pendingTool: desc.pendingTool,
+  };
+}
+
+function buildConversationContents(params: {
+  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  rollingSummary?: string;
+  userMessage: string;
+}): Content[] {
+  const contents: Content[] = [];
+
+  if (params.rollingSummary && params.rollingSummary.trim()) {
+    contents.push({
+      role: 'user',
+      parts: [{ text: `[Earlier conversation summary]\n${params.rollingSummary.trim()}` }],
+    });
+    contents.push({
+      role: 'model',
+      parts: [{ text: 'Understood.' }],
+    });
+  }
+
+  for (const msg of params.history) {
+    if (!msg.text.trim()) continue;
+    contents.push({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: msg.text }],
+    });
+  }
+
+  contents.push({
+    role: 'user',
+    parts: [{ text: params.userMessage }],
+  });
+
+  return contents;
+}
+
+function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (!err || typeof err !== 'object') return false;
+  return (err as any).name === 'AbortError';
+}
+
+export async function runGuardianOrchestratorTurn(
+  input: GuardianOrchestratorTurnInput,
+  deps?: { streamFn?: AIStreamFn }
+): Promise<GuardianOrchestratorTurnOutput> {
+  const streamFn: AIStreamFn = deps?.streamFn || ((req, cb) => aiService.generateStream(req, cb));
+  const inferenceMode =
+    input.inferenceMode || input.env.settings?.aiInferenceMode || 'prefer_on_device';
+  const cloudModel =
+    input.cloudModel || input.env.settings?.aiCloudModel || 'gemini-2.5-flash-lite';
+
+  const intents = detectGuardianIntents({
+    userMessage: input.userMessage,
+    attachment: input.attachment,
+    env: input.env,
+    recentHistory: input.history,
+  });
+
+  const selectedTools = guardianToolRegistry.selectToolsForIntents(intents);
+  const declarations = selectedTools.map((t) => t.declaration);
+  const snapshot = createLiveSnapshotFromEnv(input.env, input.mode, input.attachment);
+
+  const includeLocalToolDirectiveSyntax =
+    selectedTools.length > 0 && inferenceMode !== 'only_in_cloud';
+
+  const systemInstruction = buildGuardianSystemPrompt({
+    intents,
+    selectedTools,
+    snapshot,
+    includeLocalToolDirectiveSyntax,
+  });
+
+  const contents = buildConversationContents({
+    history: input.history,
+    rollingSummary: input.rollingSummary,
+    userMessage: input.userMessage,
+  });
+
+  const executedSummaries: string[] = [];
+  const seenCalls = new Set<string>();
+  let latestVisibleText = '';
+  let lastSource: 'on_device' | 'in_cloud' = 'in_cloud';
+  let pendingActionCard: GuardianActionCard | undefined;
+  let appealResolved: 'allowed' | 'blocked' | undefined;
+
+  const MAX_ROUNDS = 4;
+
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    if (input.signal?.aborted) {
+      return {
+        text: latestVisibleText.trim(),
+        source: lastSource,
+        toolActions: executedSummaries,
+        actionCard: pendingActionCard,
+        aborted: true,
+        appealResolved,
+      };
+    }
+
+    let streamResult: AIGenerateResult<unknown>;
+    try {
+      streamResult = await streamFn(
+        {
+          role: 'guardian-chat',
+          systemInstruction,
+          contents,
+          ...(declarations.length > 0 ? { tools: declarations } : {}),
+          inferenceMode,
+          cloudModel,
+          signal: input.signal,
+          generationConfig: {
+            temperature: 0.4,
+          },
+        },
+        {
+          onChunk: (_delta, accumulated) => {
+            if (input.signal?.aborted) return;
+            const { visibleText } = stripInternalDirectives(accumulated);
+            if (visibleText) {
+              latestVisibleText = visibleText;
+              input.onTextUpdate?.(visibleText);
+            }
+          },
+        }
+      );
+    } catch (err) {
+      if (isAbortLikeError(err, input.signal)) {
+        return {
+          text: latestVisibleText.trim(),
+          source: lastSource,
+          toolActions: executedSummaries,
+          actionCard: pendingActionCard,
+          aborted: true,
+          appealResolved,
+        };
+      }
+      throw err;
+    }
+
+    lastSource = streamResult.source;
+    const aggregated = streamResult.rawResponse as any;
+
+    const recordExecutionOutcome = (execRes: GuardianToolExecutionResult) => {
+      executedSummaries.push(execRes.summary);
+      input.onToolAction?.(execRes.summary);
+      if (execRes.requiresConfirmation && execRes.confirmationAction && !pendingActionCard) {
+        pendingActionCard = toActionCard(execRes.confirmationAction);
+      }
+      if (execRes.ok && execRes.tool === 'allow_site') {
+        appealResolved = 'allowed';
+      } else if (execRes.ok && execRes.tool === 'block_site') {
+        appealResolved = 'blocked';
+      }
+    };
+
+    // 1. Check native Gemini function calls (cloud)
+    const nativeCalls =
+      typeof aggregated?.functionCalls === 'function' ? aggregated.functionCalls() : [];
+
+    if (Array.isArray(nativeCalls) && nativeCalls.length > 0) {
+      const modelParts: Part[] = aggregated.candidates?.[0]?.content?.parts || [];
+      contents.push({ role: 'model', parts: modelParts });
+
+      const responseParts: Part[] = [];
+      let executedAnyNew = false;
+
+      for (const call of nativeCalls) {
+        const callArgs = (call.args as Record<string, any>) || {};
+        const dedupKey = `${call.name}::${JSON.stringify(callArgs)}`;
+
+        let execRes: GuardianToolExecutionResult;
+        if (seenCalls.has(dedupKey)) {
+          execRes = {
+            ok: false,
+            tool: call.name,
+            riskLevel: 'read_only',
+            summary: `Skipped duplicate ${call.name}`,
+            data: { ok: false, error: 'Duplicate tool call already executed in this turn.' },
+          };
+        } else {
+          seenCalls.add(dedupKey);
+          executedAnyNew = true;
+          execRes = await guardianToolExecutor.execute(call.name, callArgs, input.env);
+          recordExecutionOutcome(execRes);
+        }
+
+        responseParts.push({
+          functionResponse: {
+            name: call.name,
+            response: execRes.data,
+          },
+        });
+      }
+
+      contents.push({ role: 'function', parts: responseParts });
+      if (!executedAnyNew && round >= MAX_ROUNDS - 1) break;
+      continue;
+    }
+
+    // 2. Check structured [[TOOL:{...}]] directives (on-device Nano / fallback)
+    const { visibleText, toolDirectives, hadMalformedDirective } = stripInternalDirectives(
+      streamResult.text
+    );
+
+    if (toolDirectives.length > 0) {
+      const resultsLog: string[] = [];
+      for (const directive of toolDirectives) {
+        const dedupKey = `${directive.name}::${JSON.stringify(directive.args || {})}`;
+        let execRes: GuardianToolExecutionResult;
+        if (seenCalls.has(dedupKey)) {
+          execRes = {
+            ok: false,
+            tool: directive.name,
+            riskLevel: 'read_only',
+            summary: `Skipped duplicate ${directive.name}`,
+            data: { ok: false, error: 'Duplicate tool call already executed in this turn.' },
+          };
+        } else {
+          seenCalls.add(dedupKey);
+          execRes = await guardianToolExecutor.execute(
+            directive.name,
+            directive.args || {},
+            input.env
+          );
+          recordExecutionOutcome(execRes);
+        }
+        resultsLog.push(`Tool ${directive.name}: ${JSON.stringify(execRes.data)}`);
+      }
+
+      contents.push({
+        role: 'model',
+        parts: [{ text: visibleText || 'Checking extension state.' }],
+      });
+      contents.push({
+        role: 'user',
+        parts: [
+          {
+            text: `[Internal Tool Results — summarize clearly in human language without printing JSON or [[TOOL]] syntax]\n${resultsLog.join(
+              '\n'
+            )}`,
+          },
+        ],
+      });
+      continue;
+    }
+
+    // Recover once if model emitted malformed tool syntax and produced nothing readable
+    if (hadMalformedDirective && !visibleText.trim() && round < MAX_ROUNDS - 1) {
+      contents.push({ role: 'model', parts: [{ text: 'Invalid tool call format.' }] });
+      contents.push({
+        role: 'user',
+        parts: [
+          {
+            text: '[System Correction] Reply cleanly in plain language or use exact format [[TOOL:{"name":"tool_name","args":{}}]].',
+          },
+        ],
+      });
+      continue;
+    }
+
+    latestVisibleText = visibleText;
+    break;
+  }
+
+  const finalClean = stripInternalDirectives(latestVisibleText).visibleText.trim();
+  return {
+    text:
+      finalClean ||
+      (pendingActionCard
+        ? 'Please confirm this action using the card below.'
+        : executedSummaries.length > 0
+        ? 'Done.'
+        : "I'm ready to help with your focus session or questions."),
+    source: lastSource,
+    toolActions: executedSummaries,
+    actionCard: pendingActionCard,
+    appealResolved,
+  };
+}
+
+export async function executeConfirmedToolAction(
+  pendingTool: { name: string; args: Record<string, any> },
+  env: GuardianToolEnv
+): Promise<GuardianToolExecutionResult> {
+  return guardianToolExecutor.execute(pendingTool.name, pendingTool.args, env, {
+    confirmed: true,
+  });
+}

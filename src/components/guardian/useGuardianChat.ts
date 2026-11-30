@@ -1,213 +1,448 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useAppContext } from '../../contexts/AppContext';
+import { IS_EXTENSION, STORAGE_KEYS } from '../../constants';
+import { dbService } from '../../services/db';
 import {
+  createChatId,
+  createDefaultStarterThread,
+  deriveThreadTitle,
+  guardianAIService,
+  loadPersistedThreads,
+  loadThreadsSync,
+  savePersistedThreads,
+  type GuardianToolEnv,
+} from '../../ai/guardian';
+import { AIServiceError } from '../../ai/types';
+import type {
+  FocusSession,
+  GuardianAppealContext,
+  GuardianGoalSession,
+  Settings,
+} from '../../types';
+import type {
+  ActionCardStatus,
   ChatMessage,
   ChatThread,
   ContextAttachment,
-  GuardianActionCard,
   GuardianMode,
-  ActionCardStatus,
 } from './types';
 
-const STORAGE_KEY = 'focus_guardian_chat_threads_v1';
-
-const createId = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-
-function createInitialThreads(): ChatThread[] {
-  const now = Date.now();
-  const sampleThreadId = 'thread_welcome_sample';
-  const freshThreadId = createId();
-
-  return [
-    {
-      id: freshThreadId,
-      title: 'New conversation',
-      updatedAt: now,
-      mode: 'balanced',
-      messages: [],
-    },
-    {
-      id: sampleThreadId,
-      title: 'Deep work sprint planning',
-      updatedAt: now - 1000 * 60 * 48,
-      mode: 'balanced',
-      pinnedGoal: 'Finish system design doc before 5 PM',
-      messages: [
-        {
-          id: 'msg_sample_1',
-          role: 'user',
-          content:
-            'I need to finish my system design document in the next 90 minutes, but I keep drifting to YouTube and X.',
-          timestamp: now - 1000 * 60 * 50,
-          status: 'complete',
-        },
-        {
-          id: 'msg_sample_2',
-          role: 'assistant',
-          content:
-            'Got it — protecting your next **90 minutes** for the system design document.\n\nHere is how I will adapt while you write:\n- Keep documentation, notes, and code references open without friction\n- Gently intercept social feeds and video homepages before they pull you off track\n- Allow quick technical lookups if you tell me what you are searching for',
-          timestamp: now - 1000 * 60 * 49,
-          status: 'complete',
-          actionCard: {
-            id: 'card_sample_1',
-            kind: 'goal',
-            title: '90-minute focus boundary',
-            summary: 'Allow docs & research tabs; pause social and entertainment feeds.',
-            meta: ['Balanced mode', '90 min', 'Goal active'],
-            primaryLabel: 'Activate boundary',
-            secondaryLabel: 'Dismiss',
-            status: 'applied',
-            goalText: 'Finish system design doc before 5 PM',
-          },
-        },
-      ],
-    },
-  ];
-}
-
-function loadThreads(): ChatThread[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialThreads();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+function sendRuntimeMessageSafe<T = any>(payload: Record<string, any>): Promise<T | null> {
+  if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(payload, (response) => {
+        if (chrome.runtime?.lastError) {
+          resolve(null);
+        } else {
+          resolve((response as T) ?? null);
+        }
+      });
+    } catch {
+      resolve(null);
     }
-  } catch {
-    // Fallback to clean default state if storage is unreadable
-  }
-  return createInitialThreads();
+  });
 }
 
-function deriveThreadTitle(text: string): string {
-  const cleaned = text.replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'New conversation';
-  return cleaned.length > 42 ? `${cleaned.slice(0, 42).trim()}…` : cleaned;
-}
-
-/**
- * Local UI preview responder.
- * Replace this single function with your real AI backend stream when integrating the backend.
- */
-function buildPreviewReply(
-  userText: string,
-  mode: GuardianMode,
-  attachment?: ContextAttachment
-): { content: string; actionCard?: GuardianActionCard } {
-  const lower = userText.toLowerCase();
-  const modeLabel = mode === 'strict' ? 'Strict' : mode === 'gentle' ? 'Gentle' : 'Balanced';
-
-  if (
-    attachment?.intent === 'urgent' ||
-    /\b(urgent|emergency|need|youtube|reddit|twitter|x\.com|minute|minutes|tutorial|debug|check)\b/.test(lower)
-  ) {
-    const domainMatch = lower.match(/\b(youtube|reddit|twitter|instagram|github|slack|gmail)\b/);
-    const domain = domainMatch ? `${domainMatch[1]}.com` : 'requested site';
-    const minsMatch = lower.match(/(\d+)\s*(min|minute|minutes)/);
-    const mins = minsMatch ? Math.min(60, Math.max(2, Number(minsMatch[1]))) : 10;
-
-    return {
-      content: `Understood — that sounds purposeful rather than mindless scrolling.\n\nI can open a scoped **${mins}-minute pass** for **${domain}** tied to your current task. Once the window closes, I will nudge you back to your work without losing your tab context.`,
-      actionCard: {
-        id: createId(),
-        kind: 'exception',
-        title: `Temporary pass for ${domain}`,
-        summary: `Scoped access for ${mins} minutes with a quiet check-in when time is up.`,
-        meta: ['Intent verified', `${mins} min`, `${modeLabel} mode`],
-        primaryLabel: 'Grant pass',
-        secondaryLabel: 'Decline',
-        status: 'pending',
-      },
-    };
+function formatFriendlyAIError(err: unknown): string {
+  if (err instanceof AIServiceError) {
+    if (err.code === 'TIMEOUT') {
+      return 'That took a bit too long to answer. Please try again.';
+    }
+    if (err.code === 'NETWORK') {
+      return 'I could not reach the cloud AI service right now. Check your connection and try again.';
+    }
+    if (err.code === 'UNAVAILABLE' || err.code === 'APP_CHECK_REQUIRED') {
+      return 'AI inference is currently unavailable. Check your hybrid AI settings or connection and try again.';
+    }
   }
-
-  if (
-    attachment?.intent === 'goal' ||
-    /\b(goal|working on|writing|study|thesis|focus|deep work|sprint|coding|project|build)\b/.test(lower)
-  ) {
-    const shortGoal = userText.length > 68 ? `${userText.slice(0, 68).trim()}…` : userText.trim();
-    return {
-      content: `I have noted your focus objective. While you work, I will evaluate new tabs against this intent instead of relying on rigid all-or-nothing rules.\n\n- **Relevant research & tools** remain accessible\n- **Low-intent feeds** trigger a calm pause asking if it serves your goal\n- You can tell me anytime if priorities shift`,
-      actionCard: {
-        id: createId(),
-        kind: 'goal',
-        title: 'Pin session focus goal',
-        summary: shortGoal,
-        meta: [`${modeLabel} mode`, 'Context-aware guard'],
-        primaryLabel: 'Pin goal',
-        secondaryLabel: 'Not now',
-        status: 'pending',
-        goalText: shortGoal,
-      },
-    };
-  }
-
-  if (
-    attachment?.intent === 'site-context' ||
-    /\b(distract|habit|pattern|review|today|usage|switching|tabs|procrastinat)\b/.test(lower)
-  ) {
-    return {
-      content: `Frequent tab switching usually peaks during friction moments — right before starting a hard paragraph or waiting for a build.\n\nA few lightweight adjustments that help:\n1. **Name the next micro-step** before opening a new tab\n2. **Switch to ${mode === 'strict' ? 'Balanced' : 'Strict'} posture** for the next 25 minutes\n3. **Batch quick checks** into a single 5-minute break window\n\nWould you like me to hold your focus boundary for a short 25-minute reset?`,
-      actionCard: {
-        id: createId(),
-        kind: 'session',
-        title: '25-minute focus reset',
-        summary: 'Pause distracting feeds and check in gently once the block finishes.',
-        meta: ['25 min', `${modeLabel} mode`, 'Smart nudge'],
-        primaryLabel: 'Start reset',
-        secondaryLabel: 'Skip',
-        status: 'pending',
-      },
-    };
-  }
-
-  return {
-    content: `I am ready to help you stay aligned with what matters right now.\n\nYou can share your **current task**, ask for a **time-boxed exception** when something urgent comes up, or adjust how firmly I intervene using the posture control above. *(Preview UI — AI backend connection coming next.)*`,
-  };
+  return 'Something went wrong while generating a response. Please try again.';
 }
 
 export function useGuardianChat() {
-  const [threads, setThreads] = useState<ChatThread[]>(loadThreads);
-  const [activeThreadId, setActiveThreadId] = useState<string>(() => {
-    const initial = loadThreads();
-    return initial[0]?.id ?? '';
-  });
+  const {
+    sites = [],
+    history = [],
+    focusHistory = [],
+    rules = [],
+    settings = null,
+    updateSettings: appUpdateSettings,
+    focusSession = null,
+    setFocusSession,
+    resetSession,
+  } = useAppContext() as any;
+
+  const initialData = useMemo(() => loadThreadsSync(), []);
+  const [threads, setThreads] = useState<ChatThread[]>(initialData.threads);
+  const [activeThreadId, setActiveThreadId] = useState<string>(initialData.activeThreadId);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const streamTimeoutRef = useRef<number | null>(null);
-  const streamIntervalRef = useRef<number | null>(null);
+  const [guardianSession, setGuardianSession] = useState<GuardianGoalSession | null>(null);
+  const [pendingAppeal, setPendingAppeal] = useState<GuardianAppealContext | null>(null);
+
+  const threadsRef = useRef<ChatThread[]>(threads);
+  threadsRef.current = threads;
+
+  const activeThreadIdRef = useRef<string>(activeThreadId);
+  activeThreadIdRef.current = activeThreadId;
+
+  const abortControllerRef = useRef<AbortController | null>(null);
   const activeGenerationRef = useRef<{ threadId: string; messageId: string } | null>(null);
+  const lastHandledAppealTsRef = useRef<number>(0);
+  const hasHydratedRef = useRef<boolean>(false);
 
-  const clearStreamTimers = useCallback(() => {
-    if (streamTimeoutRef.current !== null) {
-      window.clearTimeout(streamTimeoutRef.current);
-      streamTimeoutRef.current = null;
-    }
-    if (streamIntervalRef.current !== null) {
-      window.clearInterval(streamIntervalRef.current);
-      streamIntervalRef.current = null;
-    }
-  }, []);
+  const injectPendingAppealPrompt = useCallback((appeal: GuardianAppealContext | null) => {
+    if (!appeal) return;
+    const reqTs = Number(appeal.requestedAt) || Date.now();
+    if (reqTs <= lastHandledAppealTsRef.current) return;
+    lastHandledAppealTsRef.current = reqTs;
 
+    setPendingAppeal(appeal);
+
+    setThreads((prev) => {
+      // Avoid duplicating if already present in any thread
+      const alreadyExists = prev.some(
+        (t) => t.pendingAppeal?.requestedAt === appeal.requestedAt && t.pendingAppeal?.url === appeal.url
+      );
+      if (alreadyExists) return prev;
+
+      const currentActive =
+        prev.find((t) => t.id === activeThreadIdRef.current) ?? prev[0];
+      const introMessage: ChatMessage = {
+        id: createChatId(),
+        role: 'assistant',
+        content: guardianAIService.formatAppealPromptMessage(appeal),
+        timestamp: Date.now(),
+        status: 'complete',
+      };
+
+      // Reuse an empty active thread or create a dedicated appeal thread cleanly
+      if (currentActive && currentActive.messages.length === 0) {
+        const updated: ChatThread = {
+          ...currentActive,
+          title: `Appeal: ${appeal.domain}`,
+          updatedAt: Date.now(),
+          pinnedGoal: appeal.goal || currentActive.pinnedGoal,
+          pendingAppeal: appeal,
+          messages: [introMessage],
+        };
+        return prev.map((t) => (t.id === updated.id ? updated : t));
+      }
+
+      const appealThread: ChatThread = {
+        id: createChatId(),
+        title: `Appeal: ${appeal.domain}`,
+        updatedAt: Date.now(),
+        mode: currentActive?.mode ?? (settings?.strictMode ? 'strict' : 'balanced'),
+        pinnedGoal: appeal.goal || currentActive?.pinnedGoal,
+        pendingAppeal: appeal,
+        messages: [introMessage],
+      };
+      setActiveThreadId(appealThread.id);
+      return [appealThread, ...prev];
+    });
+  }, [settings?.strictMode]);
+
+  // Hydrate persisted threads & live extension state (sidepanel reopen / SW restart safe)
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(threads));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [threads]);
+    let mounted = true;
+    loadPersistedThreads().then(({ threads: loaded, activeThreadId: loadedActiveId }) => {
+      if (!mounted) return;
+      hasHydratedRef.current = true;
+      setThreads(loaded);
+      setActiveThreadId(loadedActiveId);
 
+      // Remember any already-attached appeal timestamps to prevent duplicate prompts on reload
+      for (const t of loaded) {
+        if (t.pendingAppeal?.requestedAt) {
+          lastHandledAppealTsRef.current = Math.max(
+            lastHandledAppealTsRef.current,
+            Number(t.pendingAppeal.requestedAt)
+          );
+        }
+      }
+    });
+
+    if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.get(
+        [STORAGE_KEYS.GUARDIAN_SESSION, STORAGE_KEYS.GUARDIAN_PENDING_APPEAL],
+        (res) => {
+          if (!mounted) return;
+          if (res?.[STORAGE_KEYS.GUARDIAN_SESSION]) {
+            setGuardianSession(res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession);
+          }
+          const pending = res?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
+            | GuardianAppealContext
+            | undefined;
+          if (pending && Date.now() - Number(pending.requestedAt || 0) < 600_000) {
+            injectPendingAppealPrompt(pending);
+          }
+        }
+      );
+
+      const handleStorageChanged = (changes: Record<string, any>, areaName?: string) => {
+        if (areaName && areaName !== 'local') return;
+        if (changes[STORAGE_KEYS.GUARDIAN_SESSION]) {
+          setGuardianSession(
+            (changes[STORAGE_KEYS.GUARDIAN_SESSION].newValue as GuardianGoalSession) || null
+          );
+        }
+        if (changes[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]) {
+          const nextAppeal =
+            (changes[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL].newValue as GuardianAppealContext) ||
+            null;
+          setPendingAppeal(nextAppeal);
+          if (nextAppeal) {
+            injectPendingAppealPrompt(nextAppeal);
+          }
+        }
+      };
+
+      const handleRuntimeMessage = (msg: any) => {
+        if (msg?.type === 'NAVIGATE_GUARDIAN_APPEAL' && msg.appeal) {
+          injectPendingAppealPrompt(msg.appeal as GuardianAppealContext);
+        }
+      };
+
+      chrome.storage.onChanged?.addListener(handleStorageChanged);
+      chrome.runtime.onMessage?.addListener(handleRuntimeMessage);
+
+      return () => {
+        mounted = false;
+        chrome.storage.onChanged?.removeListener(handleStorageChanged);
+        chrome.runtime.onMessage?.removeListener(handleRuntimeMessage);
+      };
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [injectPendingAppealPrompt]);
+
+  // Persist thread changes cleanly (debounced while streaming so we don't spam storage)
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    const delay = isGenerating ? 450 : 60;
+    const timer = window.setTimeout(() => {
+      void savePersistedThreads(threads, activeThreadId);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [threads, activeThreadId, isGenerating]);
+
+  // Abort in-flight requests cleanly on unmount
   useEffect(() => {
     return () => {
-      clearStreamTimers();
+      abortControllerRef.current?.abort();
     };
-  }, [clearStreamTimers]);
+  }, []);
 
   const activeThread = useMemo(() => {
     return threads.find((t) => t.id === activeThreadId) ?? threads[0];
   }, [threads, activeThreadId]);
 
+  const buildToolEnv = useCallback(
+    (threadMode: GuardianMode, threadAppeal?: GuardianAppealContext | null): GuardianToolEnv => {
+      const effectiveAppeal = threadAppeal ?? pendingAppeal;
+
+      return {
+        mode: threadMode,
+        sites,
+        history,
+        focusHistory,
+        rules,
+        settings,
+        focusSession,
+        guardianSession,
+        pendingAppeal: effectiveAppeal,
+        getCategory: (domain: string) => dbService.getCategory(domain),
+        updateSettings: async (patches: Partial<Settings>) => {
+          appUpdateSettings(patches);
+          if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+            const current = await dbService.getSettings();
+            await chrome.storage.local.set({
+              [STORAGE_KEYS.SETTINGS]: { ...current, ...patches },
+            });
+          }
+        },
+        onStartGuardianSession: async (
+          goal: string,
+          durationMinutes: number,
+          strictMode: boolean
+        ) => {
+          if (IS_EXTENSION) {
+            const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+              type: 'START_GUARDIAN_SESSION',
+              goal,
+              durationMinutes,
+              strictMode,
+            });
+            if (res?.session) {
+              setGuardianSession(res.session);
+            }
+          } else {
+            const now = Date.now();
+            const durationSec = durationMinutes * 60;
+            const endsAt = now + durationSec * 1000;
+            const nextGuardian: GuardianGoalSession = {
+              id: `gs_${now}`,
+              goal,
+              durationMinutes,
+              startedAt: now,
+              endsAt,
+              strictMode,
+              isActive: true,
+              breakUntil: null,
+            };
+            const nextFocus: FocusSession = {
+              isActive: true,
+              startTime: now,
+              endTime: endsAt,
+              duration: durationSec,
+              remainingTime: durationSec,
+              mode: 'Focus',
+              isBreak: false,
+              sessionId: nextGuardian.id,
+              task: goal,
+              strictMode,
+            };
+            setGuardianSession(nextGuardian);
+            setFocusSession?.(nextFocus);
+            await dbService.saveFocusHistory({
+              id: nextGuardian.id,
+              startTime: now,
+              duration: 0,
+              targetDuration: durationSec,
+              mode: 'Focus',
+              completed: false,
+              task: goal,
+            });
+          }
+        },
+        onEndGuardianSession: async () => {
+          if (IS_EXTENSION) {
+            await sendRuntimeMessageSafe({ type: 'END_GUARDIAN_SESSION' });
+          }
+          setGuardianSession((prev) =>
+            prev ? { ...prev, isActive: false, breakUntil: null } : null
+          );
+          if (focusSession?.isActive) {
+            await resetSession?.();
+          }
+        },
+        onExtendGuardianSession: async (additionalMinutes: number) => {
+          if (IS_EXTENSION) {
+            const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+              type: 'EXTEND_GUARDIAN_SESSION',
+              minutes: additionalMinutes,
+            });
+            if (res?.session) {
+              setGuardianSession(res.session);
+            }
+          } else {
+            const addMs = additionalMinutes * 60_000;
+            setGuardianSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    endsAt: Math.max(Date.now(), prev.endsAt) + addMs,
+                    durationMinutes: prev.durationMinutes + additionalMinutes,
+                  }
+                : null
+            );
+            setFocusSession?.((prev: FocusSession) => ({
+              ...prev,
+              duration: prev.duration + additionalMinutes * 60,
+              remainingTime: prev.remainingTime + additionalMinutes * 60,
+              endTime: (prev.endTime || Date.now()) + addMs,
+            }));
+          }
+        },
+        onUpdateGuardianGoal: async (newGoal: string) => {
+          if (IS_EXTENSION) {
+            const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+              type: 'UPDATE_GUARDIAN_GOAL',
+              goal: newGoal,
+            });
+            if (res?.session) {
+              setGuardianSession(res.session);
+            }
+          } else {
+            setGuardianSession((prev) => (prev ? { ...prev, goal: newGoal } : null));
+            setFocusSession?.((prev: FocusSession) => ({ ...prev, task: newGoal }));
+          }
+          setThreads((prev) =>
+            prev.map((t) =>
+              t.id === activeThreadIdRef.current ? { ...t, pinnedGoal: newGoal } : t
+            )
+          );
+        },
+        onGrantBreak: async (minutes: number, reason: string) => {
+          const breakUntil = Date.now() + minutes * 60_000;
+          if (IS_EXTENSION) {
+            await sendRuntimeMessageSafe({
+              type: 'GRANT_GUARDIAN_BREAK',
+              minutes,
+              reason,
+            });
+          }
+          setGuardianSession((prev) => (prev ? { ...prev, breakUntil } : prev));
+          setPendingAppeal(null);
+        },
+        onOverrideSite: async (
+          domain: string,
+          url: string | undefined,
+          allow: boolean,
+          durationMinutes?: number,
+          reason?: string
+        ) => {
+          if (IS_EXTENSION) {
+            await sendRuntimeMessageSafe({
+              type: 'GUARDIAN_OVERRIDE_VERDICT',
+              domain,
+              url,
+              allow,
+              durationMinutes,
+              reason,
+            });
+          }
+        },
+        onResolveAppeal: async () => {
+          setPendingAppeal(null);
+          if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+            await chrome.storage.local
+              .set({ [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null })
+              .catch(() => {});
+          }
+          setThreads((prev) =>
+            prev.map((t) =>
+              t.id === activeThreadIdRef.current ? { ...t, pendingAppeal: null } : t
+            )
+          );
+        },
+      };
+    },
+    [
+      appUpdateSettings,
+      focusHistory,
+      focusSession,
+      guardianSession,
+      history,
+      pendingAppeal,
+      resetSession,
+      rules,
+      setFocusSession,
+      settings,
+      sites,
+    ]
+  );
+
   const stopGenerating = useCallback(() => {
-    clearStreamTimers();
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
     const current = activeGenerationRef.current;
     if (current) {
       setThreads((prev) =>
@@ -231,15 +466,23 @@ export function useGuardianChat() {
       activeGenerationRef.current = null;
     }
     setIsGenerating(false);
-  }, [clearStreamTimers]);
+  }, []);
 
   const streamAssistantReply = useCallback(
-    (threadId: string, userText: string, mode: GuardianMode, attachment?: ContextAttachment) => {
-      clearStreamTimers();
+    async (
+      threadId: string,
+      messagesBeforeTurn: ChatMessage[],
+      rollingSummary: string | undefined,
+      userText: string,
+      mode: GuardianMode,
+      threadAppeal: GuardianAppealContext | null | undefined,
+      attachment?: ContextAttachment
+    ) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-      const assistantId = createId();
-      const { content: fullText, actionCard } = buildPreviewReply(userText, mode, attachment);
-
+      const assistantId = createChatId();
       const placeholderMessage: ChatMessage = {
         id: assistantId,
         role: 'assistant',
@@ -263,47 +506,118 @@ export function useGuardianChat() {
       setIsGenerating(true);
       activeGenerationRef.current = { threadId, messageId: assistantId };
 
-      const tokens = fullText.split(/(\s+)/);
-      let cursor = 0;
+      const env = buildToolEnv(mode, threadAppeal);
 
-      // Short natural thinking pause before progressive text reveal
-      streamTimeoutRef.current = window.setTimeout(() => {
-        streamTimeoutRef.current = null;
-        streamIntervalRef.current = window.setInterval(() => {
-          cursor += 3;
-          const nextSlice = tokens.slice(0, cursor).join('');
-          const isDone = cursor >= tokens.length;
+      try {
+        const result = await guardianAIService.sendMessageStream({
+          messagesBeforeTurn,
+          rollingSummary,
+          userMessage: userText,
+          mode,
+          attachment,
+          env,
+          inferenceMode: settings?.aiInferenceMode,
+          cloudModel: settings?.aiCloudModel,
+          signal: controller.signal,
+          onTextUpdate: (visibleText) => {
+            if (controller.signal.aborted) return;
+            setThreads((prev) =>
+              prev.map((thread) =>
+                thread.id !== threadId
+                  ? thread
+                  : {
+                      ...thread,
+                      updatedAt: Date.now(),
+                      messages: thread.messages.map((m) =>
+                        m.id === assistantId
+                          ? { ...m, content: visibleText, status: 'streaming' }
+                          : m
+                      ),
+                    }
+              )
+            );
+          },
+        });
 
+        if (controller.signal.aborted || result.aborted) {
           setThreads((prev) =>
             prev.map((thread) =>
               thread.id !== threadId
                 ? thread
                 : {
                     ...thread,
-                    updatedAt: Date.now(),
                     messages: thread.messages.map((m) =>
                       m.id === assistantId
                         ? {
                             ...m,
-                            content: nextSlice,
-                            status: isDone ? 'complete' : 'streaming',
-                            actionCard: isDone ? actionCard : undefined,
+                            status: 'stopped',
+                            content: result.text || m.content || 'Response stopped.',
                           }
                         : m
                     ),
                   }
             )
           );
+          return;
+        }
 
-          if (isDone) {
-            clearStreamTimers();
-            activeGenerationRef.current = null;
-            setIsGenerating(false);
-          }
-        }, 28);
-      }, 360);
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id !== threadId
+              ? thread
+              : {
+                  ...thread,
+                  updatedAt: Date.now(),
+                  rollingSummary: result.nextRollingSummary ?? thread.rollingSummary,
+                  pendingAppeal: result.appealResolved ? null : thread.pendingAppeal,
+                  messages: thread.messages.map((m) =>
+                    m.id === assistantId
+                      ? {
+                          ...m,
+                          content: result.text,
+                          status: 'complete',
+                          source: result.source,
+                          actionCard: result.actionCard,
+                        }
+                      : m
+                  ),
+                }
+          )
+        );
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const friendly = formatFriendlyAIError(err);
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id !== threadId
+              ? thread
+              : {
+                  ...thread,
+                  updatedAt: Date.now(),
+                  messages: thread.messages.map((m) =>
+                    m.id === assistantId
+                      ? {
+                          ...m,
+                          content: friendly,
+                          status: 'complete',
+                          error: true,
+                        }
+                      : m
+                  ),
+                }
+          )
+        );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        if (activeGenerationRef.current?.messageId === assistantId) {
+          activeGenerationRef.current = null;
+        }
+        setIsGenerating(false);
+      }
     },
-    [clearStreamTimers]
+    [buildToolEnv, settings?.aiCloudModel, settings?.aiInferenceMode]
   );
 
   const sendMessage = useCallback(
@@ -312,7 +626,7 @@ export function useGuardianChat() {
       if (!content || isGenerating || !activeThread) return;
 
       const userMessage: ChatMessage = {
-        id: createId(),
+        id: createChatId(),
         role: 'user',
         content,
         timestamp: Date.now(),
@@ -322,6 +636,7 @@ export function useGuardianChat() {
 
       const targetId = activeThread.id;
       const shouldUpdateTitle = activeThread.messages.length === 0;
+      const messagesBeforeTurn = activeThread.messages;
 
       setThreads((prev) =>
         prev.map((thread) =>
@@ -336,14 +651,21 @@ export function useGuardianChat() {
         )
       );
 
-      streamAssistantReply(targetId, content, activeThread.mode, attachment);
+      void streamAssistantReply(
+        targetId,
+        messagesBeforeTurn,
+        activeThread.rollingSummary,
+        content,
+        activeThread.mode,
+        activeThread.pendingAppeal,
+        attachment
+      );
     },
     [activeThread, isGenerating, streamAssistantReply]
   );
 
   const createNewThread = useCallback(() => {
     stopGenerating();
-    // Reuse existing empty top thread if already clean
     const existingEmpty = threads.find((t) => t.messages.length === 0);
     if (existingEmpty) {
       setActiveThreadId(existingEmpty.id);
@@ -351,11 +673,8 @@ export function useGuardianChat() {
     }
 
     const nextThread: ChatThread = {
-      id: createId(),
-      title: 'New conversation',
-      updatedAt: Date.now(),
+      ...createDefaultStarterThread(),
       mode: activeThread?.mode ?? 'balanced',
-      messages: [],
     };
     setThreads((prev) => [nextThread, ...prev]);
     setActiveThreadId(nextThread.id);
@@ -378,13 +697,7 @@ export function useGuardianChat() {
       setThreads((prev) => {
         const remaining = prev.filter((t) => t.id !== threadId);
         if (remaining.length === 0) {
-          const replacement: ChatThread = {
-            id: createId(),
-            title: 'New conversation',
-            updatedAt: Date.now(),
-            mode: 'balanced',
-            messages: [],
-          };
+          const replacement = createDefaultStarterThread();
           setActiveThreadId(replacement.id);
           return [replacement];
         }
@@ -420,8 +733,53 @@ export function useGuardianChat() {
   );
 
   const updateActionCardStatus = useCallback(
-    (messageId: string, status: ActionCardStatus) => {
+    async (messageId: string, status: ActionCardStatus) => {
       if (!activeThread) return;
+      const targetMsg = activeThread.messages.find((m) => m.id === messageId);
+      const card = targetMsg?.actionCard;
+      if (!card) return;
+
+      if (status === 'applied' && card.pendingTool) {
+        const env = buildToolEnv(activeThread.mode, activeThread.pendingAppeal);
+        const execResult = await guardianAIService.confirmPendingAction(card.pendingTool, env);
+
+        const followUpMsg: ChatMessage = {
+          id: createChatId(),
+          role: 'assistant',
+          content: execResult.ok
+            ? `Confirmed — ${execResult.summary}.`
+            : execResult.error || 'Could not apply that change.',
+          timestamp: Date.now(),
+          status: 'complete',
+          error: !execResult.ok,
+        };
+
+        setThreads((prev) =>
+          prev.map((thread) => {
+            if (thread.id !== activeThread.id) return thread;
+            return {
+              ...thread,
+              updatedAt: Date.now(),
+              messages: [
+                ...thread.messages.map((m) =>
+                  m.id === messageId && m.actionCard
+                    ? {
+                        ...m,
+                        actionCard: {
+                          ...m.actionCard,
+                          status: execResult.ok ? ('applied' as const) : ('dismissed' as const),
+                        },
+                      }
+                    : m
+                ),
+                followUpMsg,
+              ],
+            };
+          })
+        );
+        return;
+      }
+
       setThreads((prev) =>
         prev.map((thread) => {
           if (thread.id !== activeThread.id) return thread;
@@ -447,7 +805,7 @@ export function useGuardianChat() {
         })
       );
     },
-    [activeThread]
+    [activeThread, buildToolEnv]
   );
 
   const setMessageFeedback = useCallback(
@@ -479,6 +837,7 @@ export function useGuardianChat() {
 
     const actualUserIndex = messages.length - 1 - lastUserIndex;
     const lastUserMsg = messages[actualUserIndex];
+    const messagesBeforeUser = messages.slice(0, actualUserIndex);
     const trimmedMessages = messages.slice(0, actualUserIndex + 1);
 
     setThreads((prev) =>
@@ -489,10 +848,13 @@ export function useGuardianChat() {
       )
     );
 
-    streamAssistantReply(
+    void streamAssistantReply(
       activeThread.id,
+      messagesBeforeUser,
+      activeThread.rollingSummary,
       lastUserMsg.content,
       activeThread.mode,
+      activeThread.pendingAppeal,
       lastUserMsg.contextAttachment
     );
   }, [activeThread, isGenerating, streamAssistantReply]);
@@ -513,7 +875,8 @@ export function useGuardianChat() {
         timestamp: Date.now(),
       };
 
-      const truncated = [...activeThread.messages.slice(0, idx), updatedUserMsg];
+      const messagesBeforeEdit = activeThread.messages.slice(0, idx);
+      const truncated = [...messagesBeforeEdit, updatedUserMsg];
 
       setThreads((prev) =>
         prev.map((thread) =>
@@ -528,19 +891,35 @@ export function useGuardianChat() {
         )
       );
 
-      streamAssistantReply(
+      void streamAssistantReply(
         activeThread.id,
+        messagesBeforeEdit,
+        activeThread.rollingSummary,
         cleaned,
         activeThread.mode,
+        activeThread.pendingAppeal,
         original.contextAttachment
       );
     },
     [activeThread, isGenerating, streamAssistantReply]
   );
 
+  // Reflect live focus session goal into header strip if thread doesn't pin a custom one
+  const effectiveActiveThread = useMemo(() => {
+    if (!activeThread) return activeThread;
+    const liveGoal =
+      (guardianSession?.isActive && guardianSession.endsAt > Date.now() && guardianSession.goal) ||
+      (focusSession?.isActive && !focusSession?.isBreak && focusSession.task) ||
+      undefined;
+    if (!activeThread.pinnedGoal && liveGoal) {
+      return { ...activeThread, pinnedGoal: liveGoal };
+    }
+    return activeThread;
+  }, [activeThread, focusSession, guardianSession]);
+
   return {
     threads,
-    activeThread,
+    activeThread: effectiveActiveThread,
     isGenerating,
     sendMessage,
     stopGenerating,

@@ -183,13 +183,15 @@ const ActionCardBlock: React.FC<{
               <Check size={13} />
               Applied
             </span>
-            <button
-              type="button"
-              onClick={() => onDecision('pending')}
-              className="text-[11.5px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-            >
-              Undo
-            </button>
+            {!card.pendingTool && (
+              <button
+                type="button"
+                onClick={() => onDecision('pending')}
+                className="text-[11.5px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+              >
+                Undo
+              </button>
+            )}
           </div>
         ) : (
           <div className="w-full flex items-center justify-between text-[12px]">
@@ -356,6 +358,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:0ms]" />
             <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:140ms]" />
             <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:280ms]" />
+          </div>
+        ) : message.error ? (
+          <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[13px] leading-relaxed text-rose-700 dark:text-rose-300 select-text">
+            {message.content}
           </div>
         ) : (
           <FormattedProse content={message.content} />

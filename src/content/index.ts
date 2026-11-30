@@ -9,6 +9,8 @@ import { showManualSessionTimer } from './overlays/manualSession';
 import { setupInterruptMode, clearInterruptMode } from './overlays/interrupt';
 import { showGoalPromptOverlay, hideGoalPromptOverlay } from './overlays/goalPrompt';
 
+import { isEligibleWebUrl, normalizeGuardianUrl } from '../ai/focusDecision';
+
 // Detect extension environment
 const IS_EXTENSION = typeof chrome !== 'undefined' && 
   (!!chrome.runtime?.id || window.location.protocol === 'chrome-extension:');
@@ -18,7 +20,8 @@ const pageLoadTimestamp = Date.now();
 let wasPageEverAllowed = false;
 let wrapUpEndTime: number | null = null;
 let wrapUpIntervalId: any = null;
-let lastEvaluatedUrl = '';
+let lastEvaluatedUrl = typeof window !== 'undefined' ? window.location.href : '';
+let lastObservedTitle = typeof document !== 'undefined' ? (document.title || '').trim() : '';
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
 let isAIBlockedOnPage = false;
 
@@ -27,17 +30,23 @@ export function getDomain(): string {
 }
 
 /**
- * Extracts compact, token-efficient page context (URL, title, first ~80 words of visible text).
+ * Extracts compact, high-signal visible page context (URL, title, ~95 words of visible
+ * primary content avoiding navigation menus, scripts, and hidden markup).
  */
 function extractPageContext() {
   const url = window.location.href;
   const domain = getDomain();
-  const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   let snippet = '';
   try {
-    const rawText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+    const mainEl = document.querySelector('main, article, [role="main"]') as HTMLElement | null;
+    const candidateText = (mainEl?.innerText || '').replace(/\s+/g, ' ').trim();
+    const rawText =
+      candidateText.length >= 25
+        ? candidateText
+        : (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
     if (rawText) {
-      snippet = rawText.split(' ').slice(0, 80).join(' ').slice(0, 450);
+      snippet = rawText.split(' ').filter(Boolean).slice(0, 95).join(' ').slice(0, 540);
     }
   } catch {
     snippet = '';
@@ -48,12 +57,13 @@ function extractPageContext() {
 function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean = false) {
   if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
   const href = window.location.href;
-  if (href.startsWith('chrome://') || href.startsWith('chrome-extension://') || href.startsWith('about:')) {
+  if (!isEligibleWebUrl(href)) {
     return;
   }
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
   guardianEvalTimer = setTimeout(() => {
     const ctx = extractPageContext();
+    if (!isEligibleWebUrl(ctx.url)) return;
     chrome.runtime.sendMessage({
       type: 'EVALUATE_TAB_GUARDIAN',
       ...ctx,
@@ -279,11 +289,13 @@ export async function checkBlocking() {
     if (isUrlExcepted) {
       wasPageEverAllowed = true;
       clearInterruptMode();
-      const root = hasExistingShadowRoot();
-      if (root) {
-        const bOverlay = root.getElementById('focus-blockscreen-overlay');
-        if (bOverlay) bOverlay.remove();
-        checkAndHideHost();
+      if (!isAIBlockedOnPage) {
+        const root = hasExistingShadowRoot();
+        if (root) {
+          const bOverlay = root.getElementById('focus-blockscreen-overlay');
+          if (bOverlay) bOverlay.remove();
+          checkAndHideHost();
+        }
       }
       return;
     }
@@ -293,11 +305,13 @@ export async function checkBlocking() {
       if (!chrome.runtime.lastError && resp && resp.unlocked) {
         wasPageEverAllowed = true;
         clearInterruptMode();
-        const root = hasExistingShadowRoot();
-        if (root) {
-          const bOverlay = root.getElementById('focus-blockscreen-overlay');
-          if (bOverlay) bOverlay.remove();
-          checkAndHideHost();
+        if (!isAIBlockedOnPage) {
+          const root = hasExistingShadowRoot();
+          if (root) {
+            const bOverlay = root.getElementById('focus-blockscreen-overlay');
+            if (bOverlay) bOverlay.remove();
+            checkAndHideHost();
+          }
         }
         return;
       }
@@ -405,8 +419,8 @@ export async function checkBlocking() {
         clearInterruptMode();
       }
 
-      // Safe cleanup if no overlay required
-      if (!needsOverlay) {
+      // Safe cleanup if no manual overlay required (preserve active AI1 blockscreen)
+      if (!needsOverlay && !isAIBlockedOnPage) {
         const root = hasExistingShadowRoot();
         if (root) {
           const bOverlay = root.getElementById('focus-blockscreen-overlay');
@@ -438,11 +452,16 @@ if (IS_EXTENSION) {
   // 1. Listen for background push notifications (webNavigation, tabs.onUpdated, pre-block warnings, Guardian AI)
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message && message.type === 'URL_CHANGED') {
+      if (window.location.href !== lastEvaluatedUrl) {
+        lastEvaluatedUrl = window.location.href;
+        isAIBlockedOnPage = false;
+      }
       checkBlocking();
       scheduleGuardianEvaluation(650);
     } else if (message && message.type === 'PRE_BLOCK_WARNING' && message.domain) {
       showPreBlockWarningToast(message.domain, message.secondsLeft);
     } else if (message && message.type === 'GUARDIAN_SHOW_GOAL_PROMPT') {
+      if (!isEligibleWebUrl(window.location.href)) return;
       showGoalPromptOverlay({
         reasonText: message.reasonText,
         defaultStrictMode: Boolean(message.defaultStrictMode),
@@ -450,6 +469,15 @@ if (IS_EXTENSION) {
     } else if (message && message.type === 'GUARDIAN_HIDE_GOAL_PROMPT') {
       hideGoalPromptOverlay();
     } else if (message && message.type === 'GUARDIAN_SHOW_BLOCK') {
+      // Navigation race guard: discard stale block for an older URL
+      if (message.targetUrl) {
+        const currentKey = normalizeGuardianUrl(window.location.href, getDomain());
+        const targetKey = normalizeGuardianUrl(message.targetUrl, getDomainFromUrl(message.targetUrl) || '');
+        if (currentKey !== targetKey) {
+          return;
+        }
+      }
+
       hideGoalPromptOverlay();
       isAIBlockedOnPage = true;
       const ctx = extractPageContext();
@@ -459,10 +487,11 @@ if (IS_EXTENSION) {
         verdict === 2
           ? 'Guardian AI needs a quick justification before allowing this page during your focus session.'
           : 'Guardian AI paused this page because it appears unrelated to your current focus goal.';
+      const resolvedReason = message.reason || defaultMsg;
 
       showBlockscreenOverlay(
         ctx.domain,
-        message.reason || defaultMsg,
+        resolvedReason,
         overlayType,
         'Focus Guardian AI',
         [],
@@ -479,6 +508,7 @@ if (IS_EXTENSION) {
               title: ctx.title,
               snippet: ctx.snippet,
               verdict,
+              reason: resolvedReason,
             });
           },
         }
@@ -498,10 +528,11 @@ if (IS_EXTENSION) {
     }
   });
 
-  // 2. Event-driven SPA URL change listeners (popstate, hashchange, custom history dispatch)
+  // 2. Event-driven SPA URL & meaningful title change listeners
   const onUrlChange = () => {
     if (window.location.href !== lastEvaluatedUrl) {
       lastEvaluatedUrl = window.location.href;
+      lastObservedTitle = (document.title || '').trim();
       isAIBlockedOnPage = false;
       checkBlocking();
       scheduleGuardianEvaluation(750);
@@ -510,6 +541,29 @@ if (IS_EXTENSION) {
 
   window.addEventListener('popstate', onUrlChange);
   window.addEventListener('hashchange', onUrlChange);
+
+  // Observe meaningful SPA title updates (e.g. YouTube/SPA views changing title after navigation)
+  let titleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  const attachTitleObserver = () => {
+    const titleEl = document.querySelector('title');
+    if (!titleEl) return;
+    const titleObserver = new MutationObserver(() => {
+      const nextTitle = (document.title || '').trim();
+      if (nextTitle && nextTitle !== lastObservedTitle) {
+        lastObservedTitle = nextTitle;
+        if (titleDebounceTimer) clearTimeout(titleDebounceTimer);
+        titleDebounceTimer = setTimeout(() => {
+          scheduleGuardianEvaluation(850);
+        }, 500);
+      }
+    });
+    titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', attachTitleObserver, { once: true });
+  } else {
+    attachTitleObserver();
+  }
 
   // Hook History API pushState and replaceState for instant zero-overhead SPA detection
   try {

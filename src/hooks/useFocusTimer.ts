@@ -57,17 +57,31 @@ export function useFocusTimer({
 
   // Load state from chrome storage
   useEffect(() => {
+    const syncPhaseFromSession = (session: FocusSession | undefined | null) => {
+      if (!session) return;
+      setFocusSession(session);
+      if (session.isActive) {
+        setIsBreak(Boolean(session.isBreak));
+        setCountdownPhase('ACTIVE');
+      } else {
+        setIsBreak(false);
+        setCountdownPhase(
+          session.remainingTime > 0 && session.remainingTime < session.duration ? 'PAUSED' : 'READY?'
+        );
+      }
+    };
+
     if (typeof chrome !== 'undefined' && chrome.storage) {
       chrome.storage.local.get([STORAGE_KEYS.FOCUS_SESSION], (result) => {
         if (result[STORAGE_KEYS.FOCUS_SESSION]) {
-          setFocusSession(result[STORAGE_KEYS.FOCUS_SESSION]);
+          syncPhaseFromSession(result[STORAGE_KEYS.FOCUS_SESSION] as FocusSession);
         }
         isFocusSessionLoaded.current = true;
       });
 
       const listener = (changes: any) => {
-        if (changes[STORAGE_KEYS.FOCUS_SESSION]) {
-          setFocusSession(changes[STORAGE_KEYS.FOCUS_SESSION].newValue);
+        if (changes[STORAGE_KEYS.FOCUS_SESSION]?.newValue) {
+          syncPhaseFromSession(changes[STORAGE_KEYS.FOCUS_SESSION].newValue as FocusSession);
         }
       };
       chrome.storage.onChanged.addListener(listener);
@@ -372,7 +386,9 @@ export function useFocusTimer({
       ...prev,
       isActive: false,
       remainingTime: prev.duration,
+      startTime: null,
       endTime: null,
+      sessionId: undefined,
       isBreak: false
     }));
     setIsBreak(false);

@@ -1,0 +1,292 @@
+PACKAGE.JSON AUDIT & DEPENDENCY ANALYSIS
+Generated: 2026-11-30
+Scope: Root /package.json & installed /package-lock.json
+
+================================================================================
+1. EXECUTIVE SUMMARY ("ARE ALL UPDATED? SAFE?")
+================================================================================
+- Are all dependencies up to date?
+  NO. Out of 27 unique packages in package.json (28 entries total due to a
+  duplicate "vite" entry), only 2 are on their latest version ("clsx" 2.1.1
+  and "ts-morph" 28.0.0). The other 25 packages have newer minor/patch or
+  major releases available.
+
+- Are they safe?
+  NO — `npm audit` reports 23 total vulnerabilities (3 Critical, 12 High,
+  5 Moderate, 3 Low), and `npm audit --omit=dev` still reports 20 (3 Critical,
+  11 High, 3 Moderate, 3 Low) partly because build tools (`vite`,
+  `@tailwindcss/vite`, `@vitejs/plugin-react`) and unused server/tooling
+  packages (`express`, `@google/genai`) are placed inside `dependencies`.
+
+  Practical Risk Assessment for This Chrome Extension / Vite Web App:
+  1. REAL RUNTIME EXPOSURE (Browser / Extension):
+     - `react-router-dom` (7.15.0 -> `react-router` <= 7.18.1): High/Moderate/Low
+       CVEs including open redirect via backslash in `<Link>`/`useNavigate`,
+       DoS in route matching, XSS/CSRF/SSR issues. Should be updated to 7.18.7+.
+     - `firebase` (12.11.0): Transitive deps `websocket-driver` (Critical via
+       `@firebase/database`), `@grpc/grpc-js` (High via Node gRPC in
+       `@firebase/firestore`), and `protobufjs` (Critical via `@grpc/proto-loader`)
+       are flagged in the lockfile, though this browser extension only imports
+       `firebase/app`, `firebase/auth`, `firebase/firestore`, and `firebase/ai`
+       (not `firebase/database` or Node gRPC). Updating `firebase` / running
+       `npm audit fix` clears or patches lockfile alerts.
+  2. DEV / BUILD-TIME EXPOSURE:
+     - `vite` (6.4.1): High/Moderate/Low vulnerabilities (<= 6.4.3) affecting
+       the local dev server WebSocket, `.map` path traversal, `fs.allow`/`fs.deny`,
+       and `launch-editor`. Fixed within v6 by updating to 6.4.6 (`npm audit fix`).
+     - `postcss`, `nanoid`, `source-map-js`, `picomatch`, `esbuild`, `@babel/core`,
+       `browserslist`, `baseline-browser-mapping`: Build/dev-tooling transitive
+       vulnerabilities only.
+  3. FALSE / UNUSED EXPOSURE (Dead Weight Causing Alerts):
+     - `express` (unused) brings `proxy-addr` (Critical), `body-parser` (High),
+       `path-to-regexp` (High), and `qs` (Moderate).
+     - `@google/genai` (unused; code uses `firebase/ai`) brings `protobufjs`
+       (Critical) and `ws` (High).
+     - `ts-morph` (unused) brings `@ts-morph/common`, `minimatch` (Moderate),
+       and `brace-expansion` (High).
+     - `autoprefixer` (unused with Tailwind v4 Vite plugin) brings `browserslist`
+       (High) and `postcss` (High).
+     - `tsx` (unused) brings `esbuild` 0.27.4 (Low).
+
+  Good news: All 23 vulnerabilities can be resolved without breaking major
+  upgrades by running `npm audit fix` (confirmed via `npm audit fix --dry-run`),
+  and removing unused packages eliminates the majority of the Critical/High tree
+  altogether.
+
+================================================================================
+2. STRUCTURAL & CONFIGURATION ISSUES IN package.json
+================================================================================
+1. Duplicate dependency:
+   - `"vite": "^6.2.0"` appears in BOTH `dependencies` (line 33) and
+     `devDependencies` (line 44). Keep it only in `devDependencies`.
+
+2. Build-only packages misplaced in `dependencies`:
+   - `@tailwindcss/vite` (`^4.1.14`)
+   - `@vitejs/plugin-react` (`^5.0.4`)
+   - `vite` (`^6.2.0`)
+   These are Vite build/dev plugins and belong in `devDependencies`.
+
+3. Worker-only packages duplicated at root:
+   - `dodopayments` (`^2.35.0`) and `itty-router` (`^5.0.23`) are only imported
+     in `/worker/index.ts`, which already has its own `/worker/package.json`
+     (`dodopayments: ^1.0.0`, `itty-router: ^5.0.1`).
+
+4. Unused packages present in root package.json:
+   - `dependencies`: `@google/genai`, `d3`, `dotenv`, `express`
+   - `devDependencies`: `@types/express`, `autoprefixer`, `ts-morph`, `tsx`
+   (Zero imports/usages found in `src/`, `public/`, `vite.config.ts`,
+   `build-extension.js`, `index.html`, or `translate.cjs`, and no `server.ts`
+   or `postcss.config.*` exists.)
+
+5. Implicit script dependency:
+   - `"build"` and `"build:dev"` run `npx esbuild src/content.ts ...`, but
+     `esbuild` is not explicitly declared in `devDependencies` (relies on
+     Vite's/tsx's transitive copy).
+
+6. Placeholder package metadata:
+   - `"name": "react-example"` and `"version": "0.0.0"` are still template
+     placeholders.
+
+================================================================================
+3. VERSION STATUS OF ALL 27 PACKAGES (INSTALLED vs WANTED vs LATEST)
+================================================================================
+Status legend:
+  - UP TO DATE : Installed matches latest
+  - PATCH/MINOR: Newer version within current semver range (safe `npm update`)
+  - MAJOR BEHIND: Newer major version exists (requires checking breaking changes)
+
+--- dependencies ---
+Package                Spec        Installed  Wanted   Latest   Status / Used?
+--------------------------------------------------------------------------------
+@google/genai          ^1.29.0     1.46.0     1.52.0   3.6.1    MAJOR BEHIND | UNUSED
+@tailwindcss/vite      ^4.1.14     4.2.2      4.3.5    4.3.5    PATCH/MINOR  | Used (move to devDeps)
+@vitejs/plugin-react   ^5.0.4      5.2.0      5.2.0    6.3.0    MAJOR BEHIND | Used (move to devDeps)
+clsx                   ^2.1.1      2.1.1      2.1.1    2.1.1    UP TO DATE   | Used (src/lib/utils.ts)
+d3                     ^7.9.0      7.9.0      7.9.2    7.9.2    PATCH/MINOR  | UNUSED
+dodopayments           ^2.35.0     2.35.0     2.63.1   2.63.1   PATCH/MINOR  | Worker-only (worker/index.ts)
+dotenv                 ^17.2.3     17.3.1     17.4.2   18.0.10  MAJOR BEHIND | UNUSED
+express                ^4.21.2     4.22.1     4.22.3   5.3.0    MAJOR BEHIND | UNUSED
+firebase               ^12.11.0    12.11.0    12.19.0  13.4.0   MAJOR BEHIND | Used (Auth, Firestore, AI)
+idb                    ^8.0.3      8.0.3      8.0.4    8.0.4    PATCH/MINOR  | Used (src/services/db.ts)
+itty-router            ^5.0.23     5.0.23     5.0.24   5.0.24   PATCH/MINOR  | Worker-only (worker/index.ts)
+lucide-react           ^0.546.0    0.546.0    0.546.0  1.84.0   MAJOR BEHIND | Used (UI icons)
+motion                 ^12.23.24   12.38.0    12.43.0  14.14.0  MAJOR BEHIND | Used (motion/react)
+react                  ^19.0.0     19.2.4     19.3.1   19.3.1   PATCH/MINOR  | Used
+react-dom              ^19.0.0     19.2.4     19.3.1   19.3.1   PATCH/MINOR  | Used
+react-router-dom       ^7.15.0     7.15.0     7.18.7   7.18.7   PATCH/MINOR  | Used (SECURITY FIX IN 7.18.7)
+recharts               ^3.8.0      3.8.0      3.11.3   3.11.3   PATCH/MINOR  | Used (UsageStats.tsx)
+tailwind-merge         ^3.5.0      3.5.0      3.7.1    3.7.1    PATCH/MINOR  | Used (src/lib/utils.ts)
+vite (DUPLICATE)       ^6.2.0      6.4.1      6.4.6    8.4.0    MAJOR BEHIND | Used (SECURITY FIX IN 6.4.6)
+
+--- devDependencies ---
+Package                Spec        Installed  Wanted   Latest   Status / Used?
+--------------------------------------------------------------------------------
+@types/chrome          ^0.1.39     0.1.39     0.1.43   0.3.9    MAJOR BEHIND | Used (Chrome ext APIs)
+@types/express         ^4.17.21    4.17.25    4.17.25  5.0.6    MAJOR BEHIND | UNUSED
+@types/node            ^22.14.0    22.19.15   22.20.7  26.6.11  MAJOR BEHIND | Used (Node 22 runtime matches 22.x)
+autoprefixer           ^10.4.21    10.4.27    10.7.1   10.7.1   PATCH/MINOR  | UNUSED (Tailwind v4 handles prefixing)
+tailwindcss            ^4.1.14     4.2.2      4.3.5    4.3.5    PATCH/MINOR  | Used (src/index.css)
+ts-morph               ^28.0.0     28.0.0     28.0.0   28.0.0   UP TO DATE   | UNUSED
+tsx                    ^4.21.0     4.21.0     4.23.15  4.23.15  PATCH/MINOR  | UNUSED
+typescript             ~5.8.2      5.8.3      5.8.3    7.0.2    MAJOR BEHIND | Used (intentionally ~5.8.x)
+vite (DUPLICATE)       ^6.2.0      6.4.1      6.4.6    8.4.0    MAJOR BEHIND | Used (SECURITY FIX IN 6.4.6)
+
+Note on Major Updates:
+- Do NOT blindly jump `typescript` to 7.0.2, `vite` to 8.4.0, `@vitejs/plugin-react`
+  to 6.3.0, `firebase` to 13.4.0, `lucide-react` to 1.84.0, or `motion` to 14.14.0
+  without testing for breaking changes (and `@types/node` 22.x intentionally
+  matches the environment's Node v22.23.5 runtime).
+
+================================================================================
+4. FULL SECURITY AUDIT BREAKDOWN (`npm audit`: 23 VULNERABILITIES)
+================================================================================
+Summary: 3 Critical, 12 High, 5 Moderate, 3 Low (all 23 fixable via `npm audit fix`)
+
+--- CRITICAL (3) ---
+1. protobufjs (installed 7.5.4; vulnerable <= 7.6.4)
+   - Parent chain: `@google/genai` -> `protobufjs@^7.5.4`;
+     `firebase` -> `@firebase/firestore` -> `@grpc/proto-loader` -> `protobufjs@^7.2.5`
+   - Issues: Arbitrary code execution (<7.5.5, GHSA-xq3m-2v4x-88gg), plus
+     multiple High/Moderate prototype injection, code generation, and DoS CVEs.
+   - Exposure: `@google/genai` is unused; `@grpc/proto-loader` is Firestore's
+     Node gRPC transport (not bundled for browser extension runtime).
+
+2. proxy-addr (installed 2.0.7; vulnerable 1.1.0 - 2.0.7)
+   - Parent chain: `express` -> `proxy-addr@~2.0.7`
+   - Issue: IP spoofing via IPv4-mapped IPv6 trust subnet (GHSA-jqcg-44mw-7w3h).
+   - Exposure: None — `express` is completely unused.
+
+3. websocket-driver (installed 0.7.4; vulnerable <= 0.7.4)
+   - Parent chain: `firebase` -> `@firebase/database` -> `faye-websocket` ->
+     `websocket-driver@>=0.5.1`
+   - Issues: Message corruption via protocol length headers (GHSA-xv26-6w52-cph6)
+     and compression resource limit bypass (GHSA-mp7j-qc5w-4988).
+   - Exposure: Minimal/None — codebase does not import `firebase/database`.
+
+--- HIGH (12) ---
+4. vite [DIRECT] (installed 6.4.1; vulnerable <= 6.4.3)
+   - Issues: Arbitrary file read via dev server WebSocket (GHSA-p9ff-h696-f583),
+     `launch-editor` Windows command/bypass issues, path traversal in `.map`
+     handling, `server.fs.allow`/`server.fs.deny` bypasses, custom middleware XSS.
+   - Exposure: Dev/build environment (`vite` dev server). Fixed in 6.4.6.
+
+5. react-router (via DIRECT `react-router-dom` 7.15.0; vulnerable 6.0.0 - 7.18.1)
+   - Issues: Unauthenticated DoS via route matching, RSC mode CSRF bypass,
+     open redirect via backslash in `<Link>` / `useNavigate`, XSS in
+     RSCErrorHandler, constructor injection in `deserializeErrors()`, CSRF.
+   - Exposure: ACTIVE RUNTIME (bundled into extension/web app). Fixed in 7.18.7.
+
+6. @grpc/grpc-js (installed 1.9.15; vulnerable <= 1.13.5)
+   - Parent chain: `firebase` -> `@firebase/firestore` -> `@grpc/grpc-js@~1.9.0`
+   - Issues: Server/client crashes on malformed requests/compression, auth context
+     cert issue.
+   - Exposure: Node-only gRPC transport inside `@firebase/firestore`.
+
+7. body-parser (installed 1.20.4; vulnerable <= 1.20.8)
+   - Parent chain: `express` -> `body-parser@~1.20.3`
+   - Issues: DoS via trailing bytes after compressed body / invalid limit value.
+   - Exposure: None (`express` unused).
+
+8. path-to-regexp (installed 0.1.12; vulnerable < 0.1.13)
+   - Parent chain: `express` -> `path-to-regexp@~0.1.12`
+   - Issue: ReDoS via multiple route parameters.
+   - Exposure: None (`express` unused).
+
+9. brace-expansion (installed 5.0.6; vulnerable 3.0.0 - 5.0.11)
+   - Parent chain: `ts-morph` -> `@ts-morph/common` -> `minimatch` -> `brace-expansion@^5.0.5`
+   - Issues: Multiple CPU/memory/stack-exhaustion DoS CVEs.
+   - Exposure: None (`ts-morph` unused).
+
+10. browserslist (installed 4.28.1; vulnerable <= 4.28.6)
+    - Parent chain: `autoprefixer` / `update-browserslist-db` / `@babel/helper-compilation-targets`
+    - Issues: Unbounded memory growth (OOM) and crash/prototype write via untrusted
+      custom stats.
+    - Exposure: Build-time only (`autoprefixer` unused; `@babel/core` via Vite React plugin).
+
+11. nanoid (installed 3.3.11; vulnerable <= 3.3.17)
+    - Parent chain: `postcss` -> `nanoid@^3.3.11`
+    - Issues: Infinite loop on zero/negative size, integer overflow.
+    - Exposure: Build-time CSS processing only.
+
+12. picomatch (installed 4.0.3; vulnerable 4.0.0 - 4.0.3)
+    - Parent chain: `vite` -> `picomatch@^4.0.2` (and `fdir`, `tinyglobby`)
+    - Issues: ReDoS via extglob quantifiers; POSIX class glob method injection.
+    - Exposure: Build/dev-time file matching only.
+
+13. postcss (installed 8.5.8; vulnerable <= 8.5.22)
+    - Parent chain: `vite` -> `postcss@^8.5.3` (and `autoprefixer`)
+    - Issues: Arbitrary file read / path traversal via `sourceMappingURL`, XSS in
+      stringify output.
+    - Exposure: Build-time CSS processing only.
+
+14. source-map-js (installed 1.2.1; vulnerable 1.0.0 - 1.2.1)
+    - Parent chain: `postcss` -> `source-map-js@^1.2.1`; `@tailwindcss/node` -> `source-map-js@^1.2.1`
+    - Issue: Event-loop DoS via indexed source-map section offsets.
+    - Exposure: Build-time CSS processing only.
+
+15. ws (installed 8.19.0; vulnerable 8.0.0 - 8.20.1)
+    - Parent chain: `@google/genai` -> `ws@^8.18.0`
+    - Issues: Memory exhaustion DoS and uninitialized memory disclosure.
+    - Exposure: None (`@google/genai` unused).
+
+--- MODERATE (5) ---
+16. @protobufjs/utf8 (installed 1.1.0; vulnerable <= 1.1.0)
+    - Parent chain: `protobufjs` -> `@protobufjs/utf8@^1.1.0`
+    - Issue: Overlong UTF-8 decoding.
+
+17. @ts-morph/common (installed 0.29.0; vulnerable 0.19.0 - 0.29.0)
+    - Parent chain: `ts-morph` -> `@ts-morph/common@~0.29.0`
+    - Issue: Depends on vulnerable `minimatch` (unused).
+
+18. baseline-browser-mapping (installed 2.10.9; vulnerable >= 2.0.0 < 2.11.0)
+    - Parent chain: `browserslist` -> `baseline-browser-mapping@^2.9.0`
+    - Issue: DoS / process termination on invalid input (build-time only).
+
+19. minimatch (installed 10.2.5; vulnerable 7.0.0 - 11.0.0)
+    - Parent chain: `ts-morph` -> `@ts-morph/common` -> `minimatch@^10.0.1`
+    - Issue: ReDoS / globparts amplification (`ts-morph` unused).
+
+20. qs (installed 6.14.2; vulnerable 2.2.5 - 6.16.0)
+    - Parent chain: `express` / `body-parser` -> `qs@~6.14.0`
+    - Issues: Multiple DoS and array-limit bypass CVEs (`express` unused).
+
+--- LOW (3) ---
+21. @babel/core (installed 7.29.0; vulnerable <= 7.29.0)
+    - Parent chain: `@vitejs/plugin-react` -> `@babel/core@^7.29.0`
+    - Issue: Arbitrary file read via `sourceMappingURL` comment (build/dev only).
+
+22. esbuild (installed 0.27.4 via `tsx`; vulnerable 0.27.3 - 0.28.0)
+    - Parent chain: `tsx` -> `esbuild@~0.27.0` (`vite` uses `0.25.12`)
+    - Issue: Arbitrary file read on Windows dev server (`tsx` unused).
+
+23. react-router-dom [DIRECT] (installed 7.15.0; vulnerable 7.12.0-pre.0 - 7.15.0)
+    - Pulls in vulnerable `react-router` (see #5 above; fixed in 7.18.7).
+
+================================================================================
+5. RECOMMENDED SAFE ACTION PLAN (NO BREAKING CHANGES)
+================================================================================
+Step 1 — Fix all 23 security advisories & safe in-range updates:
+  Run `npm audit fix` (updates `vite` to 6.4.6, `react-router-dom` to 7.18.7,
+  and all lockfile transitive dependencies without semver-major changes).
+  Optionally run `npm update` afterwards to pick up remaining safe patch/minor
+  updates (`react`/`react-dom` 19.3.1, `firebase` 12.19.0, `motion` 12.43.0,
+  `recharts` 3.11.3, `tailwindcss` 4.3.5, `tailwind-merge` 3.7.1, `idb` 8.0.4).
+
+Step 2 — Clean up package.json structure & remove unused packages:
+  - Remove duplicate `"vite"` from `dependencies` and move `@tailwindcss/vite`
+    and `@vitejs/plugin-react` from `dependencies` to `devDependencies`.
+  - Add `"esbuild"` explicitly to `devDependencies` (since `build` and
+    `build:dev` invoke `npx esbuild ...`).
+  - Remove unused packages from root `package.json`:
+      `npm uninstall @google/genai d3 dotenv express @types/express autoprefixer ts-morph tsx`
+  - Remove worker-only packages from root `package.json` (kept in `worker/package.json`):
+      `npm uninstall dodopayments itty-router`
+    (Verify `/worker` builds/deploys using `worker/package.json` first, and
+    align `worker/package.json` `dodopayments` version if v2 APIs are used.)
+  - Update `"name"` and `"version"` from `"react-example"` / `"0.0.0"` to the
+    actual extension name/version.
+
+Step 3 — Evaluate major upgrades separately (only if needed):
+  - Test major upgrades (`vite` 8, `@vitejs/plugin-react` 6, `firebase` 13,
+    `lucide-react` 1.x, `motion` 14, `typescript` 7) in an isolated branch,
+    because they may introduce breaking API or config changes.

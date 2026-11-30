@@ -1,0 +1,603 @@
+import {
+  getAI,
+  getGenerativeModel,
+  GoogleAIBackend,
+  VertexAIBackend,
+  InferenceMode,
+  type AI,
+  type Content,
+  type GenerationConfig,
+  type GenerativeModel,
+  type Part,
+  type UsageMetadata,
+} from 'firebase/ai';
+import { app } from '../firebase';
+import { ensureAppCheckInitialized, getAppCheckStatus } from './appCheck';
+import {
+  getAIRoleConfig,
+  getConfiguredBackend,
+  getConfiguredVertexLocation,
+} from './config';
+import {
+  checkOnDeviceAvailability,
+  getLocalModelDiagnostics,
+  initializeLocalModel,
+} from './localModel';
+import {
+  AIServiceError,
+  type AIBackendKind,
+  type AICloudModel,
+  type AIGenerateRequest,
+  type AIGenerateResult,
+  type AIGenerateStreamCallbacks,
+  type AIGenerationConfig,
+  type AIInferencePreference,
+  type AIUsageMetadata,
+  type OnDeviceStatus,
+} from './types';
+
+const aiClients = new Map<string, AI>();
+const modelCache = new Map<string, GenerativeModel>();
+const MAX_MODEL_CACHE_SIZE = 24;
+
+function getOrCreateAIClient(backendKind: AIBackendKind): AI {
+  ensureAppCheckInitialized(app);
+
+  const location = backendKind === 'vertex_ai' ? getConfiguredVertexLocation() : '';
+  const cacheKey = `${backendKind}::${location}`;
+  const existing = aiClients.get(cacheKey);
+  if (existing) return existing;
+
+  const backend =
+    backendKind === 'vertex_ai'
+      ? new VertexAIBackend(location)
+      : new GoogleAIBackend();
+
+  const client = getAI(app, { backend });
+  aiClients.set(cacheKey, client);
+  return client;
+}
+
+export function mapInferencePreference(
+  pref: AIInferencePreference = 'prefer_on_device'
+): InferenceMode {
+  switch (pref) {
+    case 'only_on_device':
+      return InferenceMode.ONLY_ON_DEVICE;
+    case 'only_in_cloud':
+      return InferenceMode.ONLY_IN_CLOUD;
+    case 'prefer_in_cloud':
+      return InferenceMode.PREFER_IN_CLOUD;
+    case 'prefer_on_device':
+    default:
+      return InferenceMode.PREFER_ON_DEVICE;
+  }
+}
+
+function buildSDKGenerationConfig(
+  merged: AIGenerationConfig,
+  responseMode?: 'text' | 'json'
+): GenerationConfig {
+  const cfg: GenerationConfig = {};
+  if (merged.temperature !== undefined) cfg.temperature = merged.temperature;
+  if (merged.maxOutputTokens !== undefined) cfg.maxOutputTokens = merged.maxOutputTokens;
+  if (merged.topP !== undefined) cfg.topP = merged.topP;
+  if (merged.topK !== undefined) cfg.topK = merged.topK;
+  if (merged.stopSequences !== undefined) cfg.stopSequences = merged.stopSequences;
+  if (merged.responseSchema !== undefined) cfg.responseSchema = merged.responseSchema;
+  if (merged.responseJsonSchema !== undefined) cfg.responseJsonSchema = merged.responseJsonSchema;
+
+  if (responseMode === 'json' || merged.responseMimeType === 'application/json') {
+    cfg.responseMimeType = 'application/json';
+  } else if (merged.responseMimeType) {
+    cfg.responseMimeType = merged.responseMimeType;
+  }
+  return cfg;
+}
+
+function buildModelCacheKey(parts: unknown[]): string {
+  return JSON.stringify(parts, (_key, val) => {
+    if (typeof val === 'function') return '[fn]';
+    return val;
+  });
+}
+
+function getOrCreateGenerativeModel(params: {
+  backend: AIBackendKind;
+  inferenceMode: AIInferencePreference;
+  cloudModel: AICloudModel;
+  role: string;
+  systemInstruction?: string;
+  generationConfig: GenerationConfig;
+  tools?: AIGenerateRequest['tools'];
+  onDeviceTemperature?: number;
+  onDeviceTopK?: number;
+}): GenerativeModel {
+  const {
+    backend,
+    inferenceMode,
+    cloudModel,
+    role,
+    systemInstruction,
+    generationConfig,
+    tools,
+    onDeviceTemperature,
+    onDeviceTopK,
+  } = params;
+
+  const key = buildModelCacheKey([
+    backend,
+    inferenceMode,
+    cloudModel,
+    role,
+    systemInstruction || '',
+    generationConfig,
+    tools?.map((t) => t.name) || [],
+    onDeviceTemperature,
+    onDeviceTopK,
+  ]);
+
+  const cached = modelCache.get(key);
+  if (cached) return cached;
+
+  const ai = getOrCreateAIClient(backend);
+  const sdkMode = mapInferencePreference(inferenceMode);
+
+  const model = getGenerativeModel(ai, {
+    mode: sdkMode,
+    inCloudParams: {
+      model: cloudModel,
+      ...(systemInstruction ? { systemInstruction } : {}),
+      ...(tools && tools.length > 0 ? { tools: [{ functionDeclarations: tools }] } : {}),
+      generationConfig,
+    },
+    onDeviceParams: {
+      createOptions: {
+        ...(systemInstruction
+          ? {
+              initialPrompts: [
+                { role: 'system', content: [{ type: 'text', value: systemInstruction }] },
+              ],
+            }
+          : {}),
+        ...(onDeviceTemperature !== undefined ? { temperature: onDeviceTemperature } : {}),
+        ...(onDeviceTopK !== undefined ? { topK: onDeviceTopK } : {}),
+      },
+    },
+  });
+
+  if (modelCache.size >= MAX_MODEL_CACHE_SIZE) {
+    const oldestKey = modelCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      modelCache.delete(oldestKey);
+    }
+  }
+  modelCache.set(key, model);
+  return model;
+}
+
+function buildContents(request: AIGenerateRequest): Content[] {
+  if (request.contents && request.contents.length > 0) {
+    return request.contents;
+  }
+
+  const contents: Content[] = [];
+  if (request.messages && request.messages.length > 0) {
+    for (const msg of request.messages) {
+      if (msg.content) {
+        contents.push(msg.content);
+        continue;
+      }
+      const sdkRole = msg.role === 'assistant' ? 'model' : msg.role;
+      contents.push({
+        role: sdkRole,
+        parts: [{ text: msg.text || '' }],
+      });
+    }
+  }
+
+  if (request.prompt && request.prompt.trim().length > 0) {
+    contents.push({
+      role: 'user',
+      parts: [{ text: request.prompt }],
+    });
+  }
+
+  if (contents.length === 0) {
+    throw new AIServiceError(
+      'INVALID_REQUEST',
+      'AI request must provide non-empty prompt, messages, or contents.',
+      { role: request.role }
+    );
+  }
+
+  return contents;
+}
+
+function mapUsageMetadata(usage?: UsageMetadata): AIUsageMetadata | undefined {
+  if (!usage) return undefined;
+  return {
+    promptTokens: usage.promptTokenCount,
+    candidatesTokens: usage.candidatesTokenCount,
+    totalTokens: usage.totalTokenCount,
+    thoughtsTokens: usage.thoughtsTokenCount,
+    cachedTokens: usage.cachedContentTokenCount,
+  };
+}
+
+function extractResponseSource(response: unknown): 'on_device' | 'in_cloud' {
+  const src = (response as any)?.inferenceSource;
+  return src === 'on_device' ? 'on_device' : 'in_cloud';
+}
+
+function parseJsonSafely<T>(rawText: string): T | undefined {
+  const trimmed = rawText.trim();
+  if (!trimmed) return undefined;
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(unfenced) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeError(err: unknown, role?: string): AIServiceError {
+  if (err instanceof AIServiceError) return err;
+  const message = err instanceof Error ? err.message : String(err);
+  const lower = message.toLowerCase();
+
+  if (lower.includes('timeout')) {
+    return new AIServiceError('TIMEOUT', message, { role, cause: err });
+  }
+  if (lower.includes('app check') || lower.includes('appcheck') || lower.includes('401') || lower.includes('403')) {
+    return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err });
+  }
+  if (lower.includes('network') || lower.includes('failed to fetch') || lower.includes('offline')) {
+    return new AIServiceError('NETWORK', message, { role, cause: err });
+  }
+  if (lower.includes('unavailable') || lower.includes('api_not_enabled') || lower.includes('not available')) {
+    return new AIServiceError('UNAVAILABLE', message, { role, cause: err });
+  }
+  return new AIServiceError('UNKNOWN', message, { role, cause: err });
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'object' && (err as any).name === 'AbortError') return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.toLowerCase().includes('aborted');
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const err = new Error('Generation aborted by user');
+    err.name = 'AbortError';
+    throw err;
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new AIServiceError('TIMEOUT', `${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function resolveRequestParams(request: AIGenerateRequest) {
+  const roleCfg = getAIRoleConfig(request.role);
+  const inferenceMode = request.inferenceMode || roleCfg.defaultInferenceMode;
+  const cloudModel = request.cloudModel || roleCfg.defaultCloudModel;
+  const backend = request.backend || getConfiguredBackend();
+  const systemInstruction = request.systemInstruction ?? roleCfg.defaultSystemInstruction;
+  const timeoutMs = request.timeoutMs ?? roleCfg.defaultTimeoutMs;
+
+  const mergedGenConfig: AIGenerationConfig = {
+    ...(roleCfg.defaultGenerationConfig || {}),
+    ...(request.generationConfig || {}),
+  };
+  const sdkGenConfig = buildSDKGenerationConfig(mergedGenConfig, request.responseMode);
+
+  return {
+    roleCfg,
+    inferenceMode,
+    cloudModel,
+    backend,
+    systemInstruction,
+    timeoutMs,
+    sdkGenConfig,
+  };
+}
+
+/**
+ * Centralized, role-agnostic AI service supporting both on-device Gemini Nano (Chrome Prompt API)
+ * and cloud Gemini (Firebase AI Logic: Gemini Developer API or Vertex AI) with unified routing,
+ * App Check setup, model caching, timeouts, and resilient fallback.
+ */
+export const aiService = {
+  async generate<TJson = unknown>(
+    request: AIGenerateRequest
+  ): Promise<AIGenerateResult<TJson>> {
+    const start = Date.now();
+    throwIfAborted(request.signal);
+    const resolved = resolveRequestParams(request);
+    const contents = buildContents(request);
+
+    const runWithMode = async (mode: AIInferencePreference) => {
+      throwIfAborted(request.signal);
+      const model = getOrCreateGenerativeModel({
+        backend: resolved.backend,
+        inferenceMode: mode,
+        cloudModel: resolved.cloudModel,
+        role: request.role,
+        systemInstruction: resolved.systemInstruction,
+        generationConfig: resolved.sdkGenConfig,
+        tools: request.tools,
+        onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
+        onDeviceTopK: resolved.roleCfg.onDeviceTopK,
+      });
+
+      const result = await withTimeout(
+        model.generateContent({ contents }),
+        resolved.timeoutMs,
+        `AI generate (${request.role})`
+      );
+      throwIfAborted(request.signal);
+      return result.response;
+    };
+
+    let response: any;
+    let fallbackUsed = false;
+    let fallbackReason: string | undefined;
+
+    try {
+      response = await runWithMode(resolved.inferenceMode);
+    } catch (primaryErr) {
+      if (isAbortError(primaryErr)) throw primaryErr;
+      const primaryNormalized = normalizeError(primaryErr, request.role);
+
+      // Resilient fallback: Firebase AI Logic's callCloudOrDevice does not catch
+      // runtime errors/timeouts from on-device Prompt API calls in PREFER_ON_DEVICE mode.
+      if (resolved.inferenceMode === 'prefer_on_device') {
+        fallbackUsed = true;
+        fallbackReason = primaryNormalized.message;
+        console.warn(
+          `[AI] On-device inference failed for role "${request.role}", falling back to cloud:`,
+          fallbackReason
+        );
+        try {
+          response = await runWithMode('only_in_cloud');
+        } catch (fallbackErr) {
+          if (isAbortError(fallbackErr)) throw fallbackErr;
+          throw normalizeError(fallbackErr, request.role);
+        }
+      } else if (resolved.inferenceMode === 'prefer_in_cloud') {
+        const nanoStatus = await checkOnDeviceAvailability();
+        if (nanoStatus === 'available') {
+          fallbackUsed = true;
+          fallbackReason = primaryNormalized.message;
+          console.warn(
+            `[AI] Cloud inference failed for role "${request.role}", falling back to on-device Nano:`,
+            fallbackReason
+          );
+          try {
+            response = await runWithMode('only_on_device');
+          } catch (fallbackErr) {
+            if (isAbortError(fallbackErr)) throw fallbackErr;
+            throw normalizeError(fallbackErr, request.role);
+          }
+        } else {
+          throw primaryNormalized;
+        }
+      } else {
+        throw primaryNormalized;
+      }
+    }
+
+    let text = '';
+    try {
+      text = response.text() || '';
+    } catch {
+      text = '';
+    }
+
+    const source = extractResponseSource(response);
+    const parsedJson =
+      request.responseMode === 'json' ||
+      resolved.sdkGenConfig.responseMimeType === 'application/json'
+        ? parseJsonSafely<TJson>(text)
+        : undefined;
+
+    return {
+      text,
+      parsedJson,
+      source,
+      role: request.role,
+      model: source === 'on_device' ? 'gemini-nano' : resolved.cloudModel,
+      backend: resolved.backend,
+      latencyMs: Date.now() - start,
+      usage: mapUsageMetadata(response?.usageMetadata),
+      fallbackUsed,
+      fallbackReason,
+      rawResponse: response,
+    };
+  },
+
+  async generateStream<TJson = unknown>(
+    request: AIGenerateRequest,
+    callbacks?: AIGenerateStreamCallbacks
+  ): Promise<AIGenerateResult<TJson>> {
+    const start = Date.now();
+    throwIfAborted(request.signal);
+    const resolved = resolveRequestParams(request);
+    const contents = buildContents(request);
+
+    const runStreamWithMode = async (mode: AIInferencePreference) => {
+      throwIfAborted(request.signal);
+      const model = getOrCreateGenerativeModel({
+        backend: resolved.backend,
+        inferenceMode: mode,
+        cloudModel: resolved.cloudModel,
+        role: request.role,
+        systemInstruction: resolved.systemInstruction,
+        generationConfig: resolved.sdkGenConfig,
+        tools: request.tools,
+        onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
+        onDeviceTopK: resolved.roleCfg.onDeviceTopK,
+      });
+
+      const streamResult = await withTimeout(
+        model.generateContentStream({ contents }),
+        resolved.timeoutMs,
+        `AI stream init (${request.role})`
+      );
+
+      let accumulated = '';
+      for await (const chunk of streamResult.stream) {
+        throwIfAborted(request.signal);
+        let delta = '';
+        try {
+          delta = chunk.text() || '';
+        } catch {
+          delta = '';
+        }
+        if (delta) {
+          accumulated += delta;
+          callbacks?.onChunk?.(delta, accumulated);
+        }
+      }
+
+      throwIfAborted(request.signal);
+      const aggregated = await withTimeout(
+        streamResult.response,
+        resolved.timeoutMs,
+        `AI stream response (${request.role})`
+      );
+      return { aggregated, accumulated };
+    };
+
+    let aggregated: any;
+    let accumulated = '';
+    let fallbackUsed = false;
+    let fallbackReason: string | undefined;
+
+    try {
+      const res = await runStreamWithMode(resolved.inferenceMode);
+      aggregated = res.aggregated;
+      accumulated = res.accumulated;
+    } catch (primaryErr) {
+      if (isAbortError(primaryErr) || request.signal?.aborted) {
+        throw primaryErr;
+      }
+      const primaryNormalized = normalizeError(primaryErr, request.role);
+
+      if (resolved.inferenceMode === 'prefer_on_device' && !accumulated) {
+        fallbackUsed = true;
+        fallbackReason = primaryNormalized.message;
+        callbacks?.onFallback?.(fallbackReason, 'in_cloud');
+        console.warn(
+          `[AI] On-device stream failed for role "${request.role}", falling back to cloud:`,
+          fallbackReason
+        );
+        try {
+          const res = await runStreamWithMode('only_in_cloud');
+          aggregated = res.aggregated;
+          accumulated = res.accumulated;
+        } catch (fallbackErr) {
+          if (isAbortError(fallbackErr) || request.signal?.aborted) throw fallbackErr;
+          throw normalizeError(fallbackErr, request.role);
+        }
+      } else if (resolved.inferenceMode === 'prefer_in_cloud' && !accumulated) {
+        const nanoStatus = await checkOnDeviceAvailability();
+        if (nanoStatus === 'available') {
+          fallbackUsed = true;
+          fallbackReason = primaryNormalized.message;
+          callbacks?.onFallback?.(fallbackReason, 'on_device');
+          console.warn(
+            `[AI] Cloud stream failed for role "${request.role}", falling back to on-device Nano:`,
+            fallbackReason
+          );
+          try {
+            const res = await runStreamWithMode('only_on_device');
+            aggregated = res.aggregated;
+            accumulated = res.accumulated;
+          } catch (fallbackErr) {
+            if (isAbortError(fallbackErr) || request.signal?.aborted) throw fallbackErr;
+            throw normalizeError(fallbackErr, request.role);
+          }
+        } else {
+          throw primaryNormalized;
+        }
+      } else {
+        throw primaryNormalized;
+      }
+    }
+
+    let finalText = accumulated;
+    if (!finalText) {
+      try {
+        finalText = aggregated.text() || '';
+      } catch {
+        finalText = '';
+      }
+    }
+
+    const source = extractResponseSource(aggregated);
+    const parsedJson =
+      request.responseMode === 'json' ||
+      resolved.sdkGenConfig.responseMimeType === 'application/json'
+        ? parseJsonSafely<TJson>(finalText)
+        : undefined;
+
+    return {
+      text: finalText,
+      parsedJson,
+      source,
+      role: request.role,
+      model: source === 'on_device' ? 'gemini-nano' : resolved.cloudModel,
+      backend: resolved.backend,
+      latencyMs: Date.now() - start,
+      usage: mapUsageMetadata(aggregated?.usageMetadata),
+      fallbackUsed,
+      fallbackReason,
+      rawResponse: aggregated,
+    };
+  },
+
+  async checkAvailability(): Promise<OnDeviceStatus> {
+    return checkOnDeviceAvailability();
+  },
+
+  async warmUpLocalModel(onProgress?: (progress0To1: number) => void): Promise<OnDeviceStatus> {
+    return initializeLocalModel(onProgress);
+  },
+
+  clearModelCache(): void {
+    modelCache.clear();
+  },
+
+  async getStatus() {
+    ensureAppCheckInitialized(app);
+    const local = await getLocalModelDiagnostics();
+    return {
+      backend: getConfiguredBackend(),
+      appCheck: getAppCheckStatus(),
+      localModel: local,
+      cachedModelsCount: modelCache.size,
+    };
+  },
+};
+
+export type { Part, Content };

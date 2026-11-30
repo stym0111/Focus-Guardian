@@ -16,6 +16,8 @@ export const ALARMS = {
   SYNC_SERVER: 'sync-server',
   USAGE_HEARTBEAT: 'usage-heartbeat',
   FOCUS_TIMER: 'focus-timer',
+  GUARDIAN_PERIODIC_CHECK: 'guardian-periodic-check',
+  GUARDIAN_SESSION_END: 'guardian-session-end',
 };
 
 export const STORAGE_KEYS = {
@@ -42,6 +44,12 @@ export const STORAGE_KEYS = {
   SOUND_VOLUME: 'soundVolume',
   IS_VOICE_ENABLED: 'isVoiceEnabled',
   VOICE_URI: 'voiceURI',
+  GUARDIAN_SESSION: 'guardianSession',
+  GUARDIAN_VERDICTS: 'guardianVerdicts',
+  GUARDIAN_PENDING_APPEAL: 'guardianPendingAppeal',
+  GUARDIAN_CHAT_HISTORY: 'guardianChatHistory',
+  GUARDIAN_CHAT_THREADS: 'guardianChatThreads',
+  GUARDIAN_ACTIVE_THREAD_ID: 'guardianActiveThreadId',
 };
 
 export const INITIAL_SITES = [

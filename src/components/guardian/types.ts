@@ -1,3 +1,5 @@
+import type { GuardianAppealContext } from '../../types';
+
 export type GuardianMode = 'balanced' | 'strict' | 'gentle';
 
 export type MessageRole = 'user' | 'assistant';
@@ -25,6 +27,10 @@ export interface GuardianActionCard {
   secondaryLabel?: string;
   status: ActionCardStatus;
   goalText?: string;
+  pendingTool?: {
+    name: string;
+    args: Record<string, any>;
+  };
 }
 
 export interface ChatMessage {
@@ -33,6 +39,8 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   status?: 'streaming' | 'complete' | 'stopped';
+  error?: boolean;
+  source?: 'on_device' | 'in_cloud';
   contextAttachment?: ContextAttachment;
   actionCard?: GuardianActionCard;
   feedback?: 'up' | 'down' | null;
@@ -45,6 +53,8 @@ export interface ChatThread {
   updatedAt: number;
   mode: GuardianMode;
   pinnedGoal?: string;
+  rollingSummary?: string;
+  pendingAppeal?: GuardianAppealContext | null;
   messages: ChatMessage[];
 }
 

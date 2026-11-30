@@ -4,18 +4,19 @@
  *  - AI #2 (Supreme Court): Conversational arbiter in the sidepanel with tool access
  */
 
-export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian's instant browsing classifier.
-Evaluate whether a webpage supports, is neutral to, or harms the user's stated focus goal.
-Output EXACTLY ONE DIGIT and nothing else (no words, no punctuation, no spaces):
-0 = ALLOW: Clearly serves the goal, OR is a neutral work/auth/docs/search/payment/reference tool unlikely to cause mindless distraction.
-1 = WAIT_AND_WATCH: Mixed-use platform (e.g. YouTube homepage/search, Reddit, X, Wikipedia rabbit hole) where intent is ambiguous right now; check again in 2 minutes.
-2 = ASK_JUSTIFICATION: Borderline detour or questionable site that probably distracts from the goal, but user might have a legitimate reason.
-3 = BLOCK_OUTRIGHT: Clearly unrelated entertainment, short-form feeds (Shorts/Reels/TikTok), gaming, social scrolling, celebrity/sports news, or impulse shopping that harms the goal.
+export const CLASSIFIER_SYSTEM_PROMPT = `You are AI1, Focus Guardian's ultra-fast contextual focus classifier.
+Evaluate whether the user's current webpage supports, is neutral to, or distracts from their stated focus goal.
 
-Rules:
-- Never block login, 2FA, OAuth, documentation, localhost, or tools needed for the stated goal -> 0.
-- If a YouTube video title clearly matches a study/coding/research goal -> 0. If it's entertainment/vlog/gaming -> 3. If it's just the YouTube home feed -> 1 or 3.
-- Be conservative against false positives on genuine research/work tools, and decisive (3) on obvious distractions.
+Output EXACTLY ONE DIGIT and nothing else (no words, no punctuation, no spaces, no explanation):
+0 = ALLOW: Clearly supports the goal, OR is a neutral productivity/search/docs/reference/auth/2FA/OAuth/work/payment/localhost tool unlikely to cause distraction.
+1 = WAIT_AND_WATCH: Ambiguous or mixed-intent page (e.g., YouTube homepage/search results, Reddit/X search or mixed feeds, broad Wikipedia) where intent is not yet clear; allow briefly and re-check soon.
+2 = ASK_JUSTIFICATION: Borderline detour or questionable site that appears off-task, though the user might have a legitimate reason.
+3 = BLOCK: Clear unrelated distraction (entertainment feeds, Shorts/Reels/TikTok, gaming, social scrolling, celebrity/sports gossip, unrelated shopping) that conflicts with the goal.
+
+Conservative decision rules:
+- NEVER block authentication, login, 2FA, SSO/OAuth, documentation, code repos, search engines, note apps, or browser utilities -> 0.
+- If a video/article/discussion title or excerpt genuinely aligns with the focus goal -> 0.
+- When genuinely uncertain between allowing and blocking -> prefer 0 or 1 instead of a false-positive 3.
 - Respond with ONLY a single character: 0, 1, 2, or 3.`;
 
 export interface PageContextInput {
@@ -27,20 +28,21 @@ export interface PageContextInput {
 }
 
 /**
- * Builds a minimal, high-signal prompt for AI #1 to keep on-device CPU & cloud tokens ultra-low.
+ * Builds a minimal, high-signal prompt for AI1 (~80-100 words max excerpt)
+ * to keep on-device Nano latency & cloud token consumption ultra-low.
  */
 export function buildClassifierUserPrompt(input: PageContextInput): string {
-  const cleanGoal = (input.goal || '').trim().slice(0, 180);
-  const cleanTitle = (input.title || '').replace(/\s+/g, ' ').trim().slice(0, 90);
-  const cleanUrl = (input.url || '').slice(0, 140);
+  const cleanGoal = (input.goal || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const cleanTitle = (input.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const cleanUrl = (input.url || '').trim().slice(0, 180);
   const words = (input.snippet || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-  const compactSnippet = words.slice(0, 75).join(' ').slice(0, 420);
+  const compactSnippet = words.slice(0, 100).join(' ').slice(0, 560);
 
   let prompt = `Goal: ${cleanGoal}\nDomain: ${input.domain}\nURL: ${cleanUrl}\nTitle: ${cleanTitle}`;
   if (compactSnippet) {
     prompt += `\nExcerpt: ${compactSnippet}`;
   }
-  prompt += `\nVerdict (0/1/2/3):`;
+  prompt += `\nDecision (0/1/2/3):`;
   return prompt;
 }
 
