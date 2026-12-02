@@ -52,6 +52,7 @@ import {
 } from './firebase';
 import { dbService } from './services/db';
 import { isDomainMatch, normalizeDomain, normalizeRedirectUrl, cn, isScheduleActiveNow, DEFAULT_SHORT_VIDEO_PATTERNS } from './lib/utils';
+import { applyThemeToDocument, cacheTheme, normalizeThemePreference } from './lib/theme';
 import { hashPassword } from './lib/password';
 import { generatePremiumSignature, verifyPremiumSignature, generateSyncChecksum } from './lib/premiumSecurity';
 import { IS_EXTENSION, STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
@@ -1241,6 +1242,24 @@ export default function App() {
       }
     }
   }, [settings]);
+
+  // Apply selected theme (dark default, light, or system) and track OS changes in system mode
+  useEffect(() => {
+    const activeTheme = normalizeThemePreference(settings?.theme);
+    applyThemeToDocument(activeTheme);
+    if (settings?.theme) {
+      cacheTheme(activeTheme);
+    }
+    if (activeTheme !== 'system' || typeof window === 'undefined' || !window.matchMedia) {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemChange = () => {
+      applyThemeToDocument('system');
+    };
+    mq.addEventListener('change', handleSystemChange);
+    return () => mq.removeEventListener('change', handleSystemChange);
+  }, [settings?.theme]);
 
 
 

@@ -47,6 +47,7 @@ export function showBlockscreenOverlay(
   const overlay = document.createElement('div');
   overlay.id = 'focus-blockscreen-overlay';
   overlay.className = 'overlay';
+  overlay.dataset.overlayType = type;
 
   const randomQuote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
   const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;

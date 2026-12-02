@@ -3,6 +3,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { IS_EXTENSION, STORAGE_KEYS } from '../../constants';
 import { dbService } from '../../services/db';
 import {
+  activateFreshConversation,
   createChatId,
   createDefaultStarterThread,
   deriveThreadTitle,
@@ -27,6 +28,23 @@ import type {
   ContextAttachment,
   GuardianMode,
 } from './types';
+
+let hasInitializedSidepanelChatSession = false;
+let lastSeenActiveSessionId: string | null = null;
+
+function resolveActiveSessionId(
+  gs: GuardianGoalSession | null | undefined,
+  fs: FocusSession | null | undefined,
+  now: number = Date.now()
+): string | null {
+  if (gs?.isActive && gs.endsAt > now) {
+    return gs.id;
+  }
+  if (fs?.isActive && !fs.isBreak && (!fs.endTime || fs.endTime > now)) {
+    return fs.sessionId || `fs_${fs.startTime || 0}`;
+  }
+  return null;
+}
 
 function sendRuntimeMessageSafe<T = any>(payload: Record<string, any>): Promise<T | null> {
   if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
@@ -75,7 +93,16 @@ export function useGuardianChat() {
     resetSession,
   } = useAppContext() as any;
 
-  const initialData = useMemo(() => loadThreadsSync(), []);
+  const initialData = useMemo(() => {
+    const syncData = loadThreadsSync();
+    if (!hasInitializedSidepanelChatSession) {
+      return activateFreshConversation(
+        syncData.threads,
+        settings?.strictMode ? 'strict' : 'balanced'
+      );
+    }
+    return syncData;
+  }, []);
   const [threads, setThreads] = useState<ChatThread[]>(initialData.threads);
   const [activeThreadId, setActiveThreadId] = useState<string>(initialData.activeThreadId);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -93,6 +120,7 @@ export function useGuardianChat() {
   const activeGenerationRef = useRef<{ threadId: string; messageId: string } | null>(null);
   const lastHandledAppealTsRef = useRef<number>(0);
   const hasHydratedRef = useRef<boolean>(false);
+  const startingSessionViaChatRef = useRef<boolean>(false);
 
   const injectPendingAppealPrompt = useCallback((appeal: GuardianAppealContext | null) => {
     if (!appeal) return;
@@ -151,7 +179,17 @@ export function useGuardianChat() {
     let mounted = true;
 
     const init = async () => {
-      const { threads: loaded, activeThreadId: loadedActiveId } = await loadPersistedThreads();
+      const [{ threads: loaded, activeThreadId: loadedActiveId }, storageRes] = await Promise.all([
+        loadPersistedThreads(),
+        IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local
+          ? chrome.storage.local.get([
+              STORAGE_KEYS.GUARDIAN_SESSION,
+              STORAGE_KEYS.GUARDIAN_PENDING_APPEAL,
+              STORAGE_KEYS.FOCUS_SESSION,
+              STORAGE_KEYS.SETTINGS,
+            ])
+          : Promise.resolve(null),
+      ]);
       if (!mounted) return;
       hasHydratedRef.current = true;
 
@@ -164,24 +202,43 @@ export function useGuardianChat() {
         }
       }
 
-      setThreads(loaded);
-      setActiveThreadId(loadedActiveId);
+      const gs = (storageRes?.[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession) || null;
+      const fs = (storageRes?.[STORAGE_KEYS.FOCUS_SESSION] as FocusSession) || focusSession || null;
+      if (gs) {
+        setGuardianSession(gs);
+      }
 
-      if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
-        const res = await chrome.storage.local.get([
-          STORAGE_KEYS.GUARDIAN_SESSION,
-          STORAGE_KEYS.GUARDIAN_PENDING_APPEAL,
-        ]);
-        if (!mounted) return;
-        if (res?.[STORAGE_KEYS.GUARDIAN_SESSION]) {
-          setGuardianSession(res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession);
-        }
-        const pending = res?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
-          | GuardianAppealContext
-          | undefined;
-        if (pending && Date.now() - Number(pending.requestedAt || 0) < 600_000) {
-          injectPendingAppealPrompt(pending);
-        }
+      const currentSessionId = resolveActiveSessionId(gs, fs);
+      const loadedActiveThread = loaded.find((t) => t.id === loadedActiveId) ?? loaded[0];
+      const activeHasMessages = Boolean(loadedActiveThread && loadedActiveThread.messages.length > 0);
+      const sessionChanged =
+        currentSessionId !== null &&
+        currentSessionId !== lastSeenActiveSessionId &&
+        activeHasMessages;
+
+      const shouldStartFresh = !hasInitializedSidepanelChatSession || sessionChanged;
+      hasInitializedSidepanelChatSession = true;
+      lastSeenActiveSessionId = currentSessionId;
+
+      if (shouldStartFresh) {
+        const storedStrict = Boolean(
+          (storageRes?.[STORAGE_KEYS.SETTINGS] as Settings | undefined)?.strictMode ??
+            settings?.strictMode
+        );
+        const preferredMode: GuardianMode = storedStrict ? 'strict' : 'balanced';
+        const fresh = activateFreshConversation(loaded, preferredMode);
+        setThreads(fresh.threads);
+        setActiveThreadId(fresh.activeThreadId);
+      } else {
+        setThreads(loaded);
+        setActiveThreadId(loadedActiveId);
+      }
+
+      const pending = storageRes?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
+        | GuardianAppealContext
+        | undefined;
+      if (pending && Date.now() - Number(pending.requestedAt || 0) < 600_000) {
+        injectPendingAppealPrompt(pending);
       }
     };
 
@@ -192,9 +249,28 @@ export function useGuardianChat() {
       const handleStorageChanged = (changes: Record<string, any>, areaName?: string) => {
         if (areaName && areaName !== 'local') return;
         if (changes[STORAGE_KEYS.GUARDIAN_SESSION]) {
-          setGuardianSession(
-            (changes[STORAGE_KEYS.GUARDIAN_SESSION].newValue as GuardianGoalSession) || null
-          );
+          const nextSession =
+            (changes[STORAGE_KEYS.GUARDIAN_SESSION].newValue as GuardianGoalSession) || null;
+          setGuardianSession(nextSession);
+
+          const nextId = resolveActiveSessionId(nextSession, null);
+          if (nextId && nextId !== lastSeenActiveSessionId) {
+            const initiatedByChat = startingSessionViaChatRef.current;
+            lastSeenActiveSessionId = nextId;
+            if (!initiatedByChat && !activeGenerationRef.current) {
+              const current =
+                threadsRef.current.find((t) => t.id === activeThreadIdRef.current) ??
+                threadsRef.current[0];
+              if (current && current.messages.length > 0 && !current.pendingAppeal) {
+                const fresh = activateFreshConversation(
+                  threadsRef.current,
+                  settings?.strictMode ? 'strict' : current.mode
+                );
+                setThreads(fresh.threads);
+                setActiveThreadId(fresh.activeThreadId);
+              }
+            }
+          }
         }
         if (changes[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]) {
           const nextAppeal =
@@ -280,14 +356,20 @@ export function useGuardianChat() {
           strictMode: boolean
         ) => {
           if (IS_EXTENSION) {
-            const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
-              type: 'START_GUARDIAN_SESSION',
-              goal,
-              durationMinutes,
-              strictMode,
-            });
-            if (res?.session) {
-              setGuardianSession(res.session);
+            startingSessionViaChatRef.current = true;
+            try {
+              const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+                type: 'START_GUARDIAN_SESSION',
+                goal,
+                durationMinutes,
+                strictMode,
+              });
+              if (res?.session) {
+                lastSeenActiveSessionId = res.session.id;
+                setGuardianSession(res.session);
+              }
+            } finally {
+              startingSessionViaChatRef.current = false;
             }
           } else {
             const now = Date.now();
@@ -315,6 +397,7 @@ export function useGuardianChat() {
               task: goal,
               strictMode,
             };
+            lastSeenActiveSessionId = nextGuardian.id;
             setGuardianSession(nextGuardian);
             setFocusSession?.(nextFocus);
             await dbService.saveFocusHistory({

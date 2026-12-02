@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 
 /* Fix letter-spacing for scripts that use ligatures, like Devanagari */

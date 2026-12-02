@@ -115,7 +115,7 @@ function buildPublicSettingsView(st: Settings | null) {
     safeSearch: Boolean(st?.safeSearch),
     notifications: st?.notifications !== false,
     stayInControl: Boolean(st?.stayInControl),
-    theme: st?.theme || 'system',
+    theme: st?.theme || 'dark',
     wakeHour: st?.wakeHour ?? 8,
     sleepHour: st?.sleepHour ?? 22,
     isSoundEnabled: Boolean(st?.isSoundEnabled),

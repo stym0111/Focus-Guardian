@@ -12,7 +12,6 @@ import { GuardianMode } from './types';
 import { cn } from '../../lib/utils';
 
 interface ChatHeaderProps {
-  title: string;
   mode: GuardianMode;
   pinnedGoal?: string;
   threadCount: number;
@@ -45,7 +44,6 @@ const MODE_OPTIONS: {
 ];
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
-  title,
   mode,
   pinnedGoal,
   threadCount,
@@ -80,7 +78,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   return (
     <div className="shrink-0 bg-slate-50/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-zinc-800/80 z-20">
       <div className="h-12 px-3 flex items-center justify-between gap-2">
-        {/* Left: History Drawer + Title & Mode */}
+        {/* Left: History Drawer + Mode */}
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
@@ -92,15 +90,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             <PanelLeft size={18} strokeWidth={1.9} />
           </button>
 
-          <div className="min-w-0 flex-1 flex items-center gap-1.5">
-            <span className="text-[13px] font-semibold text-slate-800 dark:text-zinc-100 truncate">
-              {title}
-            </span>
-
-            <span className="text-slate-300 dark:text-zinc-700 text-xs select-none" aria-hidden="true">
-              ·
-            </span>
-
+          <div className="min-w-0 flex-1 flex items-center">
             {/* Mode selector */}
             <div className="relative shrink-0" ref={menuRef}>
               <button

@@ -511,11 +511,16 @@ export async function checkBlocking() {
 // ==========================================
 
 function clearAIBlockOverlay() {
+  const wasAIBlocked = isAIBlockedOnPage;
   isAIBlockedOnPage = false;
-  hideGoalPromptOverlay();
   const root = hasExistingShadowRoot();
   if (root) {
-    root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => el.remove());
+    root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => {
+      const overlayType = (el as HTMLElement).dataset?.overlayType;
+      if (wasAIBlocked || overlayType === 'ai-block' || overlayType === 'ai-justify') {
+        el.remove();
+      }
+    });
     checkAndHideHost();
   }
 }
@@ -666,8 +671,21 @@ if (IS_EXTENSION) {
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.guardianSession) {
       const nextSession = changes.guardianSession.newValue as any;
-      if (!nextSession?.isActive || (nextSession?.breakUntil && nextSession.breakUntil > Date.now())) {
+      const isOnBreak = Boolean(nextSession?.breakUntil && nextSession.breakUntil > Date.now());
+      if (!nextSession?.isActive || isOnBreak) {
         clearAIBlockOverlay();
+      }
+      if (isOnBreak || nextSession?.isActive) {
+        hideGoalPromptOverlay();
+      }
+    }
+    if (changes.focusSession) {
+      const nextFocus = changes.focusSession.newValue as any;
+      if (nextFocus?.isActive) {
+        hideGoalPromptOverlay();
+        if (nextFocus.isBreak) {
+          clearAIBlockOverlay();
+        }
       }
     }
     if (changes.guardianVerdicts) {
@@ -716,6 +734,11 @@ function startPersistenceObserver() {
     if (root && !document.documentElement.contains(root.host)) {
       if (persistenceCheckTimer) clearTimeout(persistenceCheckTimer);
       persistenceCheckTimer = setTimeout(() => {
+        const currentRoot = hasExistingShadowRoot();
+        if (currentRoot && !document.documentElement.contains(currentRoot.host)) {
+          document.documentElement.appendChild(currentRoot.host);
+          checkAndHideHost();
+        }
         checkBlocking();
       }, 300);
     }

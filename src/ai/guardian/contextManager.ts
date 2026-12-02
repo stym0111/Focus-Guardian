@@ -27,6 +27,38 @@ export function createDefaultStarterThread(): ChatThread {
   };
 }
 
+/**
+ * Starts a clean, empty active conversation while keeping non-empty prior
+ * conversations accessible in history and deduplicating empty starter threads.
+ */
+export function activateFreshConversation(
+  existingThreads: ChatThread[],
+  preferredMode: ChatThread['mode'] = 'balanced'
+): { threads: ChatThread[]; activeThreadId: string } {
+  const nonEmpty = existingThreads.filter(
+    (t) => t.messages.length > 0 || Boolean(t.pendingAppeal)
+  );
+  const reusableEmpty = existingThreads.find(
+    (t) => t.messages.length === 0 && !t.pendingAppeal
+  );
+  const starter: ChatThread = reusableEmpty
+    ? {
+        ...reusableEmpty,
+        title: 'New conversation',
+        updatedAt: Date.now(),
+        mode: preferredMode,
+        pinnedGoal: undefined,
+        rollingSummary: undefined,
+      }
+    : {
+        ...createDefaultStarterThread(),
+        mode: preferredMode,
+      };
+
+  const merged = [starter, ...nonEmpty].slice(0, MAX_PERSISTED_THREADS);
+  return { threads: merged, activeThreadId: starter.id };
+}
+
 function sanitizeThreads(raw: unknown): ChatThread[] {
   if (!Array.isArray(raw)) return [];
   return raw

@@ -2,9 +2,10 @@ import { openDB, IDBPDatabase } from 'idb';
 import { TrackedSite, UsageHistory, UsageRule, FocusHistory, Settings, TimelineSegment, PomodoroTask } from '../types';
 import { INITIAL_SITES, IS_EXTENSION } from '../constants';
 import { normalizeRedirectUrl } from '../lib/utils';
+import { cacheTheme } from '../lib/theme';
 
 const DB_NAME = 'FocusExtensionDB';
-const DB_VERSION = 15;
+const DB_VERSION = 16;
 
 export interface SyncState {
   lastSyncTimestamp: string;
@@ -16,7 +17,7 @@ const DEFAULT_SETTINGS: Settings = {
   strictMode: false,
   safeSearch: false,
   notifications: true,
-  theme: 'system',
+  theme: 'dark',
   wakeHour: 8,
   sleepHour: 22,
   focusAllowedSites: ['google.com', 'github.com', 'stackoverflow.com', 'notion.so'],
@@ -56,7 +57,7 @@ export class DatabaseService {
       this.listeners.forEach(cb => cb());
     };
     this.db = openDB(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      async upgrade(db, oldVersion, _newVersion, transaction) {
         // Sites store
         if (!db.objectStoreNames.contains('sites')) {
           db.createObjectStore('sites', { keyPath: 'id' });
@@ -112,6 +113,15 @@ export class DatabaseService {
         // Favicons store
         if (!db.objectStoreNames.contains('favicons')) {
           db.createObjectStore('favicons', { keyPath: 'domain' });
+        }
+
+        // Migrate legacy unconfigured 'system' default to 'dark' default once
+        if (oldVersion > 0 && oldVersion < 16 && db.objectStoreNames.contains('settings')) {
+          const settingsStore = transaction.objectStore('settings');
+          const existingSettings = await settingsStore.get('main');
+          if (existingSettings && existingSettings.theme === 'system') {
+            await settingsStore.put({ ...existingSettings, theme: 'dark' }, 'main');
+          }
         }
       },
     });
@@ -702,6 +712,7 @@ export class DatabaseService {
       });
     }
 
+    cacheTheme('dark');
     this.notify();
   }
 }

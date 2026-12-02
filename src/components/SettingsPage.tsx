@@ -29,10 +29,14 @@ import {
   Eye,
   LayoutGrid,
   Sparkles,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/I18nContext';
 import { cn } from '../lib/utils';
+import { normalizeThemePreference, type ThemePreference } from '../lib/theme';
 import { dbService } from '../services/db';
 import { getAvailableVoices } from '../lib/speech';
 import { signIn, signOut, updateSharingPreferences, FIREBASE_ENABLED } from '../firebase';
@@ -324,7 +328,7 @@ export const SettingsPage: React.FC = () => {
       {
         id: 'general',
         label: 'General & Language',
-        description: 'Interface language and daily active tracking hours.',
+        description: 'Theme appearance, interface language, and daily active tracking hours.',
         icon: <Globe size={16} />,
       },
       {
@@ -489,6 +493,57 @@ export const SettingsPage: React.FC = () => {
       },
 
       // --- GENERAL & LANGUAGE ---
+      {
+        id: 'appearance-theme',
+        category: 'general',
+        title: 'Theme',
+        description: 'Choose Dark (default), Light, or match your system appearance.',
+        keywords: ['theme', 'dark', 'light', 'system', 'appearance', 'color', 'mode'],
+        render: () => {
+          const currentTheme = normalizeThemePreference(settings?.theme);
+          const themeOptions: Array<{
+            id: ThemePreference;
+            label: string;
+            icon: React.ReactNode;
+          }> = [
+            { id: 'dark', label: 'Dark', icon: <Moon size={14} /> },
+            { id: 'light', label: 'Light', icon: <Sun size={14} /> },
+            { id: 'system', label: 'System', icon: <Monitor size={14} /> },
+          ];
+          return (
+            <div
+              role="radiogroup"
+              aria-label="Theme"
+              className="inline-flex items-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-100/80 dark:bg-zinc-800/80 p-1 gap-1"
+            >
+              {themeOptions.map((option) => {
+                const selected = currentTheme === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      updateSettings({ theme: option.id });
+                      flashSaved();
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap',
+                      selected
+                        ? 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                    )}
+                  >
+                    {option.icon}
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        },
+      },
       {
         id: 'app-language',
         category: 'general',
@@ -1614,49 +1669,54 @@ export const SettingsPage: React.FC = () => {
           {/* Sections */}
           {visibleSections.length > 0 ? (
             <div className="space-y-8">
-              {visibleSections.map((section) => (
-                <section key={section.id} className="space-y-3">
-                  <div className="flex items-baseline justify-between px-0.5">
-                    <div>
-                      <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
-                        {section.label}
-                      </h2>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        {section.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-100 dark:divide-zinc-800/80 overflow-hidden">
-                    {section.items.map((item) => {
-                      const stacked = isStackedItem(item.id);
-                      return (
-                        <div
-                          key={item.id}
-                          className={cn(
-                            'p-5 transition-colors',
-                            stacked
-                              ? 'flex flex-col gap-1'
-                              : 'flex flex-col sm:flex-row sm:items-center justify-between gap-4'
-                          )}
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                              {item.title}
-                            </div>
-                            <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed max-w-xl">
-                              {item.description}
-                            </p>
-                          </div>
-                          <div className={cn(stacked ? 'w-full' : 'shrink-0')}>
-                            {item.render()}
-                          </div>
+              {visibleSections.map((section) => {
+                const showSectionHeader = Boolean(normalizedQuery) || activeCategory === 'all';
+                return (
+                  <section key={section.id} className="space-y-3">
+                    {showSectionHeader && (
+                      <div className="flex items-baseline justify-between px-0.5">
+                        <div>
+                          <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                            {section.label}
+                          </h2>
+                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                            {section.description}
+                          </p>
                         </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-100 dark:divide-zinc-800/80 overflow-hidden">
+                      {section.items.map((item) => {
+                        const stacked = isStackedItem(item.id);
+                        return (
+                          <div
+                            key={item.id}
+                            className={cn(
+                              'p-5 transition-colors',
+                              stacked
+                                ? 'flex flex-col gap-1'
+                                : 'flex flex-col sm:flex-row sm:items-center justify-between gap-4'
+                            )}
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                                {item.title}
+                              </div>
+                              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed max-w-xl">
+                                {item.description}
+                              </p>
+                            </div>
+                            <div className={cn(stacked ? 'w-full' : 'shrink-0')}>
+                              {item.render()}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 py-16 px-6 text-center space-y-3">

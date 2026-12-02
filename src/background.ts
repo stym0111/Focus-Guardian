@@ -2438,7 +2438,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         });
         chrome.tabs?.query({}, (tabs) => {
           tabs.forEach((t) => {
-            if (t.id !== undefined) sendTabMessageSafe(t.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
+            if (t.id !== undefined) {
+              sendTabMessageSafe(t.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
+              sendTabMessageSafe(t.id, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+            }
           });
         });
         if (sendResponse) sendResponse({ ok: true, breakUntil });

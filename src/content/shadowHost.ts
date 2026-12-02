@@ -17,6 +17,8 @@ export function getShadowRoot(): ShadowRoot {
     document.documentElement.appendChild(shadowHost);
     shadowRoot = shadowHost.attachShadow({ mode: 'closed' });
     injectFocusStyles(shadowRoot);
+  } else if (!document.documentElement.contains(shadowHost)) {
+    document.documentElement.appendChild(shadowHost);
   }
   
   shadowHost.style.setProperty('display', 'block', 'important');
@@ -40,7 +42,8 @@ export function checkAndHideHost() {
       shadowRoot.getElementById('focus-blockscreen-overlay') || 
       shadowRoot.getElementById('focus-challenge-gate') || 
       shadowRoot.getElementById('focus-session-timer') || 
-      shadowRoot.getElementById('focus-interrupt-overlay')
+      shadowRoot.getElementById('focus-interrupt-overlay') ||
+      shadowRoot.getElementById('focus-goal-prompt-overlay')
     );
 
     const hasFloatingElement = Boolean(
