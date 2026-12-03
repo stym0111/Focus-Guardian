@@ -1,4 +1,4 @@
-import { getShadowRoot, lockScroll } from '../shadowHost';
+import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../shadowHost';
 
 export function showManualSessionTimer(domain: string) {
   const root = getShadowRoot();
@@ -43,6 +43,7 @@ export function showManualSessionTimer(domain: string) {
   const startBtn = overlay.querySelector('#session-start') as HTMLButtonElement;
   const cancelBtn = overlay.querySelector('#session-cancel') as HTMLButtonElement;
   const customInput = overlay.querySelector('#custom-time-input') as HTMLInputElement;
+  setPrimaryOverlayInput(customInput);
 
   const updateStartButtonState = () => {
     if (cooldownTimeLeft > 0) {

@@ -1,4 +1,10 @@
-import { getShadowRoot, checkAndHideHost, lockScroll } from '../shadowHost';
+import {
+  getShadowRoot,
+  checkAndHideHost,
+  lockScroll,
+  setPrimaryOverlayInput,
+  registerShadowKeydownHandler,
+} from '../shadowHost';
 import { QUOTES, AllowedUrlItem, OverlayType } from '../types';
 import { verifyPassword } from '../../lib/password';
 
@@ -215,14 +221,25 @@ export function showBlockscreenOverlay(
       }
     };
 
-    submitBtn.addEventListener('click', handleUnlock);
-    inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    setPrimaryOverlayInput(inputEl);
+    inputEl.focus({ preventScroll: true });
+
+    const unregisterKeydown = registerShadowKeydownHandler('focus-blockscreen-overlay', (e) => {
+      if (e.key === 'Enter' && root.activeElement === inputEl) {
         e.preventDefault();
-        e.stopPropagation();
         handleUnlock();
       }
     });
+
+    const cleanupPwObserver = new MutationObserver(() => {
+      if (!root.getElementById('focus-blockscreen-overlay')) {
+        unregisterKeydown();
+        cleanupPwObserver.disconnect();
+      }
+    });
+    cleanupPwObserver.observe(root, { childList: true, subtree: false });
+
+    submitBtn.addEventListener('click', handleUnlock);
   }
 
   const updateTimer = () => {

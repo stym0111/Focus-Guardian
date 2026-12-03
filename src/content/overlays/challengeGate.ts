@@ -1,4 +1,4 @@
-import { getShadowRoot, lockScroll } from '../shadowHost';
+import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../shadowHost';
 import { ICONS } from '../types';
 
 export function showChallengeGate(domain: string) {
@@ -44,7 +44,8 @@ export function showChallengeGate(domain: string) {
   const cancel = overlay.querySelector('#challenge-cancel') as HTMLButtonElement;
   const wordSpans = overlay.querySelectorAll('.word');
 
-  input.focus();
+  setPrimaryOverlayInput(input);
+  input.focus({ preventScroll: true });
 
   // Prevent pasting and copying
   input.addEventListener('paste', (e) => e.preventDefault());

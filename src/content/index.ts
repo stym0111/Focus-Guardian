@@ -1,7 +1,7 @@
 import { isDomainMatch, getDomainFromUrl } from '../lib/utils';
 import { isUrlMatch } from '../lib/matcher';
 import { AllowedUrlItem, InterruptConfig, OverlayType } from './types';
-import { getShadowRoot, hasExistingShadowRoot, checkAndHideHost } from './shadowHost';
+import { getShadowRoot, hasExistingShadowRoot, checkAndHideHost, initShadowHostGuards } from './shadowHost';
 import { checkShortVideos } from './shorts';
 import { showBlockscreenOverlay } from './overlays/blockscreen';
 import { showChallengeGate } from './overlays/challengeGate';
@@ -526,6 +526,7 @@ function clearAIBlockOverlay() {
 }
 
 if (IS_EXTENSION) {
+  initShadowHostGuards();
   checkBlocking();
   startPersistenceObserver();
   if (document.readyState === 'loading') {

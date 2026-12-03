@@ -4,8 +4,190 @@ let shadowHost: HTMLElement | null = null;
 let shadowRoot: ShadowRoot | null = null;
 let originalOverflow = '';
 let isScrollLocked = false;
+let guardsInitialized = false;
+let primaryOverlayInput: HTMLElement | null = null;
+let lastFocusedOverlayEl: HTMLElement | null = null;
+let focusRestorePending = false;
+const overlayKeydownHandlers = new Map<string, (e: KeyboardEvent) => void>();
+
+const FULL_OVERLAY_IDS = [
+  'focus-blockscreen-overlay',
+  'focus-challenge-gate',
+  'focus-session-timer',
+  'focus-interrupt-overlay',
+  'focus-goal-prompt-overlay',
+];
+
+function isFullOverlayActive(): boolean {
+  if (!shadowRoot) return false;
+  return FULL_OVERLAY_IDS.some((id) => Boolean(shadowRoot!.getElementById(id)));
+}
+
+function isEventFromShadowHost(e: Event): boolean {
+  if (!shadowHost) return false;
+  if (e.target === shadowHost) return true;
+  if (typeof e.composedPath === 'function') {
+    return e.composedPath().includes(shadowHost);
+  }
+  return false;
+}
+
+export function setPrimaryOverlayInput(el: HTMLElement | null) {
+  primaryOverlayInput = el;
+  if (el) {
+    lastFocusedOverlayEl = el;
+  }
+}
+
+export function registerShadowKeydownHandler(
+  overlayId: string,
+  handler: (e: KeyboardEvent) => void
+): () => void {
+  overlayKeydownHandlers.set(overlayId, handler);
+  return () => {
+    overlayKeydownHandlers.delete(overlayId);
+  };
+}
+
+export function restoreOverlayFocus() {
+  if (!shadowRoot || !shadowHost || !isFullOverlayActive()) return;
+  if (typeof document !== 'undefined' && !document.hasFocus()) return;
+
+  const target =
+    (lastFocusedOverlayEl && lastFocusedOverlayEl.isConnected && lastFocusedOverlayEl) ||
+    (primaryOverlayInput && primaryOverlayInput.isConnected && primaryOverlayInput) ||
+    null;
+  if (!target) return;
+
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    target.focus();
+  }
+}
+
+function scheduleOverlayFocusRestore() {
+  if (focusRestorePending) return;
+  focusRestorePending = true;
+  const run = () => {
+    focusRestorePending = false;
+    if (!isFullOverlayActive() || !shadowHost || typeof document === 'undefined') return;
+    if (!document.hasFocus()) return;
+    if (document.activeElement !== shadowHost) {
+      restoreOverlayFocus();
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(run);
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
+/**
+ * Installs early capture-phase keyboard and focus isolation on `window`/`document`
+ * so host-page global shortcuts and focus traps cannot hijack typing inside Shadow DOM overlays.
+ * Safe to call repeatedly; registers once at `document_start`.
+ */
+export function initShadowHostGuards() {
+  if (guardsInitialized || typeof window === 'undefined' || typeof document === 'undefined') return;
+  guardsInitialized = true;
+
+  // Capture-phase keyboard shield on window prevents host-page window/document shortcuts
+  // (which see e.target retargeted to <focus-guard-host> instead of <textarea>) from stealing keys.
+  const kbdEvents = ['keydown', 'keypress', 'keyup'] as const;
+  for (const evt of kbdEvents) {
+    window.addEventListener(
+      evt,
+      (e) => {
+        if (!isFullOverlayActive() || !isEventFromShadowHost(e)) return;
+        e.stopImmediatePropagation();
+
+        if (evt === 'keydown' && shadowRoot) {
+          for (const [overlayId, handler] of overlayKeydownHandlers.entries()) {
+            if (shadowRoot.getElementById(overlayId)) {
+              handler(e as KeyboardEvent);
+            }
+          }
+        }
+      },
+      true
+    );
+  }
+
+  // Reclaim focus immediately if host-page hydration/modals steal focus while an overlay is open.
+  document.addEventListener(
+    'focusin',
+    (e) => {
+      if (!isFullOverlayActive() || !shadowHost || !document.hasFocus()) return;
+      const target = e.target as Node | null;
+      if (target && target !== shadowHost && !shadowHost.contains(target)) {
+        e.stopImmediatePropagation();
+        restoreOverlayFocus();
+        scheduleOverlayFocusRestore();
+      }
+    },
+    true
+  );
+}
+
+function attachShadowBoundaryListeners(host: HTMLElement, root: ShadowRoot) {
+  // Bubble-phase isolation on shadowRoot lets inputs process native typing/events cleanly,
+  // then stops events from bubbling out into host-page document/window listeners.
+  const bubbleShieldEvents = [
+    'keydown',
+    'keypress',
+    'keyup',
+    'beforeinput',
+    'input',
+    'compositionstart',
+    'compositionupdate',
+    'compositionend',
+    'mousedown',
+    'mouseup',
+    'pointerdown',
+    'pointerup',
+    'click',
+    'wheel',
+  ] as const;
+
+  for (const evt of bubbleShieldEvents) {
+    root.addEventListener(
+      evt,
+      (e) => {
+        if (isFullOverlayActive()) {
+          e.stopPropagation();
+        }
+      },
+      false
+    );
+  }
+
+  root.addEventListener(
+    'focusin',
+    (e) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        lastFocusedOverlayEl = target;
+      }
+    },
+    true
+  );
+
+  host.addEventListener('focusout', () => {
+    if (isFullOverlayActive()) {
+      scheduleOverlayFocusRestore();
+    }
+  });
+}
 
 export function getShadowRoot(): ShadowRoot {
+  initShadowHostGuards();
+
   if (!shadowHost || !shadowRoot) {
     shadowHost = document.createElement('focus-guard-host');
     shadowHost.style.setProperty('position', 'fixed', 'important');
@@ -16,6 +198,7 @@ export function getShadowRoot(): ShadowRoot {
     
     document.documentElement.appendChild(shadowHost);
     shadowRoot = shadowHost.attachShadow({ mode: 'closed' });
+    attachShadowBoundaryListeners(shadowHost, shadowRoot);
     injectFocusStyles(shadowRoot);
   } else if (!document.documentElement.contains(shadowHost)) {
     document.documentElement.appendChild(shadowHost);
@@ -38,13 +221,7 @@ export function setHostPointerEvents(mode: 'auto' | 'none') {
 
 export function checkAndHideHost() {
   if (shadowRoot && shadowHost) {
-    const hasFullOverlay = Boolean(
-      shadowRoot.getElementById('focus-blockscreen-overlay') || 
-      shadowRoot.getElementById('focus-challenge-gate') || 
-      shadowRoot.getElementById('focus-session-timer') || 
-      shadowRoot.getElementById('focus-interrupt-overlay') ||
-      shadowRoot.getElementById('focus-goal-prompt-overlay')
-    );
+    const hasFullOverlay = isFullOverlayActive();
 
     const hasFloatingElement = Boolean(
       shadowRoot.getElementById('focus-wrapup-banner') ||
@@ -54,6 +231,9 @@ export function checkAndHideHost() {
     if (hasFullOverlay) {
       shadowHost.style.setProperty('display', 'block', 'important');
       shadowHost.style.setProperty('pointer-events', 'auto', 'important');
+      if (typeof document !== 'undefined' && document.hasFocus() && document.activeElement !== shadowHost) {
+        scheduleOverlayFocusRestore();
+      }
     } else if (hasFloatingElement) {
       shadowHost.style.setProperty('display', 'block', 'important');
       shadowHost.style.setProperty('pointer-events', 'none', 'important');
@@ -61,6 +241,8 @@ export function checkAndHideHost() {
     } else {
       shadowHost.style.setProperty('display', 'none', 'important');
       shadowHost.style.setProperty('pointer-events', 'none', 'important');
+      primaryOverlayInput = null;
+      lastFocusedOverlayEl = null;
       unlockScroll();
     }
   }
@@ -88,4 +270,7 @@ export function getShadowHostElement(): HTMLElement | null {
 export function resetShadowHost() {
   shadowHost = null;
   shadowRoot = null;
+  primaryOverlayInput = null;
+  lastFocusedOverlayEl = null;
+  overlayKeydownHandlers.clear();
 }

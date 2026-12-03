@@ -1,4 +1,11 @@
-import { getShadowRoot, hasExistingShadowRoot, checkAndHideHost, lockScroll } from '../shadowHost';
+import {
+  getShadowRoot,
+  hasExistingShadowRoot,
+  checkAndHideHost,
+  lockScroll,
+  setPrimaryOverlayInput,
+  registerShadowKeydownHandler,
+} from '../shadowHost';
 
 export interface GoalPromptOptions {
   reasonText?: string;
@@ -116,7 +123,16 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   const errorEl = overlay.querySelector('#guardian-goal-error') as HTMLElement;
   const startBtn = overlay.querySelector('#btn-start-guardian-session') as HTMLButtonElement;
 
-  setTimeout(() => goalInput?.focus(), 60);
+  setPrimaryOverlayInput(goalInput);
+  const focusGoalIfNeeded = () => {
+    if (!overlay.isConnected || !document.hasFocus()) return;
+    if (!root.activeElement) {
+      goalInput?.focus({ preventScroll: true });
+    }
+  };
+  goalInput?.focus({ preventScroll: true });
+  setTimeout(focusGoalIfNeeded, 60);
+  setTimeout(focusGoalIfNeeded, 250);
 
   const updateChipStyles = (activeBtn: HTMLButtonElement) => {
     durationBtns.forEach((b) => {
@@ -136,13 +152,28 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
       if (val === 'custom') {
         isCustom = true;
         customWrap.style.display = 'flex';
-        customInput?.focus();
+        setPrimaryOverlayInput(customInput);
+        customInput?.focus({ preventScroll: true });
       } else {
         isCustom = false;
         customWrap.style.display = 'none';
         selectedMinutes = parseInt(val || '45', 10);
+        setPrimaryOverlayInput(goalInput);
+        goalInput?.focus({ preventScroll: true });
       }
     });
+  });
+
+  // Re-focus goal input if user clicks empty overlay space
+  overlay.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (
+      target === overlay ||
+      (!target.closest('button, input, textarea, label'))
+    ) {
+      goalInput?.focus({ preventScroll: true });
+    }
   });
 
   const handleSubmit = () => {
@@ -151,7 +182,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
       errorEl.style.display = 'block';
       goalInput.classList.add('shake');
       setTimeout(() => goalInput.classList.remove('shake'), 400);
-      goalInput.focus();
+      goalInput.focus({ preventScroll: true });
       return;
     }
 
@@ -163,6 +194,8 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     startBtn.disabled = true;
     startBtn.textContent = 'STARTING...';
 
+    unregisterKeydown();
+    setPrimaryOverlayInput(null);
     overlay.remove();
     checkAndHideHost();
 
@@ -184,7 +217,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   };
 
   startBtn?.addEventListener('click', handleSubmit);
-  goalInput?.addEventListener('keydown', (e) => {
+  const unregisterKeydown = registerShadowKeydownHandler('focus-goal-prompt-overlay', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       handleSubmit();
