@@ -1,4 +1,4 @@
-import { ALARMS, STORAGE_KEYS } from '../constants';
+import { ALARMS, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { getDomainFromUrl, isDomainMatch } from '../lib/utils';
 import { dbService } from '../services/db';
 import {
@@ -14,8 +14,11 @@ import {
   type SessionVerdictsMap,
 } from './decisionCache';
 import type {
+  FocusHistory,
   FocusSession,
   GuardianAppealContext,
+  GuardianCelebrationStats,
+  GuardianCompletedPending,
   GuardianDecisionRecord,
   GuardianGoalSession,
   GuardianVerdictCode,
@@ -29,6 +32,7 @@ export interface TabContextPayload {
   url: string;
   domain?: string;
   title?: string;
+  headings?: string;
   snippet?: string;
 }
 
@@ -40,6 +44,8 @@ interface TabEvalState {
 const tabEvalState = new Map<number, TabEvalState>();
 const inFlightKeys = new Set<string>();
 let startSessionPromise: Promise<GuardianGoalSession> | null = null;
+let completeSessionPromise: Promise<GuardianCompletedPending | null> | null = null;
+let fallbackSessionPromptDismissed = false;
 
 function nextTabSeq(tabId: number, urlKey: string): number {
   const prev = tabEvalState.get(tabId)?.seq || 0;
@@ -52,6 +58,82 @@ export function resetGuardianRuntimeStateForTests() {
   tabEvalState.clear();
   inFlightKeys.clear();
   startSessionPromise = null;
+  completeSessionPromise = null;
+  fallbackSessionPromptDismissed = false;
+}
+
+export async function isGuardianPromptDismissed(): Promise<boolean> {
+  if (fallbackSessionPromptDismissed) return true;
+  if (typeof chrome === 'undefined' || !chrome.storage?.session?.get) {
+    return false;
+  }
+  try {
+    const res = await chrome.storage.session.get([SESSION_STORAGE_KEYS.GUARDIAN_PROMPT_DISMISSED]);
+    const dismissed = Boolean(res?.[SESSION_STORAGE_KEYS.GUARDIAN_PROMPT_DISMISSED]);
+    if (dismissed) fallbackSessionPromptDismissed = true;
+    return dismissed;
+  } catch {
+    return fallbackSessionPromptDismissed;
+  }
+}
+
+export async function dismissGuardianPromptForSession(): Promise<void> {
+  fallbackSessionPromptDismissed = true;
+  if (typeof chrome !== 'undefined' && chrome.storage?.session?.set) {
+    try {
+      await chrome.storage.session.set({
+        [SESSION_STORAGE_KEYS.GUARDIAN_PROMPT_DISMISSED]: true,
+      });
+    } catch {
+      // Ignore session storage errors
+    }
+  }
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+}
+
+async function isTabActiveSafe(tabId: number): Promise<boolean> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.get) return true;
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return Boolean(tab?.active);
+  } catch {
+    return false;
+  }
+}
+
+function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, 2500);
+
+    try {
+      chrome.tabs.sendMessage(tabId, { type: 'GUARDIAN_REQUEST_DETAILS' }, (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (chrome.runtime?.lastError || !res?.url) {
+          resolve(null);
+        } else {
+          resolve(res as TabContextPayload);
+        }
+      });
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    }
+  });
 }
 
 export function sendTabMessageSafe(tabId: number, payload: any) {
@@ -138,15 +220,26 @@ export async function getGuardianStorageState(): Promise<{
   session: GuardianGoalSession | null;
   focusSession: FocusSession | null;
   verdicts: SessionVerdictsMap;
+  completedPending: GuardianCompletedPending | null;
+  pendingAppeal: GuardianAppealContext | null;
   settings: any;
 }> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
-    return { session: null, focusSession: null, verdicts: {}, settings: {} };
+    return {
+      session: null,
+      focusSession: null,
+      verdicts: {},
+      completedPending: null,
+      pendingAppeal: null,
+      settings: {},
+    };
   }
   const res = await chrome.storage.local.get([
     STORAGE_KEYS.GUARDIAN_SESSION,
     STORAGE_KEYS.FOCUS_SESSION,
     STORAGE_KEYS.GUARDIAN_VERDICTS,
+    STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING,
+    STORAGE_KEYS.GUARDIAN_PENDING_APPEAL,
     STORAGE_KEYS.SETTINGS,
   ]);
   let settings = (res[STORAGE_KEYS.SETTINGS] as any) || {};
@@ -164,6 +257,8 @@ export async function getGuardianStorageState(): Promise<{
     session: (res[STORAGE_KEYS.GUARDIAN_SESSION] as GuardianGoalSession) || null,
     focusSession: (res[STORAGE_KEYS.FOCUS_SESSION] as FocusSession) || null,
     verdicts: (res[STORAGE_KEYS.GUARDIAN_VERDICTS] as SessionVerdictsMap) || {},
+    completedPending: (res[STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING] as GuardianCompletedPending) || null,
+    pendingAppeal: (res[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as GuardianAppealContext) || null,
     settings,
   };
 }
@@ -265,51 +360,93 @@ export async function evaluateTabForGuardian(
   if (!domain) return;
 
   const urlKey = normalizeGuardianUrl(ctx.url, domain);
-  const title = (ctx.title || '').replace(/\s+/g, ' ').trim();
-  const snippet = (ctx.snippet || '').replace(/\s+/g, ' ').trim();
-  const contentFingerprint = computeContentFingerprint(title, snippet);
+  let finalTitle = (ctx.title || '').replace(/\s+/g, ' ').trim();
+  let finalHeadings = (ctx.headings || '').replace(/\s+/g, ' ').trim();
+  let finalSnippet = (ctx.snippet || '').replace(/\s+/g, ' ').trim();
+  let contentFingerprint = computeContentFingerprint(
+    finalTitle,
+    [finalHeadings, finalSnippet].filter(Boolean).join(' ')
+  );
 
   const now = Date.now();
 
-  const { session: storedGuardian, focusSession, verdicts, settings } =
-    await getGuardianStorageState();
+  let state = await getGuardianStorageState();
 
-  const { activeSession, isOnBreak, wasExpired } = resolveEffectiveSession(
-    storedGuardian,
-    focusSession,
-    settings,
+  let { activeSession, isOnBreak, wasExpired } = resolveEffectiveSession(
+    state.session,
+    state.focusSession,
+    state.settings,
     now
   );
 
-  // If session expired cleanly without alarm firing yet, deactivate cleanly
+  // If session expired while alarm hadn't fired yet, transition cleanly to completion pending
   if (wasExpired) {
-    await deactivateGuardianSessionState({ clearBreak: false });
+    const expiredAt = state.session?.endsAt || state.focusSession?.endTime || now;
+    if (now - expiredAt < 2 * 60 * 60_000) {
+      await completeGuardianSessionToPending({ showCardOnActiveTab: false });
+    } else {
+      await deactivateGuardianSessionState({ clearBreak: false });
+    }
+    state = await getGuardianStorageState();
+    ({ activeSession, isOnBreak } = resolveEffectiveSession(
+      state.session,
+      state.focusSession,
+      state.settings,
+      Date.now()
+    ));
   }
+
+  const { verdicts, settings, completedPending } = state;
 
   // Active break -> supersede any older eval and never block or prompt
   if (isOnBreak) {
     nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     return;
   }
 
-  // No active focus session -> supersede any older eval and show Session Initialization overlay
+  // Completed session waiting for user to Finish or Extend -> show completion card on active tab
+  if (!activeSession && completedPending) {
+    nextTabSeq(tabId, urlKey);
+    await clearTabRecheckAlarm(tabId);
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+    if (await isTabActiveSafe(tabId)) {
+      sendTabMessageSafe(tabId, {
+        type: 'GUARDIAN_SHOW_COMPLETION_CARD',
+        pending: completedPending,
+      });
+    }
+    return;
+  }
+
+  // No active focus session -> show non-intrusive invite card only if not dismissed this browser session
   if (!activeSession) {
     nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-    sendTabMessageSafe(tabId, {
-      type: 'GUARDIAN_SHOW_GOAL_PROMPT',
-      reasonText: 'Define one clear task. Be specific about what you want to accomplish.',
-      defaultStrictMode: Boolean(settings?.strictMode),
-    });
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
+    const dismissed = await isGuardianPromptDismissed();
+    if (!dismissed && (await isTabActiveSafe(tabId))) {
+      sendTabMessageSafe(tabId, {
+        type: 'GUARDIAN_SHOW_FOCUS_INVITE',
+        defaultStrictMode: Boolean(settings?.strictMode),
+      });
+    } else {
+      sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+    }
     return;
   }
 
-  // Session is active -> ensure initialization prompt is dismissed on this tab
+  // Session is active -> ensure invite/goal/completion cards are dismissed on this tab
+  sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
   sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+  sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
   // Check session-scoped cache (keyed by session + urlKey + contentFingerprint)
   const cached = lookupCachedDecision(
@@ -337,6 +474,8 @@ export async function evaluateTabForGuardian(
         goal: activeSession.goal,
         reason: cached.reason,
         targetUrl: ctx.url,
+        strictMode: activeSession.strictMode,
+        autoTriggered: Boolean(cached.verdict === 2 && activeSession.strictMode),
       });
       return;
     }
@@ -352,46 +491,106 @@ export async function evaluateTabForGuardian(
   try {
     const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
     const cloudModel = settings?.aiCloudModel || 'gemini-2.5-flash-lite';
+    const hasDetailedContext = Boolean(finalHeadings || finalSnippet);
 
-    const decision = await evaluateFocusDecision(
+    let decision = await evaluateFocusDecision(
       {
         goal: activeSession.goal,
         domain,
         url: ctx.url,
-        title,
-        snippet,
+        title: finalTitle,
+        headings: finalHeadings,
+        snippet: finalSnippet,
       },
       {
         inferenceMode,
         cloudModel,
+        allowMoreInfo: !hasDetailedContext,
         generateFn: options?.generateFn,
       }
     );
 
-    // RACE CHECK 1: Did a newer navigation/evaluation supersede this request?
-    const latestSeq = tabEvalState.get(tabId);
-    if (!latestSeq || latestSeq.seq !== mySeq || latestSeq.urlKey !== urlKey) {
+    const passesRaceChecks = async (): Promise<ReturnType<typeof resolveEffectiveSession> & { latestState?: Awaited<ReturnType<typeof getGuardianStorageState>> }> => {
+      const latestSeq = tabEvalState.get(tabId);
+      if (!latestSeq || latestSeq.seq !== mySeq || latestSeq.urlKey !== urlKey) {
+        return { activeSession: null, isOnBreak: false, wasExpired: false };
+      }
+      const stillOnTabUrl = await verifyTabStillOnUrl(tabId, urlKey);
+      if (!stillOnTabUrl) {
+        return { activeSession: null, isOnBreak: false, wasExpired: false };
+      }
+      const latestState = await getGuardianStorageState();
+      const resolved = resolveEffectiveSession(
+        latestState.session,
+        latestState.focusSession,
+        latestState.settings,
+        Date.now()
+      );
+      if (resolved.isOnBreak || !resolved.activeSession || resolved.activeSession.id !== activeSession.id) {
+        return { activeSession: null, isOnBreak: false, wasExpired: false };
+      }
+      return { ...resolved, latestState };
+    };
+
+    let raceResult = await passesRaceChecks();
+    if (!raceResult.activeSession || !raceResult.latestState) {
       return;
     }
 
-    // RACE CHECK 2: Is the browser tab still on this exact URL?
-    const stillOnTabUrl = await verifyTabStillOnUrl(tabId, urlKey);
-    if (!stillOnTabUrl) {
-      return;
+    // Stage 2: If URL + title was insufficient, request headings + truncated textContent and re-evaluate
+    if (decision.needsMoreInfo && !hasDetailedContext) {
+      const details = await requestTabDetailsSafe(tabId);
+      raceResult = await passesRaceChecks();
+      if (!raceResult.activeSession || !raceResult.latestState) {
+        return;
+      }
+
+      if (details) {
+        finalTitle = (details.title || finalTitle).replace(/\s+/g, ' ').trim();
+        finalHeadings = (details.headings || '').replace(/\s+/g, ' ').trim();
+        finalSnippet = (details.snippet || '').replace(/\s+/g, ' ').trim();
+        contentFingerprint = computeContentFingerprint(
+          finalTitle,
+          [finalHeadings, finalSnippet].filter(Boolean).join(' ')
+        );
+
+        decision = await evaluateFocusDecision(
+          {
+            goal: activeSession.goal,
+            domain,
+            url: ctx.url,
+            title: finalTitle,
+            headings: finalHeadings,
+            snippet: finalSnippet,
+          },
+          {
+            inferenceMode,
+            cloudModel,
+            allowMoreInfo: false,
+            generateFn: options?.generateFn,
+          }
+        );
+
+        raceResult = await passesRaceChecks();
+        if (!raceResult.activeSession || !raceResult.latestState) {
+          return;
+        }
+      } else {
+        // Could not retrieve page details -> fail safe to allow
+        decision = {
+          verdict: 0,
+          source: decision.source,
+          rawText: decision.rawText,
+          valid: false,
+          needsMoreInfo: false,
+          fallbackSafety: true,
+          reason: 'Page details unavailable — allowing safely.',
+        };
+      }
     }
 
-    // RACE CHECK 3: Is the same focus session still active & not on break?
-    const latestState = await getGuardianStorageState();
-    const { activeSession: latestSession, isOnBreak: latestBreak } = resolveEffectiveSession(
-      latestState.session,
-      latestState.focusSession,
-      latestState.settings,
-      Date.now()
-    );
-    if (latestBreak || !latestSession || latestSession.id !== activeSession.id) {
-      return;
-    }
-
+    const latestState = raceResult.latestState;
+    const latestSession = raceResult.activeSession;
     const verdict: GuardianVerdictCode = decision.verdict;
 
     // Persist valid non-Wait&Watch verdicts (never persist fallback safety errors)
@@ -400,14 +599,14 @@ export async function evaluateTabForGuardian(
         urlKey,
         domain,
         url: ctx.url,
-        title,
+        title: finalTitle,
         verdict,
         source: decision.source,
         decidedAt: Date.now(),
         reason: decision.reason,
         contentFingerprint,
       };
-      const updatedVerdicts = storeCachedDecision(latestState.verdicts, activeSession.id, record);
+      const updatedVerdicts = storeCachedDecision(latestState.verdicts, latestSession.id, record);
       await chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_VERDICTS]: updatedVerdicts });
     }
 
@@ -425,15 +624,43 @@ export async function evaluateTabForGuardian(
         });
       }
     } else if (verdict === 2 || verdict === 3) {
-      // 2 = Ask Justification, 3 = Block — show overlay with Appeal/Explain handoff button
       await clearTabRecheckAlarm(tabId);
+      const isStrict = Boolean(latestSession.strictMode);
+      const shouldAutoAppeal = verdict === 2 && isStrict;
+
       sendTabMessageSafe(tabId, {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict,
-        goal: activeSession.goal,
+        goal: latestSession.goal,
         reason: decision.reason,
         targetUrl: ctx.url,
+        strictMode: isStrict,
+        autoTriggered: shouldAutoAppeal,
       });
+
+      if (shouldAutoAppeal) {
+        const existingPending = latestState.pendingAppeal;
+        const alreadyPromptedRecently = Boolean(
+          existingPending &&
+            existingPending.sessionId === latestSession.id &&
+            normalizeGuardianUrl(existingPending.url || '', existingPending.domain || '') === urlKey &&
+            Date.now() - (existingPending.requestedAt || 0) < 20_000
+        );
+        if (!alreadyPromptedRecently) {
+          void handleOpenGuardianAppeal(
+            {
+              url: ctx.url,
+              domain,
+              title: finalTitle,
+              snippet: finalSnippet || finalHeadings,
+              verdict: 2,
+              reason: decision.reason,
+            },
+            { tabId },
+            { autoTriggered: true }
+          );
+        }
+      }
     }
   } catch (err) {
     console.error('[Guardian] AI1 evaluation failed safely (allowing tab):', err);
@@ -516,6 +743,7 @@ export async function startGuardianSessionInBackground(
         [STORAGE_KEYS.GUARDIAN_SESSION]: session,
         [STORAGE_KEYS.GUARDIAN_VERDICTS]: { [session.id]: {} },
         [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
+        [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: null,
         [STORAGE_KEYS.FOCUS_SESSION]: syncedFocusSession,
         [STORAGE_KEYS.IS_FOCUS_MODE_ON]: true,
         isFocusModeActive: true,
@@ -556,8 +784,10 @@ export async function startGuardianSessionInBackground(
       });
     }
 
-    // Dismiss initialization overlay on ALL tabs & evaluate the current/origin tab
+    // Dismiss invite/goal/completion overlays on ALL tabs & evaluate the current/origin tab
+    broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+    broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
     if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
       const evalTab = (targetId: number) => {
@@ -636,6 +866,8 @@ export async function deactivateGuardianSessionState(options?: {
 
   broadcastTabsMessage({ type: 'GUARDIAN_CLEAR_BLOCK' });
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 }
 
 /**
@@ -753,7 +985,7 @@ export async function handleOpenGuardianAppeal(
     reason?: string;
   },
   sender?: { tabId?: number; windowId?: number },
-  options?: { skipSidePanelOpen?: boolean }
+  options?: { skipSidePanelOpen?: boolean; autoTriggered?: boolean }
 ): Promise<GuardianAppealContext> {
   const state = await getGuardianStorageState();
   const now = Date.now();
@@ -784,7 +1016,7 @@ export async function handleOpenGuardianAppeal(
     verdict: (payload.verdict === 2 ? 2 : 3) as GuardianVerdictCode,
     reason: payload.reason || '',
     requestedAt: now,
-    autoTriggered: false,
+    autoTriggered: Boolean(options?.autoTriggered),
   };
 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -882,6 +1114,7 @@ export async function applyGuardianOverrideInBackground(payload: {
                 goal: session.goal,
                 reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
                 targetUrl: tab.url,
+                strictMode: Boolean(session.strictMode),
               });
             }
           }
@@ -906,39 +1139,87 @@ export async function extendGuardianSessionInBackground(
     state.settings,
     now
   );
-  if (!activeSession) return null;
-
+  const pending = state.completedPending;
   const mins = Math.max(1, Math.min(180, Math.round(additionalMinutes)));
   const addMs = mins * 60_000;
-  const newEndsAt = Math.max(now, activeSession.endsAt) + addMs;
-  const newDurationMinutes = Math.max(1, activeSession.durationMinutes + mins);
 
-  const nextGuardian: GuardianGoalSession = {
-    ...activeSession,
-    endsAt: newEndsAt,
-    durationMinutes: newDurationMinutes,
-    isActive: true,
-  };
+  let nextGuardian: GuardianGoalSession;
+  let nextFocus: FocusSession;
 
-  const baseFocus = state.focusSession;
-  const nextFocus: FocusSession = {
-    isActive: true,
-    startTime: baseFocus?.startTime || activeSession.startedAt,
-    endTime: newEndsAt,
-    duration: (baseFocus?.duration || activeSession.durationMinutes * 60) + mins * 60,
-    remainingTime: Math.max(1, Math.round((newEndsAt - now) / 1000)),
-    mode: baseFocus?.mode || 'Focus',
-    isBreak: false,
-    sessionId: baseFocus?.sessionId || activeSession.id,
-    task: activeSession.goal,
-    taskId: baseFocus?.taskId,
-    strictMode: activeSession.strictMode,
-  };
+  if (activeSession) {
+    const newEndsAt = Math.max(now, activeSession.endsAt) + addMs;
+    const newDurationMinutes = Math.max(1, activeSession.durationMinutes + mins);
+    nextGuardian = {
+      ...activeSession,
+      endsAt: newEndsAt,
+      durationMinutes: newDurationMinutes,
+      isActive: true,
+      breakUntil: null,
+    };
+    const baseFocus = state.focusSession;
+    nextFocus = {
+      isActive: true,
+      startTime: baseFocus?.startTime || activeSession.startedAt,
+      endTime: newEndsAt,
+      duration: (baseFocus?.duration || activeSession.durationMinutes * 60) + mins * 60,
+      remainingTime: Math.max(1, Math.round((newEndsAt - now) / 1000)),
+      mode: baseFocus?.mode || 'Focus',
+      isBreak: false,
+      sessionId: baseFocus?.sessionId || activeSession.id,
+      task: activeSession.goal,
+      taskId: baseFocus?.taskId,
+      strictMode: activeSession.strictMode,
+    };
+  } else if (pending) {
+    const newEndsAt = now + addMs;
+    const newDurationMinutes = Math.max(1, pending.durationMinutes + mins);
+    nextGuardian = {
+      id: pending.sessionId,
+      goal: pending.goal,
+      startedAt: pending.startedAt,
+      endsAt: newEndsAt,
+      durationMinutes: newDurationMinutes,
+      strictMode: pending.strictMode,
+      isActive: true,
+      breakUntil: null,
+    };
+    const baseFocus = state.focusSession;
+    nextFocus = {
+      isActive: true,
+      startTime: pending.startedAt,
+      endTime: newEndsAt,
+      duration: newDurationMinutes * 60,
+      remainingTime: Math.max(1, Math.round((newEndsAt - now) / 1000)),
+      mode: baseFocus?.mode || 'Focus',
+      isBreak: false,
+      sessionId: pending.sessionId,
+      task: pending.goal,
+      taskId: baseFocus?.taskId,
+      strictMode: pending.strictMode,
+    };
+    try {
+      await dbService.saveFocusHistory({
+        id: pending.sessionId,
+        startTime: pending.startedAt,
+        duration: Math.round((pending.completedAt - pending.startedAt) / 1000),
+        targetDuration: newDurationMinutes * 60,
+        mode: nextFocus.mode,
+        completed: false,
+        task: pending.goal,
+        taskId: baseFocus?.taskId,
+      });
+    } catch {
+      // Ignore IDB errors in non-browser contexts
+    }
+  } else {
+    return null;
+  }
 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     await chrome.storage.local.set({
       [STORAGE_KEYS.GUARDIAN_SESSION]: nextGuardian,
       [STORAGE_KEYS.FOCUS_SESSION]: nextFocus,
+      [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: null,
       [STORAGE_KEYS.IS_FOCUS_MODE_ON]: true,
       isFocusModeActive: true,
     });
@@ -946,10 +1227,330 @@ export async function extendGuardianSessionInBackground(
 
   if (typeof chrome !== 'undefined' && chrome.alarms?.create) {
     await chrome.alarms.clear(ALARMS.GUARDIAN_SESSION_END).catch(() => {});
-    chrome.alarms.create(ALARMS.GUARDIAN_SESSION_END, { when: newEndsAt });
+    await chrome.alarms.clear(ALARMS.FOCUS_TIMER).catch(() => {});
+    chrome.alarms.create(ALARMS.GUARDIAN_SESSION_END, { when: nextGuardian.endsAt });
+    chrome.alarms.create(ALARMS.FOCUS_TIMER, { when: nextGuardian.endsAt });
+    chrome.alarms.create(ALARMS.GUARDIAN_PERIODIC_CHECK, {
+      delayInMinutes: PERIODIC_CHECK_MINUTES,
+      periodInMinutes: PERIODIC_CHECK_MINUTES,
+    });
   }
 
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+
   return nextGuardian;
+}
+
+function toLocalDateKey(ts: number): string {
+  const d = new Date(ts);
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+async function getBestActiveEligibleTabId(): Promise<number | undefined> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.query) return undefined;
+  try {
+    const lastWindowTabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (lastWindowTabs[0]?.id !== undefined && isEligibleWebUrl(lastWindowTabs[0].url)) {
+      return lastWindowTabs[0].id;
+    }
+    const currentWindowTabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (currentWindowTabs[0]?.id !== undefined && isEligibleWebUrl(currentWindowTabs[0].url)) {
+      return currentWindowTabs[0].id;
+    }
+    const anyActive = await chrome.tabs.query({ active: true });
+    const eligible = anyActive.find((t) => t.id !== undefined && isEligibleWebUrl(t.url));
+    return eligible?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Transitions a finished work session into the `completedPending` state,
+ * saves history, pauses blocking, and injects the Extend/Finish card into the active tab.
+ */
+export async function completeGuardianSessionToPending(options?: {
+  showCardOnActiveTab?: boolean;
+}): Promise<GuardianCompletedPending | null> {
+  if (completeSessionPromise) {
+    return completeSessionPromise;
+  }
+
+  completeSessionPromise = (async () => {
+    const state = await getGuardianStorageState();
+    const now = Date.now();
+
+    const gs = state.session;
+    const fs = state.focusSession;
+
+    // Determine the work session that just completed
+    const isFocusBreak = Boolean(fs?.isActive && fs?.isBreak);
+    if (isFocusBreak) return null;
+
+    const sessionId =
+      (gs?.isActive ? gs.id : undefined) ||
+      (fs?.isActive && !fs.isBreak ? fs.sessionId || `fs_${fs.startTime || now}` : undefined);
+
+    if (!sessionId) {
+      return state.completedPending || null;
+    }
+
+    if (state.completedPending?.sessionId === sessionId) {
+      return state.completedPending;
+    }
+
+    const goal =
+      (gs?.isActive ? gs.goal : undefined) ||
+      (fs?.task || '').trim() ||
+      gs?.goal ||
+      'Focus Session';
+    const startedAt =
+      (gs?.isActive ? gs.startedAt : undefined) || fs?.startTime || now - 25 * 60_000;
+    const durationMinutes = Math.max(
+      1,
+      gs?.durationMinutes || Math.round((fs?.duration || 25 * 60) / 60)
+    );
+    const durationSec = Math.max(60, fs?.duration || durationMinutes * 60);
+    const strictMode = Boolean(gs?.strictMode ?? fs?.strictMode ?? state.settings?.strictMode);
+
+    const pending: GuardianCompletedPending = {
+      sessionId,
+      goal,
+      startedAt,
+      completedAt: now,
+      durationMinutes,
+      strictMode,
+      breakDurationSeconds: fs?.breakDuration || 5 * 60,
+    };
+
+    try {
+      const historyEntry: FocusHistory = {
+        id: sessionId,
+        startTime: startedAt,
+        duration: durationSec,
+        targetDuration: durationSec,
+        mode: fs?.mode || 'Focus',
+        completed: true,
+        task: goal,
+        taskId: fs?.taskId,
+      };
+      await dbService.saveFocusHistory(historyEntry);
+    } catch {
+      // Ignore IDB errors in non-browser unit test contexts
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const patch: Record<string, any> = {
+        [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: pending,
+        [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
+        [STORAGE_KEYS.IS_FOCUS_MODE_ON]: false,
+        isFocusModeActive: false,
+      };
+      if (gs) {
+        patch[STORAGE_KEYS.GUARDIAN_SESSION] = {
+          ...gs,
+          isActive: false,
+          breakUntil: null,
+        };
+      }
+      if (fs) {
+        patch[STORAGE_KEYS.FOCUS_SESSION] = {
+          ...fs,
+          isActive: false,
+          endTime: null,
+          remainingTime: 0,
+          isBreak: false,
+        };
+      }
+      await chrome.storage.local.set(patch);
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.alarms?.clear) {
+      await chrome.alarms.clear(ALARMS.GUARDIAN_PERIODIC_CHECK).catch(() => {});
+      await chrome.alarms.clear(ALARMS.GUARDIAN_SESSION_END).catch(() => {});
+      await chrome.alarms.clear(ALARMS.FOCUS_TIMER).catch(() => {});
+      await chrome.alarms.clear('focus-ending-soon').catch(() => {});
+    }
+    await clearAllGuardianRecheckAlarms();
+
+    broadcastTabsMessage({ type: 'GUARDIAN_CLEAR_BLOCK' });
+    broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+    broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+
+    if (options?.showCardOnActiveTab !== false) {
+      const activeTabId = await getBestActiveEligibleTabId();
+      if (activeTabId !== undefined) {
+        sendTabMessageSafe(activeTabId, {
+          type: 'GUARDIAN_SHOW_COMPLETION_CARD',
+          pending,
+        });
+      }
+    }
+
+    return pending;
+  })();
+
+  try {
+    return await completeSessionPromise;
+  } finally {
+    completeSessionPromise = null;
+  }
+}
+
+export async function computeCelebrationStats(
+  goal: string,
+  durationMinutes: number,
+  now: number = Date.now()
+): Promise<GuardianCelebrationStats> {
+  let history: FocusHistory[] = [];
+  try {
+    history = await dbService.getFocusHistory();
+  } catch {
+    history = [];
+  }
+
+  const todayKey = toLocalDateKey(now);
+  const completedEntries = history.filter((h) => Boolean(h.completed));
+  const completedDayKeys = new Set<string>([todayKey]);
+  let todaySessions = 0;
+  let todaySeconds = 0;
+
+  for (const item of completedEntries) {
+    const startTs = Number(item.startTime) || now;
+    const dayKey = toLocalDateKey(startTs);
+    completedDayKeys.add(dayKey);
+    if (dayKey === todayKey) {
+      todaySessions += 1;
+      todaySeconds += Math.max(0, Number(item.duration) || Number(item.targetDuration) || 0);
+    }
+  }
+
+  let streakDays = 0;
+  const cursor = new Date(now);
+  while (completedDayKeys.has(toLocalDateKey(cursor.getTime()))) {
+    streakDays += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return {
+    goal: goal || 'Focus Session',
+    durationMinutes: Math.max(1, Math.round(durationMinutes)),
+    sessionsToday: Math.max(1, todaySessions),
+    streakDays: Math.max(1, streakDays),
+    totalMinutesToday: Math.max(Math.round(durationMinutes), Math.round(todaySeconds / 60)),
+  };
+}
+
+export async function finishCompletedSessionInBackground(
+  originTabId?: number
+): Promise<GuardianCelebrationStats | null> {
+  const state = await getGuardianStorageState();
+  const pending = state.completedPending;
+
+  const goal = pending?.goal || state.session?.goal || state.focusSession?.task || 'Focus Session';
+  const durationMinutes = pending?.durationMinutes || state.session?.durationMinutes || 25;
+
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: null,
+    });
+  }
+
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
+
+  const stats = await computeCelebrationStats(goal, durationMinutes);
+  const targetTabId =
+    originTabId !== undefined ? originTabId : await getBestActiveEligibleTabId();
+
+  if (targetTabId !== undefined) {
+    sendTabMessageSafe(targetTabId, {
+      type: 'GUARDIAN_SHOW_CELEBRATION',
+      stats,
+      defaultStrictMode: Boolean(state.settings?.strictMode),
+    });
+  }
+
+  return stats;
+}
+
+export async function dismissPendingCompletionInBackground(): Promise<void> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: null,
+    });
+  }
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
+}
+
+/**
+ * Restores active focus session alarms/state on browser startup or service-worker wake
+ * so focus sessions survive tab navigation and browser restarts.
+ */
+export async function restoreGuardianStateOnStartup(isBrowserStartup: boolean = false) {
+  if (isBrowserStartup) {
+    fallbackSessionPromptDismissed = false;
+  }
+
+  const state = await getGuardianStorageState();
+  const now = Date.now();
+  const { activeSession, isOnBreak, wasExpired } = resolveEffectiveSession(
+    state.session,
+    state.focusSession,
+    state.settings,
+    now
+  );
+
+  if (activeSession && !isOnBreak) {
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const remainingSec = Math.max(1, Math.round((activeSession.endsAt - now) / 1000));
+      const nextFocus: FocusSession = {
+        isActive: true,
+        startTime: state.focusSession?.startTime || activeSession.startedAt,
+        endTime: activeSession.endsAt,
+        duration: state.focusSession?.duration || activeSession.durationMinutes * 60,
+        remainingTime: remainingSec,
+        mode: state.focusSession?.mode || 'Focus',
+        isBreak: false,
+        sessionId: state.focusSession?.sessionId || activeSession.id,
+        task: activeSession.goal,
+        taskId: state.focusSession?.taskId,
+        strictMode: activeSession.strictMode,
+      };
+      await chrome.storage.local.set({
+        [STORAGE_KEYS.GUARDIAN_SESSION]: activeSession,
+        [STORAGE_KEYS.FOCUS_SESSION]: nextFocus,
+        [STORAGE_KEYS.IS_FOCUS_MODE_ON]: true,
+        isFocusModeActive: true,
+      });
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.alarms?.create) {
+      chrome.alarms.create(ALARMS.GUARDIAN_SESSION_END, { when: activeSession.endsAt });
+      chrome.alarms.create(ALARMS.FOCUS_TIMER, { when: activeSession.endsAt });
+      chrome.alarms.get(ALARMS.GUARDIAN_PERIODIC_CHECK, (existing) => {
+        if (!existing) {
+          chrome.alarms.create(ALARMS.GUARDIAN_PERIODIC_CHECK, {
+            delayInMinutes: PERIODIC_CHECK_MINUTES,
+            periodInMinutes: PERIODIC_CHECK_MINUTES,
+          });
+        }
+      });
+    }
+    return;
+  }
+
+  if (wasExpired) {
+    const expiredAt = state.session?.endsAt || state.focusSession?.endTime || now;
+    if (now - expiredAt < 2 * 60 * 60_000) {
+      await completeGuardianSessionToPending({ showCardOnActiveTab: true });
+    } else {
+      await completeGuardianSessionToPending({ showCardOnActiveTab: false });
+      await dismissPendingCompletionInBackground();
+    }
+  }
 }
 
 export async function updateGuardianGoalInBackground(

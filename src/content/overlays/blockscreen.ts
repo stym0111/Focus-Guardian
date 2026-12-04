@@ -10,7 +10,10 @@ import { verifyPassword } from '../../lib/password';
 
 export interface AIBlockOptions {
   goal?: string;
+  strictMode?: boolean;
+  autoTriggered?: boolean;
   onAppeal?: () => void;
+  onMistake?: () => void;
 }
 
 function pauseActiveMedia() {
@@ -114,6 +117,7 @@ export function showBlockscreenOverlay(
   ` : '';
 
   const isAIBlock = type === 'ai-block' || type === 'ai-justify';
+  const isStrictAI = Boolean(aiOptions?.strictMode);
 
   const goalBannerHtml = (isAIBlock && aiOptions?.goal) ? `
     <div style="margin: 0 auto 24px auto; padding: 12px 18px; border-radius: 12px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #a7f3d0; font-size: 14px; max-width: 460px; line-height: 1.45;">
@@ -121,16 +125,30 @@ export function showBlockscreenOverlay(
     </div>
   ` : '';
 
-  const appealButtonHtml = isAIBlock ? `
-    <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; width: 100%; max-width: 420px;">
-      <button id="btn-guardian-appeal" type="button" class="btn btn-primary" style="flex: 1; padding: 15px 22px; font-size: 15px; background: #10b981; color: #052e16; font-weight: 700;">
+  const appealButtonHtml = isAIBlock
+    ? isStrictAI
+      ? `
+    <div style="display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 8px; width: 100%; max-width: 420px;">
+      ${type === 'ai-justify' ? `<p style="margin:0;font-size:13px;color:rgba(255,255,255,0.68);">Guardian AI opened an appeal in your side panel. Explain why you need this page to continue.</p>` : ''}
+      <button id="btn-guardian-appeal" type="button" class="btn btn-primary" style="width: 100%; padding: 15px 22px; font-size: 15px; background: #10b981; color: #052e16; font-weight: 700;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
         </svg>
         ${type === 'ai-justify' ? 'Explain to Guardian AI' : 'Appeal with Guardian AI'}
       </button>
     </div>
-  ` : '';
+  `
+      : `
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; width: 100%; max-width: 440px;">
+      <button id="btn-guardian-back" type="button" class="btn btn-secondary" style="flex: 1; padding: 15px 18px; font-size: 14px;">
+        Go Back
+      </button>
+      <button id="btn-guardian-mistake" type="button" class="btn btn-primary" style="flex: 1.5; padding: 15px 22px; font-size: 15px; background: #10b981; color: #052e16; font-weight: 700;">
+        This was a mistake!
+      </button>
+    </div>
+  `
+    : '';
 
   overlay.innerHTML = `
     <div class="content-container">
@@ -162,10 +180,30 @@ export function showBlockscreenOverlay(
   const timerDisplay = overlay.querySelector('#block-timer-display') as HTMLElement;
   const btnWrapUp = overlay.querySelector('#btn-wrapup') as HTMLButtonElement;
   const btnAppeal = overlay.querySelector('#btn-guardian-appeal') as HTMLButtonElement;
+  const btnMistake = overlay.querySelector('#btn-guardian-mistake') as HTMLButtonElement;
+  const btnBack = overlay.querySelector('#btn-guardian-back') as HTMLButtonElement;
 
   if (btnAppeal && aiOptions?.onAppeal) {
     btnAppeal.addEventListener('click', () => {
       aiOptions.onAppeal?.();
+    });
+  }
+
+  if (btnMistake && aiOptions?.onMistake) {
+    btnMistake.addEventListener('click', () => {
+      btnMistake.disabled = true;
+      btnMistake.textContent = 'Continuing...';
+      aiOptions.onMistake?.();
+    });
+  }
+
+  if (btnBack) {
+    btnBack.addEventListener('click', () => {
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.close();
+      }
     });
   }
 

@@ -75,6 +75,9 @@ export const guardianAIService = {
     const titlePart = appeal.title ? ` (“${appeal.title.slice(0, 70)}”)` : '';
     const goalPart = appeal.goal ? ` while your focus goal is **${appeal.goal}**` : '';
     const reasonHint = appeal.reason ? `\n\nFlagged context: ${appeal.reason}` : '';
+    if (appeal.autoTriggered) {
+      return `I paused **${appeal.domain}**${titlePart}${goalPart} because it looks uncertain whether it supports your goal.${reasonHint}\n\nTell me briefly why you need this page right now (and for how long)—I'll review and either allow it or keep it blocked.`;
+    }
     return `You paused on **${appeal.domain}**${titlePart}${goalPart}.${reasonHint}\n\nTell me briefly what you need this page for and roughly how long you need it—I will review and either allow it or keep it blocked.`;
   },
 };

@@ -144,12 +144,28 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
       defaultCloudModel: 'gemini-2.5-flash-lite',
       defaultGenerationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 4,
+        maxOutputTokens: 16,
       },
       defaultTimeoutMs: 12_000,
       defaultOnDeviceTimeoutMs: 8_000,
       onDeviceTemperature: 0.1,
       onDeviceTopK: 3,
+    },
+  ],
+  [
+    'goal-validation',
+    {
+      role: 'goal-validation',
+      defaultInferenceMode: DEFAULT_INFERENCE_MODE,
+      defaultCloudModel: 'gemini-2.5-flash-lite',
+      defaultGenerationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 96,
+      },
+      defaultTimeoutMs: 6_500,
+      defaultOnDeviceTimeoutMs: 5_000,
+      onDeviceTemperature: 0.1,
+      onDeviceTopK: 5,
     },
   ],
   [

@@ -16,6 +16,7 @@ const FULL_OVERLAY_IDS = [
   'focus-session-timer',
   'focus-interrupt-overlay',
   'focus-goal-prompt-overlay',
+  'focus-celebration-overlay',
 ];
 
 function isFullOverlayActive(): boolean {
@@ -225,7 +226,9 @@ export function checkAndHideHost() {
 
     const hasFloatingElement = Boolean(
       shadowRoot.getElementById('focus-wrapup-banner') ||
-      shadowRoot.getElementById('focus-preblock-toast')
+      shadowRoot.getElementById('focus-preblock-toast') ||
+      shadowRoot.getElementById('focus-invite-card') ||
+      shadowRoot.getElementById('focus-completion-card')
     );
 
     if (hasFullOverlay) {

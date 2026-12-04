@@ -24,7 +24,7 @@ export type OnDeviceStatus = 'available' | 'downloadable' | 'downloading' | 'una
 
 export type OnDeviceOutputLanguage = 'de' | 'en' | 'es' | 'fr' | 'ja';
 
-export type AIRoleName = 'focus-decision' | 'guardian-chat' | (string & {});
+export type AIRoleName = 'focus-decision' | 'guardian-chat' | 'goal-validation' | (string & {});
 
 export type AIExecutionContext =
   | 'window'

@@ -153,7 +153,7 @@ export function buildGuardianContextBlock(snapshot: GuardianLiveContextSnapshot)
     lines.push(
       `[Pending Appeal] Domain: ${a.domain} | Title: "${(a.title || '').slice(0, 100)}" | URL: ${
         a.url
-      }${a.reason ? ` | Flag: ${a.reason}` : ''}${excerpt ? ` | Excerpt: ${excerpt}` : ''}`
+      } | Auto-triggered: ${a.autoTriggered ? 'yes' : 'no'}${a.reason ? ` | Flag: ${a.reason}` : ''}${excerpt ? ` | Excerpt: ${excerpt}` : ''}`
     );
   }
   return lines.join('\n');

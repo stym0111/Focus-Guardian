@@ -47,9 +47,14 @@ export const STORAGE_KEYS = {
   GUARDIAN_SESSION: 'guardianSession',
   GUARDIAN_VERDICTS: 'guardianVerdicts',
   GUARDIAN_PENDING_APPEAL: 'guardianPendingAppeal',
+  GUARDIAN_COMPLETED_PENDING: 'guardianCompletedPending',
   GUARDIAN_CHAT_HISTORY: 'guardianChatHistory',
   GUARDIAN_CHAT_THREADS: 'guardianChatThreads',
   GUARDIAN_ACTIVE_THREAD_ID: 'guardianActiveThreadId',
+};
+
+export const SESSION_STORAGE_KEYS = {
+  GUARDIAN_PROMPT_DISMISSED: 'guardianPromptDismissed',
 };
 
 export const INITIAL_SITES = [

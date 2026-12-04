@@ -1,11 +1,14 @@
 import {
+  CLASSIFIER_STAGE1_SYSTEM_PROMPT,
   CLASSIFIER_SYSTEM_PROMPT,
+  GOAL_VALIDATION_SYSTEM_PROMPT,
   buildClassifierUserPrompt,
+  buildGoalValidationPrompt,
   type PageContextInput,
 } from './prompts';
 import { aiService } from './service';
 import type { AICloudModel, AIGenerateRequest, AIGenerateResult, AIInferencePreference } from './types';
-import type { GuardianVerdictCode } from '../types';
+import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
 const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
 
@@ -29,6 +32,7 @@ export interface FocusDecisionResult {
   source: 'on_device' | 'in_cloud';
   rawText: string;
   valid: boolean;
+  needsMoreInfo?: boolean;
   fallbackSafety: boolean;
   reason: string;
   error?: string;
@@ -151,36 +155,50 @@ export function computeContentFingerprint(title?: string, snippet?: string): str
 }
 
 /**
- * Strictly parses AI1's single-character verdict (0 | 1 | 2 | 3).
+ * Strictly parses AI1's single-character verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`.
  * Never throws and fails safe to 0 (allow) on malformed/empty output so users
  * are never falsely blocked due to model formatting errors.
  */
-export function parseDecisionVerdict(rawText: string): {
+export function parseDecisionVerdict(
+  rawText: string,
+  allowMoreInfo: boolean = false
+): {
   verdict: GuardianVerdictCode;
+  needsMoreInfo: boolean;
   valid: boolean;
 } {
   const cleaned = (rawText || '').trim();
   if (!cleaned) {
-    return { verdict: 0, valid: false };
+    return { verdict: 0, needsMoreInfo: false, valid: false };
+  }
+
+  if (allowMoreInfo) {
+    if (
+      /^[`"'*\s]*4(?:[.!`\s"']*)$/.test(cleaned) ||
+      /\b(?:NEED_MORE_INFO|MORE_INFO)\b/i.test(cleaned) ||
+      /(?:verdict|decision|code)\s*[:=-]\s*4\b/i.test(cleaned)
+    ) {
+      return { verdict: 0, needsMoreInfo: true, valid: true };
+    }
   }
 
   // Exact single digit match
   if (/^[0-3]$/.test(cleaned)) {
-    return { verdict: Number(cleaned) as GuardianVerdictCode, valid: true };
+    return { verdict: Number(cleaned) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
   // Tolerate minor punctuation or markdown wrapping like "`3`" or "3." or "Decision: 2"
   const leadingMatch = cleaned.match(/^[`"'*\s]*([0-3])(?:[.!`\s"']*)$/);
   if (leadingMatch) {
-    return { verdict: Number(leadingMatch[1]) as GuardianVerdictCode, valid: true };
+    return { verdict: Number(leadingMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
   const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]\s*([0-3])\b/i);
   if (labelMatch) {
-    return { verdict: Number(labelMatch[1]) as GuardianVerdictCode, valid: true };
+    return { verdict: Number(labelMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
-  return { verdict: 0, valid: false };
+  return { verdict: 0, needsMoreInfo: false, valid: false };
 }
 
 export type AIGenerateFn = (request: AIGenerateRequest) => Promise<AIGenerateResult>;
@@ -195,19 +213,22 @@ export async function evaluateFocusDecision(
   options?: {
     inferenceMode?: AIInferencePreference;
     cloudModel?: AICloudModel;
+    allowMoreInfo?: boolean;
     generateFn?: AIGenerateFn;
   }
 ): Promise<FocusDecisionResult> {
   const inferenceMode = options?.inferenceMode || 'prefer_on_device';
   const cloudModel = options?.cloudModel || DEFAULT_CLOUD_MODEL;
+  const allowMoreInfo = Boolean(options?.allowMoreInfo);
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
 
-  const userPrompt = buildClassifierUserPrompt(input);
+  const userPrompt = buildClassifierUserPrompt(input, allowMoreInfo);
+  const systemInstruction = allowMoreInfo ? CLASSIFIER_STAGE1_SYSTEM_PROMPT : CLASSIFIER_SYSTEM_PROMPT;
 
   try {
     const result = await generateFn({
       role: 'focus-decision',
-      systemInstruction: CLASSIFIER_SYSTEM_PROMPT,
+      systemInstruction,
       prompt: userPrompt,
       inferenceMode,
       cloudModel,
@@ -219,7 +240,7 @@ export async function evaluateFocusDecision(
     });
 
     const rawText = (result.text || '').trim();
-    const parsed = parseDecisionVerdict(rawText);
+    const parsed = parseDecisionVerdict(rawText, allowMoreInfo);
 
     if (!parsed.valid) {
       console.warn(
@@ -230,8 +251,21 @@ export async function evaluateFocusDecision(
         source: result.source,
         rawText,
         valid: false,
+        needsMoreInfo: false,
         fallbackSafety: true,
         reason: DEFAULT_VERDICT_REASONS[0],
+      };
+    }
+
+    if (parsed.needsMoreInfo) {
+      return {
+        verdict: 0,
+        source: result.source,
+        rawText,
+        valid: true,
+        needsMoreInfo: true,
+        fallbackSafety: false,
+        reason: 'Requesting additional page context before deciding.',
       };
     }
 
@@ -240,6 +274,7 @@ export async function evaluateFocusDecision(
       source: result.source,
       rawText,
       valid: true,
+      needsMoreInfo: false,
       fallbackSafety: false,
       reason: DEFAULT_VERDICT_REASONS[parsed.verdict],
     };
@@ -251,9 +286,102 @@ export async function evaluateFocusDecision(
       source: 'in_cloud',
       rawText: '',
       valid: false,
+      needsMoreInfo: false,
       fallbackSafety: true,
       reason: DEFAULT_VERDICT_REASONS[0],
       error: errMsg,
     };
+  }
+}
+
+function parseGoalValidationResponse(
+  rawText: string,
+  parsedJson?: unknown
+): { valid: boolean; reason?: string } | null {
+  const fromObj = (obj: any): { valid: boolean; reason?: string } | null => {
+    if (!obj || typeof obj !== 'object' || typeof obj.valid !== 'boolean') return null;
+    return {
+      valid: obj.valid,
+      reason: typeof obj.reason === 'string' && obj.reason.trim() ? obj.reason.trim() : undefined,
+    };
+  };
+
+  const direct = fromObj(parsedJson);
+  if (direct) return direct;
+
+  const cleaned = (rawText || '').trim();
+  if (!cleaned) return null;
+
+  const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      const objRes = fromObj(parsed);
+      if (objRes) return objRes;
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Validates a user's focus goal using AI to catch clear gibberish or non-goals
+ * while usually allowing whatever real task the user enters.
+ * Fails open gracefully if AI is unavailable, offline, or times out.
+ */
+export async function validateFocusGoal(
+  goal: string,
+  options?: {
+    inferenceMode?: AIInferencePreference;
+    cloudModel?: AICloudModel;
+    generateFn?: AIGenerateFn;
+  }
+): Promise<GoalValidationResult> {
+  const trimmed = (goal || '').replace(/\s+/g, ' ').trim();
+  if (trimmed.length < 2 || !/[a-zA-Z0-9\p{L}]/u.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Please enter a short task or goal (e.g. "Review project PRs").',
+    };
+  }
+
+  const inferenceMode = options?.inferenceMode || 'prefer_on_device';
+  const cloudModel = options?.cloudModel || DEFAULT_CLOUD_MODEL;
+  const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
+
+  try {
+    const result = await generateFn({
+      role: 'goal-validation',
+      systemInstruction: GOAL_VALIDATION_SYSTEM_PROMPT,
+      prompt: buildGoalValidationPrompt(trimmed),
+      responseMode: 'json',
+      inferenceMode,
+      cloudModel,
+      timeoutMs: 6500,
+      generationConfig: {
+        maxOutputTokens: 96,
+        temperature: 0.1,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    });
+
+    const parsed = parseGoalValidationResponse(result.text || '', result.parsedJson);
+    if (!parsed) {
+      return { valid: true, fallbackAllowed: true };
+    }
+    if (!parsed.valid) {
+      return {
+        valid: false,
+        reason:
+          parsed.reason ||
+          'That looks like gibberish or not a focus goal. Try something like "Study chapter 4" or "Fix auth bug".',
+      };
+    }
+    return { valid: true };
+  } catch (err) {
+    console.warn('[AI] Goal validation failed gracefully, allowing goal:', err);
+    return { valid: true, fallbackAllowed: true };
   }
 }

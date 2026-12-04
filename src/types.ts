@@ -220,6 +220,30 @@ export interface GuardianChatMessage {
   toolActions?: string[];
 }
 
+export interface GuardianCompletedPending {
+  sessionId: string;
+  goal: string;
+  startedAt: number;
+  completedAt: number;
+  durationMinutes: number;
+  strictMode: boolean;
+  breakDurationSeconds?: number;
+}
+
+export interface GuardianCelebrationStats {
+  goal: string;
+  durationMinutes: number;
+  sessionsToday: number;
+  streakDays: number;
+  totalMinutesToday: number;
+}
+
+export interface GoalValidationResult {
+  valid: boolean;
+  reason?: string;
+  fallbackAllowed?: boolean;
+}
+
 export interface TimelineSegment {
   id?: number;
   domain: string;

@@ -239,6 +239,238 @@ export function injectFocusStyles(root: ShadowRoot) {
     .breathe-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; color: #e0e7ff; text-align: center; }
 
     .spinner { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid currentColor; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+
+    /* Non-intrusive Floating Cards (no dimming backdrop, page stays interactive) */
+    .fg-floating-card {
+      all: initial;
+      box-sizing: border-box;
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 2147483647;
+      width: 356px;
+      max-width: calc(100vw - 32px);
+      background: rgba(16, 17, 22, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(16, 185, 129, 0.08);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      padding: 18px;
+      color: #fafafa;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      pointer-events: auto;
+      animation: slideInRight 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .fg-floating-card * {
+      box-sizing: border-box;
+    }
+
+    .fg-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .fg-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .fg-brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    .fg-brand-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .fg-close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.72);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .fg-close-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    .fg-overlay-close-btn {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 30;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.8);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      padding: 0;
+    }
+
+    .fg-overlay-close-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      transform: scale(1.04);
+    }
+
+    .fg-card-title {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 4px 0;
+      letter-spacing: -0.02em;
+    }
+
+    .fg-card-desc {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.68);
+      margin: 0 0 14px 0;
+      line-height: 1.45;
+    }
+
+    .fg-card-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .fg-btn-sm {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 11px;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .fg-btn-muted {
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .fg-btn-muted:hover {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+    }
+
+    .fg-btn-emerald {
+      background: #10b981;
+      color: #052e16;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
+    }
+
+    .fg-btn-emerald:hover {
+      background: #34d399;
+      transform: translateY(-1px);
+    }
+
+    .fg-extend-chip {
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.86);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    .fg-extend-chip.selected {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: #10b981;
+      color: #6ee7b7;
+    }
+
+    .fg-celebration-card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(18, 20, 26, 0.94);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), 0 0 40px rgba(16, 185, 129, 0.14);
+      text-align: center;
+      position: relative;
+      z-index: 20;
+      animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .fg-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 22px 0 24px 0;
+    }
+
+    .fg-stat-box {
+      padding: 14px 10px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .fg-stat-val {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+
+    .fg-stat-lbl {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: rgba(255, 255, 255, 0.55);
+      margin-top: 4px;
+    }
   `;
 
   try {

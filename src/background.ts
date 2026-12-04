@@ -12,21 +12,26 @@ import { speak, speechMessages } from './lib/speech';
 import {
   GUARDIAN_RECHECK_PREFIX,
   applyGuardianOverrideInBackground,
+  completeGuardianSessionToPending,
   deactivateGuardianSessionState,
+  dismissGuardianPromptForSession,
+  dismissPendingCompletionInBackground,
   evaluateTabForGuardian,
+  extendGuardianSessionInBackground,
+  finishCompletedSessionInBackground,
   getGuardianStorageState,
   handleOpenGuardianAppeal,
   handleTabClosedForGuardian,
   handleTabNavigatedForGuardian,
   openGuardianSidePanel,
   resolveEffectiveSession,
+  restoreGuardianStateOnStartup,
   sendTabMessageSafe,
   startGuardianSessionInBackground,
   syncGuardianFromFocusSessionChange,
-  extendGuardianSessionInBackground,
   updateGuardianGoalInBackground,
 } from './background/focusGuardian';
-import { isEligibleWebUrl } from './ai/focusDecision';
+import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
 import type { GuardianGoalSession } from './types';
 
 // Listen for notification button clicks
@@ -329,6 +334,9 @@ async function initializeExtension() {
     if (typeof syncAudioState !== 'undefined') {
       syncAudioState();
     }
+
+    // Restore any active or recently finished focus session across browser restarts
+    await restoreGuardianStateOnStartup(false);
   })();
 
   return setupPromise;
@@ -620,6 +628,11 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
   if (chrome.runtime.setUninstallURL) {
     chrome.runtime.setUninstallURL("https://tally.so/r/WOgo6P?utm_source=focus_extension&utm_medium=uninstall&utm_campaign=uninstall_survey");
   }
+  chrome.runtime.onStartup.addListener(() => {
+    void restoreGuardianStateOnStartup(true);
+    void initializeExtension();
+  });
+
   chrome.runtime.onInstalled.addListener((details) => {
     // initializeExtension will run anyway on SW start, but we call it here to be explicit
     // and ensure rules are fresh on update/install
@@ -1231,15 +1244,31 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
       }
     }
 
-    // Guardian AI: Session ended -> deactivate cleanly without Stay-in-Control auto-chaining
+    // Guardian AI: Session ended -> show Finish/Extend completion card in active tab
     if (alarm.name === ALARMS.GUARDIAN_SESSION_END) {
       const state = await getGuardianStorageState();
       if (state.session && state.session.isActive && Date.now() >= state.session.endsAt - 1500) {
         const onBreak = Boolean(state.focusSession?.isActive && state.focusSession?.isBreak);
-        await deactivateGuardianSessionState({
-          clearBreak: !onBreak,
-          breakUntil: onBreak ? state.focusSession?.endTime || null : null,
-        });
+        if (onBreak) {
+          await deactivateGuardianSessionState({
+            clearBreak: false,
+            breakUntil: state.focusSession?.endTime || null,
+          });
+        } else {
+          const completed = await completeGuardianSessionToPending({ showCardOnActiveTab: true });
+          if (completed) {
+            speak(speechMessages.focusCompleted());
+            const settings = await dbService.getSettings();
+            if (settings.notifications && chrome.notifications) {
+              chrome.notifications.create({
+                type: 'basic',
+                iconUrl: '/icons/icon128.png',
+                title: chrome.i18n.getMessage('bgFocusSessionComplete') || 'Focus Session Complete',
+                message: `Completed "${completed.goal}". Extend or finish in your active tab.`,
+              });
+            }
+          }
+        }
       }
     }
 
@@ -1279,38 +1308,24 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
         const now = Date.now();
         // Allow a small margin of error (1s) for alarm timing
         if (focusSession.endTime && (now + 1000) >= focusSession.endTime) {
-          // Session complete
           const isBreak = focusSession.isBreak || false;
-          const updatedSession = { ...focusSession };
 
           if (!isBreak) {
-            // Voice notification for focus end
-            speak(speechMessages.focusCompleted());
-
-            // Focus session complete, update history
-            const historyEntry = {
-              id: focusSession.sessionId || Math.random().toString(36).substr(2, 9),
-              startTime: focusSession.startTime || (now - focusSession.duration * 1000),
-              duration: focusSession.duration,
-              targetDuration: focusSession.duration,
-              mode: focusSession.mode,
-              ruleId: focusSession.ruleId,
-              completed: true,
-              task: focusSession.task,
-              taskId: focusSession.taskId
-            };
-            await dbService.saveFocusHistory(historyEntry);
-
-            // Switch to break
-            const bDuration = focusSession.breakDuration || 5 * 60;
-            updatedSession.isBreak = true;
-            updatedSession.startTime = now;
-            updatedSession.endTime = now + (bDuration * 1000);
-            updatedSession.remainingTime = bDuration;
-
-            // Set alarm for break end
-            chrome.alarms.create(ALARMS.FOCUS_TIMER, { when: updatedSession.endTime });
+            const completed = await completeGuardianSessionToPending({ showCardOnActiveTab: true });
+            if (completed) {
+              speak(speechMessages.focusCompleted());
+              const settings = await dbService.getSettings();
+              if (settings.notifications && chrome.notifications) {
+                chrome.notifications.create({
+                  type: 'basic',
+                  iconUrl: '/icons/icon128.png',
+                  title: chrome.i18n.getMessage('bgFocusSessionComplete') || 'Focus Session Complete',
+                  message: `Completed "${completed.goal}". Extend or finish in your active tab.`,
+                });
+              }
+            }
           } else {
+            const updatedSession = { ...focusSession };
             // Voice notification for break end
             speak(speechMessages.breakEndedStartNext());
             // Schedule reminder
@@ -1321,19 +1336,19 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
             updatedSession.isActive = false;
             updatedSession.endTime = null;
             updatedSession.remainingTime = focusSession.duration;
-          }
 
-          const settings = await dbService.getSettings();
-          if (settings.notifications && chrome.notifications) {
-            chrome.notifications.create({
-              type: 'basic',
-              iconUrl: '/icons/icon128.png',
-              title: isBreak ? (chrome.i18n.getMessage('bgBreakComplete') || 'Break Complete') : (chrome.i18n.getMessage('bgFocusSessionComplete') || 'Focus Session Complete'),
-              message: isBreak ? (chrome.i18n.getMessage('bgTimeGetBack') || 'Time to get back to work!') : (chrome.i18n.getMessage('bgGreatJobSession') || 'Great job! Your {mode} session has ended. Time for a break.').replace('{mode}', focusSession.mode || '')
-            });
-          }
+            const settings = await dbService.getSettings();
+            if (settings.notifications && chrome.notifications) {
+              chrome.notifications.create({
+                type: 'basic',
+                iconUrl: '/icons/icon128.png',
+                title: chrome.i18n.getMessage('bgBreakComplete') || 'Break Complete',
+                message: chrome.i18n.getMessage('bgTimeGetBack') || 'Time to get back to work!'
+              });
+            }
 
-          await chrome.storage.local.set({ [STORAGE_KEYS.FOCUS_SESSION]: updatedSession });
+            await chrome.storage.local.set({ [STORAGE_KEYS.FOCUS_SESSION]: updatedSession });
+          }
         }
       }
     }
@@ -2319,7 +2334,7 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
 
         // Manual stop or Pause? 
         // If it was stopped manually before the timer finished, save partial progress
-        if (oldSession && !oldSession.isBreak && oldSession.startTime && !session.isBreak) {
+        if (oldSession && !oldSession.isBreak && oldSession.startTime && !session.isBreak && session.remainingTime > 0) {
           const now = Date.now();
           const elapsed = Math.round((now - oldSession.startTime) / 1000);
           const duration = Math.min(elapsed, oldSession.duration);
@@ -2372,6 +2387,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
             url: message.url,
             domain: message.domain || getDomainFromUrl(message.url) || '',
             title: message.title || '',
+            headings: message.headings || '',
             snippet: message.snippet || '',
           },
           Boolean(message.forceRecheck)
@@ -2380,6 +2396,44 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         });
         return true;
       }
+    }
+
+    if (message.type === 'VALIDATE_GUARDIAN_GOAL') {
+      getGuardianStorageState()
+        .then(({ settings }) =>
+          validateFocusGoal(String(message.goal || ''), {
+            inferenceMode: settings?.aiInferenceMode || 'prefer_on_device',
+            cloudModel: settings?.aiCloudModel || 'gemini-2.5-flash-lite',
+          })
+        )
+        .then((result) => {
+          if (sendResponse) sendResponse(result);
+        })
+        .catch(() => {
+          if (sendResponse) sendResponse({ valid: true, fallbackAllowed: true });
+        });
+      return true;
+    }
+
+    if (message.type === 'GUARDIAN_DISMISS_PROMPT') {
+      dismissGuardianPromptForSession().then(() => {
+        if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
+    }
+
+    if (message.type === 'FINISH_GUARDIAN_SESSION') {
+      finishCompletedSessionInBackground(sender?.tab?.id).then((stats) => {
+        if (sendResponse) sendResponse({ ok: Boolean(stats), stats });
+      });
+      return true;
+    }
+
+    if (message.type === 'DISMISS_GUARDIAN_COMPLETION') {
+      dismissPendingCompletionInBackground().then(() => {
+        if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
     }
 
     if (message.type === 'START_GUARDIAN_SESSION' && message.goal) {
@@ -2465,7 +2519,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
           tabId: sender?.tab?.id,
           windowId: sender?.tab?.windowId,
         },
-        { skipSidePanelOpen: true }
+        { skipSidePanelOpen: true, autoTriggered: Boolean(message.autoTriggered) }
       ).then((appeal) => {
         if (sendResponse) sendResponse({ ok: true, appeal });
       });

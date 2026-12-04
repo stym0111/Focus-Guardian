@@ -8,6 +8,9 @@ import { showChallengeGate } from './overlays/challengeGate';
 import { showManualSessionTimer } from './overlays/manualSession';
 import { setupInterruptMode, clearInterruptMode } from './overlays/interrupt';
 import { showGoalPromptOverlay, hideGoalPromptOverlay } from './overlays/goalPrompt';
+import { showFocusInviteCard, hideFocusInviteCard } from './overlays/focusInviteCard';
+import { showCompletionCard, hideCompletionCard } from './overlays/completionCard';
+import { showCelebrationOverlay } from './overlays/celebrationOverlay';
 
 import { isEligibleWebUrl, normalizeGuardianUrl } from '../ai/focusDecision';
 
@@ -46,43 +49,51 @@ function isElementVisible(el: Element | null): el is HTMLElement {
 }
 
 /**
- * Extracts compact, high-signal visible page context (URL, title, ~95 words of visible
- * primary headings, metadata, and content avoiding hidden SPA containers and nav menus).
+ * Lightweight context (URL, domain, title) sent first for Stage-1 AI evaluation.
  */
-function extractPageContext() {
+function extractLightweightPageContext() {
   const url = window.location.href;
   const domain = getDomain();
-  const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return { url, domain, title };
+}
+
+/**
+ * Extracts compact, high-signal visible page details (headings + truncated textContent/innerText)
+ * only when AI requests additional context beyond URL and title.
+ */
+function extractPageContext() {
+  const { url, domain, title } = extractLightweightPageContext();
+  let headings = '';
   let snippet = '';
   try {
-    const parts: string[] = [];
-
-    // Prefer visible page/video heading (e.g., YouTube watch title, article H1)
+    const headingParts: string[] = [];
+    const seenHeadings = new Set<string>();
     const headingSelectors = [
       'ytd-watch-metadata h1',
       '#title h1',
       'article h1',
       'main h1',
       'h1',
+      'h2',
+      'h3',
     ];
     for (const sel of headingSelectors) {
       const candidates = document.querySelectorAll(sel);
-      let foundHeading = '';
       for (const el of Array.from(candidates)) {
         if (!isElementVisible(el)) continue;
         const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt.length >= 3) {
-          foundHeading = txt.slice(0, 140);
-          break;
+        if (txt.length >= 3 && !seenHeadings.has(txt.toLowerCase())) {
+          seenHeadings.add(txt.toLowerCase());
+          headingParts.push(txt.slice(0, 90));
+          if (headingParts.length >= 3) break;
         }
       }
-      if (foundHeading) {
-        parts.push(foundHeading);
-        break;
-      }
+      if (headingParts.length >= 3) break;
     }
+    headings = headingParts.join(' | ').slice(0, 220);
 
-    // Channel / author metadata if visible
+    const parts: string[] = [];
     const metaDesc = (
       document.querySelector('meta[name="description"]')?.getAttribute('content') ||
       document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
@@ -90,7 +101,7 @@ function extractPageContext() {
     )
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 200);
+      .slice(0, 180);
     if (metaDesc) {
       parts.push(metaDesc);
     }
@@ -100,7 +111,7 @@ function extractPageContext() {
     const mainCandidates = document.querySelectorAll('ytd-watch-metadata, main, article, [role="main"]');
     for (const el of Array.from(mainCandidates)) {
       if (!isElementVisible(el)) continue;
-      const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
       if (txt.length >= 25) {
         primaryText = txt;
         break;
@@ -108,7 +119,7 @@ function extractPageContext() {
     }
 
     if (!primaryText) {
-      primaryText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+      primaryText = (document.body?.innerText || document.body?.textContent || '').replace(/\s+/g, ' ').trim();
     }
     if (primaryText) {
       parts.push(primaryText);
@@ -119,9 +130,10 @@ function extractPageContext() {
       snippet = rawText.split(' ').filter(Boolean).slice(0, 95).join(' ').slice(0, 540);
     }
   } catch {
+    headings = '';
     snippet = '';
   }
-  return { url, domain, title, snippet };
+  return { url, domain, title, headings, snippet };
 }
 
 function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean = false) {
@@ -132,7 +144,7 @@ function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean
   }
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
   guardianEvalTimer = setTimeout(() => {
-    const ctx = extractPageContext();
+    const ctx = extractLightweightPageContext();
     if (!isEligibleWebUrl(ctx.url)) return;
     chrome.runtime.sendMessage({
       type: 'EVALUATE_TAB_GUARDIAN',
@@ -551,14 +563,38 @@ if (IS_EXTENSION) {
       }
     } else if (message && message.type === 'PRE_BLOCK_WARNING' && message.domain) {
       showPreBlockWarningToast(message.domain, message.secondsLeft);
+    } else if (message && message.type === 'GUARDIAN_SHOW_FOCUS_INVITE') {
+      if (!isEligibleWebUrl(window.location.href)) return;
+      showFocusInviteCard({
+        defaultStrictMode: Boolean(message.defaultStrictMode),
+      });
+    } else if (message && message.type === 'GUARDIAN_HIDE_FOCUS_INVITE') {
+      hideFocusInviteCard();
     } else if (message && message.type === 'GUARDIAN_SHOW_GOAL_PROMPT') {
       if (!isEligibleWebUrl(window.location.href)) return;
+      hideFocusInviteCard();
       showGoalPromptOverlay({
         reasonText: message.reasonText,
         defaultStrictMode: Boolean(message.defaultStrictMode),
       });
     } else if (message && message.type === 'GUARDIAN_HIDE_GOAL_PROMPT') {
       hideGoalPromptOverlay();
+    } else if (message && message.type === 'GUARDIAN_SHOW_COMPLETION_CARD' && message.pending) {
+      if (!isEligibleWebUrl(window.location.href)) return;
+      hideFocusInviteCard();
+      hideGoalPromptOverlay();
+      clearAIBlockOverlay();
+      showCompletionCard({ pending: message.pending });
+    } else if (message && message.type === 'GUARDIAN_HIDE_COMPLETION_CARD') {
+      hideCompletionCard();
+    } else if (message && message.type === 'GUARDIAN_SHOW_CELEBRATION' && message.stats) {
+      if (!isEligibleWebUrl(window.location.href)) return;
+      hideCompletionCard();
+      hideFocusInviteCard();
+      hideGoalPromptOverlay();
+      showCelebrationOverlay(message.stats, {
+        defaultStrictMode: Boolean(message.defaultStrictMode),
+      });
     } else if (message && message.type === 'GUARDIAN_SHOW_BLOCK') {
       // Navigation race guard: discard stale block for an older URL
       if (message.targetUrl) {
@@ -569,7 +605,9 @@ if (IS_EXTENSION) {
         }
       }
 
+      hideFocusInviteCard();
       hideGoalPromptOverlay();
+      hideCompletionCard();
       isAIBlockedOnPage = true;
       const ctx = extractPageContext();
       const verdict = message.verdict === 2 ? 2 : 3;
@@ -579,6 +617,7 @@ if (IS_EXTENSION) {
           ? 'Guardian AI needs a quick justification before allowing this page during your focus session.'
           : 'Guardian AI paused this page because it appears unrelated to your current focus goal.';
       const resolvedReason = message.reason || defaultMsg;
+      const strictMode = Boolean(message.strictMode);
 
       showBlockscreenOverlay(
         ctx.domain,
@@ -591,6 +630,8 @@ if (IS_EXTENSION) {
         undefined,
         {
           goal: message.goal || '',
+          strictMode,
+          autoTriggered: Boolean(message.autoTriggered),
           onAppeal: () => {
             chrome.runtime.sendMessage({
               type: 'OPEN_GUARDIAN_APPEAL',
@@ -602,12 +643,27 @@ if (IS_EXTENSION) {
               reason: resolvedReason,
             });
           },
+          onMistake: () => {
+            clearAIBlockOverlay();
+            chrome.runtime.sendMessage({
+              type: 'GUARDIAN_OVERRIDE_VERDICT',
+              domain: ctx.domain,
+              url: ctx.url,
+              allow: true,
+              reason: 'User marked block as a mistake',
+            }, () => {
+              void chrome.runtime?.lastError;
+            });
+          },
         }
       );
     } else if (message && message.type === 'GUARDIAN_CLEAR_BLOCK') {
       clearAIBlockOverlay();
-    } else if (message && message.type === 'GUARDIAN_REQUEST_CONTEXT') {
+    } else if (message && message.type === 'GUARDIAN_REQUEST_DETAILS') {
       sendResponse(extractPageContext());
+      return true;
+    } else if (message && message.type === 'GUARDIAN_REQUEST_CONTEXT') {
+      sendResponse(message.includeDetails ? extractPageContext() : extractLightweightPageContext());
       return true;
     }
   });
@@ -677,17 +733,24 @@ if (IS_EXTENSION) {
         clearAIBlockOverlay();
       }
       if (isOnBreak || nextSession?.isActive) {
+        hideFocusInviteCard();
         hideGoalPromptOverlay();
+        hideCompletionCard();
       }
     }
     if (changes.focusSession) {
       const nextFocus = changes.focusSession.newValue as any;
       if (nextFocus?.isActive) {
+        hideFocusInviteCard();
         hideGoalPromptOverlay();
+        hideCompletionCard();
         if (nextFocus.isBreak) {
           clearAIBlockOverlay();
         }
       }
+    }
+    if (changes.guardianCompletedPending && !changes.guardianCompletedPending.newValue) {
+      hideCompletionCard();
     }
     if (changes.guardianVerdicts) {
       const nextVerdicts = changes.guardianVerdicts.newValue as Record<string, Record<string, any>> | undefined;

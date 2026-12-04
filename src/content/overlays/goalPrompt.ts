@@ -6,24 +6,64 @@ import {
   setPrimaryOverlayInput,
   registerShadowKeydownHandler,
 } from '../shadowHost';
+import type { GoalValidationResult } from '../../types';
+import { CLOSE_CROSS_SVG, renderBrandLogo } from './brandLogo';
 
 export interface GoalPromptOptions {
   reasonText?: string;
   defaultStrictMode?: boolean;
+  onDismiss?: () => void;
   onSubmitted?: (goal: string, durationMinutes: number, strictMode: boolean) => void;
 }
 
+function validateGoalWithBackground(goal: string): Promise<GoalValidationResult> {
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+    return Promise.resolve({ valid: true, fallbackAllowed: true });
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ valid: true, fallbackAllowed: true });
+      }
+    }, 7000);
+
+    try {
+      chrome.runtime.sendMessage(
+        { type: 'VALIDATE_GUARDIAN_GOAL', goal },
+        (res?: GoalValidationResult) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (chrome.runtime?.lastError || !res || typeof res.valid !== 'boolean') {
+            resolve({ valid: true, fallbackAllowed: true });
+          } else {
+            resolve(res);
+          }
+        }
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ valid: true, fallbackAllowed: true });
+      }
+    }
+  });
+}
+
 /**
- * Full-screen Shadow DOM commitment prompt displayed on the first eligible webpage
- * when no active focus session exists.
+ * Full-screen Shadow DOM commitment prompt displayed when the user chooses to focus.
+ * Includes a top-right close cross button and AI-assisted goal validation.
  */
 export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   const root = getShadowRoot();
   if (root.getElementById('focus-goal-prompt-overlay')) return;
 
-  // Remove any stale block overlay so the goal prompt is clean
-  const existingBlock = root.getElementById('focus-blockscreen-overlay');
-  if (existingBlock) existingBlock.remove();
+  // Remove any invite card or stale block overlay so the goal prompt is clean
+  root.getElementById('focus-invite-card')?.remove();
+  root.getElementById('focus-blockscreen-overlay')?.remove();
 
   lockScroll();
 
@@ -33,15 +73,22 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
 
   let selectedMinutes = 45;
   let isCustom = false;
+  let isSubmitting = false;
 
   overlay.innerHTML = `
+    <button
+      id="btn-close-goal-prompt"
+      type="button"
+      class="fg-overlay-close-btn"
+      aria-label="Close"
+      title="Close"
+    >
+      ${CLOSE_CROSS_SVG}
+    </button>
+
     <div class="content-container" style="max-width: 560px; text-align: left; align-items: stretch;">
       <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 20px;">
-        <div style="width: 36px; height: 36px; border-radius: 10px; background: #10b981; color: #052e16; display: flex; align-items: center; justify-content: center;">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-        </div>
+        ${renderBrandLogo(36)}
         <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: rgba(255,255,255,0.7);">Focus Guardian</span>
       </div>
 
@@ -93,7 +140,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
         <span style="display: flex; flex-direction: column; gap: 2px;">
           <span style="font-size: 14px; font-weight: 600; color: #ffffff;">Strict Mode</span>
           <span style="font-size: 13px; color: rgba(255,255,255,0.6); line-height: 1.45;">
-            Stay focused until the timer ends. Leaving early requires explaining why.
+            Stay focused until the timer ends. Distractions require appealing to Guardian AI.
           </span>
         </span>
       </label>
@@ -114,7 +161,9 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   `;
 
   root.appendChild(overlay);
+  checkAndHideHost();
 
+  const closeBtn = overlay.querySelector('#btn-close-goal-prompt') as HTMLButtonElement;
   const goalInput = overlay.querySelector('#guardian-goal-input') as HTMLTextAreaElement;
   const durationBtns = Array.from(overlay.querySelectorAll('#guardian-duration-row button')) as HTMLButtonElement[];
   const customWrap = overlay.querySelector('#guardian-custom-wrap') as HTMLElement;
@@ -133,6 +182,22 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   goalInput?.focus({ preventScroll: true });
   setTimeout(focusGoalIfNeeded, 60);
   setTimeout(focusGoalIfNeeded, 250);
+
+  const showGoalError = (msg: string) => {
+    errorEl.textContent = msg;
+    errorEl.style.display = 'block';
+    goalInput.classList.remove('shake');
+    void goalInput.offsetWidth;
+    goalInput.classList.add('shake');
+    setTimeout(() => goalInput.classList.remove('shake'), 400);
+    goalInput.focus({ preventScroll: true });
+  };
+
+  goalInput?.addEventListener('input', () => {
+    if (errorEl.style.display !== 'none') {
+      errorEl.style.display = 'none';
+    }
+  });
 
   const updateChipStyles = (activeBtn: HTMLButtonElement) => {
     durationBtns.forEach((b) => {
@@ -164,25 +229,40 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     });
   });
 
+  const handleClose = () => {
+    if (isSubmitting) return;
+    unregisterKeydown();
+    setPrimaryOverlayInput(null);
+    overlay.remove();
+    checkAndHideHost();
+    if (options.onDismiss) {
+      options.onDismiss();
+    } else if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'GUARDIAN_DISMISS_PROMPT' }, () => {
+        void chrome.runtime?.lastError;
+      });
+    }
+  };
+
+  closeBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleClose();
+  });
+
   // Re-focus goal input if user clicks empty overlay space
   overlay.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (
-      target === overlay ||
-      (!target.closest('button, input, textarea, label'))
-    ) {
+    if (target === overlay || !target.closest('button, input, textarea, label')) {
       goalInput?.focus({ preventScroll: true });
     }
   });
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
     const goalText = (goalInput?.value || '').trim();
-    if (goalText.length < 3) {
-      errorEl.style.display = 'block';
-      goalInput.classList.add('shake');
-      setTimeout(() => goalInput.classList.remove('shake'), 400);
-      goalInput.focus({ preventScroll: true });
+    if (goalText.length < 2) {
+      showGoalError('Please enter a clear goal before starting your session.');
       return;
     }
 
@@ -191,9 +271,30 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
       : selectedMinutes;
     const strict = Boolean(strictCheckbox?.checked);
 
+    isSubmitting = true;
     startBtn.disabled = true;
-    startBtn.textContent = 'STARTING...';
+    startBtn.innerHTML = `<div class="spinner" style="width:18px;height:18px;border-width:2.5px;"></div> VALIDATING...`;
 
+    const validation = options.onSubmitted
+      ? { valid: true }
+      : await validateGoalWithBackground(goalText);
+
+    if (!overlay.isConnected) {
+      isSubmitting = false;
+      return;
+    }
+
+    if (!validation.valid) {
+      isSubmitting = false;
+      startBtn.disabled = false;
+      startBtn.textContent = 'START SESSION';
+      showGoalError(
+        validation.reason || 'Please enter a meaningful task or goal to focus on.'
+      );
+      return;
+    }
+
+    startBtn.textContent = 'STARTING...';
     unregisterKeydown();
     setPrimaryOverlayInput(null);
     overlay.remove();
@@ -216,11 +317,18 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     }
   };
 
-  startBtn?.addEventListener('click', handleSubmit);
+  startBtn?.addEventListener('click', () => {
+    void handleSubmit();
+  });
   const unregisterKeydown = registerShadowKeydownHandler('focus-goal-prompt-overlay', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      handleClose();
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
-      handleSubmit();
+      void handleSubmit();
     }
   });
 }
