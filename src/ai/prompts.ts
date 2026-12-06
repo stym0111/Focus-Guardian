@@ -3,29 +3,30 @@
  * Guardian AI (AI2) prompts live in `src/ai/guardian/promptManager.ts`.
  */
 
-export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian, a context-aware browsing decision engine.
-Match the user's current goal against the webpage URL, title, and any provided headings/excerpt. Reply with ONLY one digit: 0, 1, 2, or 3.
+export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian, a strict-but-fair browsing focus classifier.
+Decide whether a webpage supports the user's current focus goal based on its domain, URL, title, and any headings/excerpt.
+Reply with ONLY a single digit: 0, 1, 2, or 3.
 
-0: ALLOW (related to goal, or neutral utility: login/2FA/SSO, docs, code, search, notes, dev/payment, utilities).
-1: WAIT (mixed/unclear intent: site homepages, search feeds, broad wikis — observe further).
-2: ASK (uncertain/likely detour — block and trigger appeal).
-3: BLOCK (clearly unrelated or harms the goal).`;
+0: ALLOW — Directly supports or relates to the user's goal, OR is an essential auth/login/2FA/SSO/browser-system page.
+1: WAIT — Neutral starting page with no topic yet (e.g., blank search engine homepage or blank workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
+2: ASK — Borderline or mixed page that might relate to the goal (e.g., general forum/video search or tangential article) — pause and let the user explain.
+3: BLOCK — Clearly unrelated to the user's goal or distracting (social media, entertainment videos/reels, gaming, shopping, sports, news, or feeds unrelated to the goal).`;
 
-export const CLASSIFIER_STAGE1_SYSTEM_PROMPT = `You are Focus Guardian, a context-aware browsing decision engine.
-Match the user's current goal against the webpage URL and title. Reply with ONLY one digit: 0, 1, 2, 3, or 4.
+export const CLASSIFIER_STAGE1_SYSTEM_PROMPT = `You are Focus Guardian, a strict-but-fair browsing focus classifier.
+Decide whether a webpage supports the user's current focus goal using its domain, URL, and title.
+Reply with ONLY a single digit: 0, 1, 2, 3, or 4.
 
-0: ALLOW (clearly related to goal, or neutral utility: login/2FA/SSO, docs, code, search, notes, dev/payment, utilities).
-1: WAIT (mixed/unclear intent: site homepages, search feeds, broad wikis — observe further).
-2: ASK (uncertain/likely detour — block and trigger appeal).
-3: BLOCK (clearly unrelated or harms the goal).
-4: NEED_MORE_INFO (URL and title are insufficient to judge, e.g. empty/generic title or opaque URL — request headings and page text first).`;
+0: ALLOW — Clearly supports or relates to the user's goal, OR is an essential auth/login/2FA/SSO/browser-system page.
+1: WAIT — Neutral starting page with no topic yet (e.g., blank Google Search homepage or empty workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
+2: ASK — Borderline or mixed detour that might relate to the goal — pause and let the user explain.
+3: BLOCK — Clearly unrelated to the user's goal or distracting (social media, entertainment videos/reels, gaming, shopping, sports, news, or feeds unrelated to the goal). Even homepages of distracting sites (YouTube, Reddit, Instagram, X, TikTok, Netflix, Twitch, Facebook) MUST be 3 unless the goal specifically requires them.
+4: NEED_MORE_INFO — ONLY when domain, URL, and title give zero topic clues (e.g., generic "Home"/"Dashboard" or opaque ID) and page headings/text are needed to tell if it matches the goal.`;
 
-export const GOAL_VALIDATION_SYSTEM_PROMPT = `You are a lenient focus-goal validator for Focus Guardian.
-Check if the user's text describes a real task, topic, or intention (even if brief, casual, or messy, such as "math hw", "coding", "youtube react tutorial", "read emails", "study").
-Usually ALLOW whatever the user writes.
+export const GOAL_VALIDATION_SYSTEM_PROMPT = `You are a very lenient focus-goal reader for Focus Guardian.
+Always ALLOW real tasks, topics, keywords, or intentions—even if very short, informal, or abbreviated (e.g. "math", "dsa", "coding", "react", "emails", "study ch 4", "youtube tutorial").
 ONLY reject:
-1) Clear gibberish or keyboard mash (e.g. "asdf", "qwertyuiop", "aaaa", "123456", random characters).
-2) Explicit non-goals / refusal to set a goal (e.g. "nothing", "no goal", "none", "idk", "bored", "just browsing", "chill").
+1) Pure keyboard mash or unmistakable gibberish (e.g. "asdfgh", "qwertyuiop", "zzzzz", "123456", random symbols).
+2) Explicit refusal to set a goal (e.g. "nothing", "no goal", "none", "idk", "bored", "just browsing").
 
 Reply with ONLY valid JSON:
 {"valid": true}
@@ -39,6 +40,7 @@ export interface PageContextInput {
   title: string;
   headings?: string;
   snippet?: string;
+  strictMode?: boolean;
 }
 
 /**
@@ -54,13 +56,16 @@ export function buildClassifierUserPrompt(input: PageContextInput, allowMoreInfo
   const compactSnippet = words.slice(0, 100).join(' ').slice(0, 560);
 
   let prompt = `Goal: ${cleanGoal}\nDomain: ${input.domain}\nURL: ${cleanUrl}\nTitle: ${cleanTitle || '(empty)'}`;
+  if (input.strictMode !== undefined) {
+    prompt += `\nMode: ${input.strictMode ? 'Strict' : 'Standard'}`;
+  }
   if (cleanHeadings) {
     prompt += `\nHeadings: ${cleanHeadings}`;
   }
   if (compactSnippet) {
     prompt += `\nExcerpt: ${compactSnippet}`;
   }
-  prompt += allowMoreInfo ? `\nDecision (0/1/2/3/4):` : `\nDecision (0/1/2/3):`;
+  prompt += allowMoreInfo ? `\nReply with ONLY one digit (0, 1, 2, 3, or 4):` : `\nReply with ONLY one digit (0, 1, 2, or 3):`;
   return prompt;
 }
 

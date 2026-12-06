@@ -647,6 +647,7 @@ export async function evaluateTabForGuardian(
         title: finalTitle,
         headings: finalHeadings,
         snippet: finalSnippet,
+        strictMode: Boolean(activeSession.strictMode),
       },
       {
         inferenceMode,
@@ -708,6 +709,7 @@ export async function evaluateTabForGuardian(
             title: finalTitle,
             headings: finalHeadings,
             snippet: finalSnippet,
+            strictMode: Boolean(activeSession.strictMode),
           },
           {
             inferenceMode,

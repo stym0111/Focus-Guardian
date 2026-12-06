@@ -10,6 +10,7 @@ import {
   checkAndHideHost,
   getContentRuntimeHooks,
   getOverlaysBridge,
+  getShadowBridge,
   getWrapUpEndTime,
   hasExistingShadowRoot,
   removeOverlayById,
@@ -180,7 +181,7 @@ function showLoadingVeil(): () => void {
 }
 
 async function ensureOverlayLoaded(bundle: OverlayBundleName, readyCheck: () => boolean): Promise<boolean> {
-  if (hasExistingShadowRoot() && readyCheck()) {
+  if (getShadowBridge() && readyCheck()) {
     return true;
   }
   return requestOverlayInjection([bundle]);

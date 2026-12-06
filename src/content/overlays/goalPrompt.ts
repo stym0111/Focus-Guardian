@@ -27,7 +27,7 @@ function validateGoalWithBackground(goal: string): Promise<GoalValidationResult>
         settled = true;
         resolve({ valid: true, fallbackAllowed: true });
       }
-    }, 7000);
+    }, 2200);
 
     try {
       chrome.runtime.sendMessage(
@@ -273,7 +273,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
 
     isSubmitting = true;
     startBtn.disabled = true;
-    startBtn.innerHTML = `<div class="spinner" style="width:18px;height:18px;border-width:2.5px;"></div> VALIDATING...`;
+    startBtn.innerHTML = `<div class="spinner" style="width:18px;height:18px;border-width:2.5px;"></div> Starting focus session...`;
 
     const validation = options.onSubmitted
       ? { valid: true }
@@ -294,7 +294,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
       return;
     }
 
-    startBtn.textContent = 'STARTING...';
+    startBtn.textContent = 'Starting focus session...';
     unregisterKeydown();
     setPrimaryOverlayInput(null);
     overlay.remove();

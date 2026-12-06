@@ -61,9 +61,10 @@ export function computeContentFingerprint(title?: string, snippet?: string): str
 }
 
 /**
- * Strictly parses AI1's single-character verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`.
- * Never throws and fails safe to 0 (allow) on malformed/empty output so users
- * are never falsely blocked due to model formatting errors.
+ * Parses AI1's verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`.
+ * Tolerates trailing rationale, punctuation, markdown, or keyword labels
+ * so valid BLOCK (3) / ASK (2) verdicts are never silently discarded.
+ * Fails safe to 0 (allow) only on empty or genuinely unparseable output.
  */
 export function parseDecisionVerdict(
   rawText: string,
@@ -80,7 +81,7 @@ export function parseDecisionVerdict(
 
   if (allowMoreInfo) {
     if (
-      /^[`"'*\s]*4(?:[.!`\s"']*)$/.test(cleaned) ||
+      /^[`"'*(\s]*4(?:\b|[^0-9])/.test(cleaned) ||
       /\b(?:NEED_MORE_INFO|MORE_INFO)\b/i.test(cleaned) ||
       /(?:verdict|decision|code)\s*[:=-]\s*4\b/i.test(cleaned)
     ) {
@@ -93,15 +94,30 @@ export function parseDecisionVerdict(
     return { verdict: Number(cleaned) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
-  // Tolerate minor punctuation or markdown wrapping like "`3`" or "3." or "Decision: 2"
-  const leadingMatch = cleaned.match(/^[`"'*\s]*([0-3])(?:[.!`\s"']*)$/);
+  // Leading digit with optional markdown/punctuation/rationale (e.g. "3 - Unrelated", "**3**", "3\nReason...")
+  const leadingMatch = cleaned.match(/^[`"'*(\s]*([0-3])(?:\b|[^0-9])/);
   if (leadingMatch) {
     return { verdict: Number(leadingMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
-  const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]\s*([0-3])\b/i);
+  // Labeled digit anywhere (e.g. "Decision: 3", "Verdict: 2 (ASK)")
+  const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([0-3])\b/i);
   if (labelMatch) {
     return { verdict: Number(labelMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
+  }
+
+  // Keyword fallback if model answered with word instead of digit
+  if (/\bBLOCK\b/i.test(cleaned)) {
+    return { verdict: 3, needsMoreInfo: false, valid: true };
+  }
+  if (/\bASK\b/i.test(cleaned)) {
+    return { verdict: 2, needsMoreInfo: false, valid: true };
+  }
+  if (/\bWAIT\b/i.test(cleaned)) {
+    return { verdict: 1, needsMoreInfo: false, valid: true };
+  }
+  if (/\bALLOW\b/i.test(cleaned)) {
+    return { verdict: 0, needsMoreInfo: false, valid: true };
   }
 
   return { verdict: 0, needsMoreInfo: false, valid: false };
@@ -139,7 +155,7 @@ export async function evaluateFocusDecision(
       inferenceMode,
       cloudModel,
       generationConfig: {
-        maxOutputTokens: 16,
+        maxOutputTokens: 24,
         temperature: 0.1,
         thinkingConfig: { thinkingBudget: 0 },
       },
@@ -265,7 +281,7 @@ export async function validateFocusGoal(
       responseMode: 'json',
       inferenceMode,
       cloudModel,
-      timeoutMs: 6500,
+      timeoutMs: 2000,
       generationConfig: {
         maxOutputTokens: 96,
         temperature: 0.1,
