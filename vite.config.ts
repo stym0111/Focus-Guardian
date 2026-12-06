@@ -41,7 +41,6 @@ export default defineConfig(({mode}) => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           background: path.resolve(__dirname, 'src/background.ts'),
-          content: path.resolve(__dirname, 'src/content.ts'),
         },
         output: {
           entryFileNames: (chunkInfo) => {

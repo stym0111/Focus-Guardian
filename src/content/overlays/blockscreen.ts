@@ -4,7 +4,7 @@ import {
   lockScroll,
   setPrimaryOverlayInput,
   registerShadowKeydownHandler,
-} from '../shadowHost';
+} from '../bridge';
 import { QUOTES, AllowedUrlItem, OverlayType } from '../types';
 import { verifyPassword } from '../../lib/password';
 

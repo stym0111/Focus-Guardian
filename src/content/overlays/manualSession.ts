@@ -1,4 +1,4 @@
-import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../shadowHost';
+import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../bridge';
 
 export function showManualSessionTimer(domain: string) {
   const root = getShadowRoot();

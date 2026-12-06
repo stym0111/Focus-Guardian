@@ -1,4 +1,4 @@
-import { DEFAULT_SHORT_VIDEO_PATTERNS, matchUrlAgainstPattern } from '../lib/utils';
+import { DEFAULT_SHORT_VIDEO_PATTERNS, matchUrlAgainstPattern } from '../lib/urlUtils';
 
 let allowedShortVideoId: string | null = null;
 let lastRedirectTime = 0;

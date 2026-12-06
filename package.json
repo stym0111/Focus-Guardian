@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build --mode production && npx esbuild src/content.ts --bundle --outfile=dist/content.js --platform=browser --define:process.env.EXTENSION_DEV=false && node build-extension.js --prod",
-    "build:dev": "vite build --mode development && npx esbuild src/content.ts --bundle --outfile=dist/content.js --platform=browser --define:process.env.EXTENSION_DEV=true && node build-extension.js --dev",
+    "build": "vite build --mode production && node build-content.js --prod && node build-extension.js --prod",
+    "build:dev": "vite build --mode development && node build-content.js --dev && node build-extension.js --dev",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit"

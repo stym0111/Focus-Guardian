@@ -14,7 +14,8 @@
     "notifications",
     "identity",
     "offscreen",
-    "tts"
+    "tts",
+    "scripting"
   ],
   "oauth2": {
     "client_id": "223375201892-f92g8o0esjo5r755cblbjkor4kd958ag.apps.googleusercontent.com",

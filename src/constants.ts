@@ -55,6 +55,7 @@ export const STORAGE_KEYS = {
 
 export const SESSION_STORAGE_KEYS = {
   GUARDIAN_PROMPT_DISMISSED: 'guardianPromptDismissed',
+  GUARDIAN_ACTIVE_CARD_TAB_ID: 'guardianActiveCardTabId',
 };
 
 export const INITIAL_SITES = [

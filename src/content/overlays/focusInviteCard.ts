@@ -1,6 +1,10 @@
-import { checkAndHideHost, getShadowRoot, hasExistingShadowRoot } from '../shadowHost';
+import {
+  checkAndHideHost,
+  getShadowRoot,
+  hasExistingShadowRoot,
+  openGoalPromptLazily,
+} from '../bridge';
 import { CLOSE_CROSS_SVG, renderBrandLogo } from './brandLogo';
-import { showGoalPromptOverlay } from './goalPrompt';
 
 export interface FocusInviteOptions {
   defaultStrictMode?: boolean;
@@ -80,9 +84,7 @@ export function showFocusInviteCard(options: FocusInviteOptions = {}) {
     if (options.onAccept) {
       options.onAccept();
     } else {
-      showGoalPromptOverlay({
-        defaultStrictMode: Boolean(options.defaultStrictMode),
-      });
+      openGoalPromptLazily(Boolean(options.defaultStrictMode));
     }
   };
 

@@ -1,4 +1,4 @@
-import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../shadowHost';
+import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../bridge';
 import { ICONS } from '../types';
 
 export function showChallengeGate(domain: string) {

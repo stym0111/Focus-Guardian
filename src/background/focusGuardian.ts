@@ -1,6 +1,7 @@
 import { ALARMS, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { getDomainFromUrl, isDomainMatch } from '../lib/utils';
 import { dbService } from '../services/db';
+import type { OverlayBundleName } from '../content/bridge';
 import {
   computeContentFingerprint,
   evaluateFocusDecision,
@@ -46,6 +47,17 @@ const inFlightKeys = new Set<string>();
 let startSessionPromise: Promise<GuardianGoalSession> | null = null;
 let completeSessionPromise: Promise<GuardianCompletedPending | null> | null = null;
 let fallbackSessionPromptDismissed = false;
+let activeCardOwnerTabId: number | null = null;
+
+const OVERLAY_BUNDLE_FILES: Record<OverlayBundleName, string> = {
+  shadowHost: 'overlays/shadowHost.js',
+  focusInvite: 'overlays/focusInvite.js',
+  goalPrompt: 'overlays/goalPrompt.js',
+  completionCard: 'overlays/completionCard.js',
+  celebration: 'overlays/celebration.js',
+  blockscreen: 'overlays/blockscreen.js',
+  manualRules: 'overlays/manualRules.js',
+};
 
 function nextTabSeq(tabId: number, urlKey: string): number {
   const prev = tabEvalState.get(tabId)?.seq || 0;
@@ -60,6 +72,87 @@ export function resetGuardianRuntimeStateForTests() {
   startSessionPromise = null;
   completeSessionPromise = null;
   fallbackSessionPromptDismissed = false;
+  activeCardOwnerTabId = null;
+}
+
+async function getActiveCardOwnerTabId(): Promise<number | null> {
+  if (activeCardOwnerTabId !== null) return activeCardOwnerTabId;
+  if (typeof chrome !== 'undefined' && chrome.storage?.session?.get) {
+    try {
+      const res = await chrome.storage.session.get([SESSION_STORAGE_KEYS.GUARDIAN_ACTIVE_CARD_TAB_ID]);
+      const stored = res?.[SESSION_STORAGE_KEYS.GUARDIAN_ACTIVE_CARD_TAB_ID];
+      if (typeof stored === 'number') {
+        activeCardOwnerTabId = stored;
+      }
+    } catch {
+      // Ignore session storage errors
+    }
+  }
+  return activeCardOwnerTabId;
+}
+
+async function setActiveCardOwnerTabId(tabId: number | null): Promise<void> {
+  activeCardOwnerTabId = tabId;
+  if (typeof chrome !== 'undefined' && chrome.storage?.session?.set) {
+    try {
+      await chrome.storage.session.set({
+        [SESSION_STORAGE_KEYS.GUARDIAN_ACTIVE_CARD_TAB_ID]: tabId,
+      });
+    } catch {
+      // Ignore session storage errors
+    }
+  }
+}
+
+export async function injectOverlayBundles(
+  tabId: number,
+  bundles: OverlayBundleName[]
+): Promise<boolean> {
+  if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) {
+    return true;
+  }
+  const files: string[] = [OVERLAY_BUNDLE_FILES.shadowHost];
+  for (const b of bundles) {
+    const file = OVERLAY_BUNDLE_FILES[b];
+    if (file && !files.includes(file)) {
+      files.push(file);
+    }
+  }
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendOverlayMessage(
+  tabId: number,
+  bundles: OverlayBundleName[],
+  payload: any
+): Promise<boolean> {
+  const injected = await injectOverlayBundles(tabId, bundles);
+  if (!injected) return false;
+  sendTabMessageSafe(tabId, payload);
+  return true;
+}
+
+function hideTransientCardsOnTab(tabId: number) {
+  sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
+  sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
+}
+
+export async function clearCardOwnership(exceptTabId?: number): Promise<void> {
+  const prevOwner = await getActiveCardOwnerTabId();
+  if (prevOwner !== null && prevOwner !== exceptTabId) {
+    hideTransientCardsOnTab(prevOwner);
+  }
+  if (exceptTabId === undefined) {
+    await setActiveCardOwnerTabId(null);
+  }
 }
 
 export async function isGuardianPromptDismissed(): Promise<boolean> {
@@ -88,18 +181,75 @@ export async function dismissGuardianPromptForSession(): Promise<void> {
       // Ignore session storage errors
     }
   }
+  await clearCardOwnership();
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+}
+
+async function isWindowFocusedSafe(windowId?: number): Promise<boolean> {
+  if (typeof chrome === 'undefined' || !chrome.windows?.get || windowId === undefined) {
+    return true;
+  }
+  try {
+    const win = await chrome.windows.get(windowId);
+    return Boolean(win?.focused && win.state !== 'minimized');
+  } catch {
+    return false;
+  }
 }
 
 async function isTabActiveSafe(tabId: number): Promise<boolean> {
   if (typeof chrome === 'undefined' || !chrome.tabs?.get) return true;
   try {
     const tab = await chrome.tabs.get(tabId);
-    return Boolean(tab?.active);
+    if (!tab?.active || !isEligibleWebUrl(tab.url)) return false;
+    return await isWindowFocusedSafe(tab.windowId);
   } catch {
     return false;
   }
+}
+
+async function showCompletionCardOnSingleTab(
+  tabId: number,
+  pending: GuardianCompletedPending
+): Promise<boolean> {
+  if (!(await isTabActiveSafe(tabId))) {
+    hideTransientCardsOnTab(tabId);
+    return false;
+  }
+  await clearCardOwnership(tabId);
+  await setActiveCardOwnerTabId(tabId);
+  return sendOverlayMessage(tabId, ['completionCard'], {
+    type: 'GUARDIAN_SHOW_COMPLETION_CARD',
+    pending,
+  });
+}
+
+async function showFocusInviteOnSingleTab(
+  tabId: number,
+  defaultStrictMode: boolean
+): Promise<boolean> {
+  if (!(await isTabActiveSafe(tabId))) {
+    hideTransientCardsOnTab(tabId);
+    return false;
+  }
+  await clearCardOwnership(tabId);
+  await setActiveCardOwnerTabId(tabId);
+  return sendOverlayMessage(tabId, ['focusInvite'], {
+    type: 'GUARDIAN_SHOW_FOCUS_INVITE',
+    defaultStrictMode,
+  });
+}
+
+export async function openGoalPromptOnTab(
+  tabId: number,
+  options?: { reasonText?: string; defaultStrictMode?: boolean }
+): Promise<boolean> {
+  return sendOverlayMessage(tabId, ['goalPrompt'], {
+    type: 'GUARDIAN_SHOW_GOAL_PROMPT',
+    reasonText: options?.reasonText,
+    defaultStrictMode: Boolean(options?.defaultStrictMode),
+  });
 }
 
 function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null> {
@@ -409,7 +559,7 @@ export async function evaluateTabForGuardian(
     return;
   }
 
-  // Completed session waiting for user to Finish or Extend -> show completion card on active tab
+  // Completed session waiting for user to Finish or Extend -> show completion card on single focused active tab
   if (!activeSession && completedPending) {
     nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
@@ -417,15 +567,14 @@ export async function evaluateTabForGuardian(
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
     if (await isTabActiveSafe(tabId)) {
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_COMPLETION_CARD',
-        pending: completedPending,
-      });
+      await showCompletionCardOnSingleTab(tabId, completedPending);
+    } else {
+      sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
     }
     return;
   }
 
-  // No active focus session -> show non-intrusive invite card only if not dismissed this browser session
+  // No active focus session -> show non-intrusive invite card only on the single focused active tab
   if (!activeSession) {
     nextTabSeq(tabId, urlKey);
     await clearTabRecheckAlarm(tabId);
@@ -433,10 +582,7 @@ export async function evaluateTabForGuardian(
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
     const dismissed = await isGuardianPromptDismissed();
     if (!dismissed && (await isTabActiveSafe(tabId))) {
-      sendTabMessageSafe(tabId, {
-        type: 'GUARDIAN_SHOW_FOCUS_INVITE',
-        defaultStrictMode: Boolean(settings?.strictMode),
-      });
+      await showFocusInviteOnSingleTab(tabId, Boolean(settings?.strictMode));
     } else {
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     }
@@ -468,7 +614,7 @@ export async function evaluateTabForGuardian(
       return;
     }
     if (cached.verdict === 2 || cached.verdict === 3) {
-      sendTabMessageSafe(tabId, {
+      void sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict: cached.verdict,
         goal: activeSession.goal,
@@ -628,7 +774,7 @@ export async function evaluateTabForGuardian(
       const isStrict = Boolean(latestSession.strictMode);
       const shouldAutoAppeal = verdict === 2 && isStrict;
 
-      sendTabMessageSafe(tabId, {
+      void sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict,
         goal: latestSession.goal,
@@ -785,6 +931,7 @@ export async function startGuardianSessionInBackground(
     }
 
     // Dismiss invite/goal/completion overlays on ALL tabs & evaluate the current/origin tab
+    await clearCardOwnership();
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
@@ -864,6 +1011,7 @@ export async function deactivateGuardianSessionState(options?: {
   }
   await clearAllGuardianRecheckAlarms();
 
+  await clearCardOwnership();
   broadcastTabsMessage({ type: 'GUARDIAN_CLEAR_BLOCK' });
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
@@ -967,6 +1115,9 @@ export function handleTabClosedForGuardian(tabId: number) {
     if (key.startsWith(`${tabId}::`)) {
       inFlightKeys.delete(key);
     }
+  }
+  if (activeCardOwnerTabId === tabId) {
+    void setActiveCardOwnerTabId(null);
   }
   void clearTabRecheckAlarm(tabId);
 }
@@ -1108,7 +1259,7 @@ export async function applyGuardianOverrideInBackground(payload: {
             if (payload.allow) {
               sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
             } else {
-              sendTabMessageSafe(tab.id, {
+              await sendOverlayMessage(tab.id, ['blockscreen'], {
                 type: 'GUARDIAN_SHOW_BLOCK',
                 verdict: 3,
                 goal: session.goal,
@@ -1253,18 +1404,53 @@ async function getBestActiveEligibleTabId(): Promise<number | undefined> {
   if (typeof chrome === 'undefined' || !chrome.tabs?.query) return undefined;
   try {
     const lastWindowTabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (lastWindowTabs[0]?.id !== undefined && isEligibleWebUrl(lastWindowTabs[0].url)) {
-      return lastWindowTabs[0].id;
+    const candidate = lastWindowTabs[0];
+    if (candidate?.id !== undefined && isEligibleWebUrl(candidate.url)) {
+      if (await isWindowFocusedSafe(candidate.windowId)) {
+        return candidate.id;
+      }
     }
-    const currentWindowTabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (currentWindowTabs[0]?.id !== undefined && isEligibleWebUrl(currentWindowTabs[0].url)) {
-      return currentWindowTabs[0].id;
-    }
-    const anyActive = await chrome.tabs.query({ active: true });
-    const eligible = anyActive.find((t) => t.id !== undefined && isEligibleWebUrl(t.url));
-    return eligible?.id;
+    return undefined;
   } catch {
     return undefined;
+  }
+}
+
+export async function handleActiveFocusChangeForGuardian(
+  targetTabId?: number,
+  isWindowBlurred: boolean = false
+): Promise<void> {
+  if (isWindowBlurred || targetTabId === undefined) {
+    await clearCardOwnership();
+    return;
+  }
+
+  await clearCardOwnership(targetTabId);
+
+  if (typeof chrome === 'undefined' || !chrome.tabs?.get) return;
+  try {
+    const tab = await chrome.tabs.get(targetTabId);
+    if (!tab?.url || !isEligibleWebUrl(tab.url)) {
+      await clearCardOwnership();
+      return;
+    }
+
+    if (chrome.tabs.sendMessage) {
+      chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
+        if (!chrome.runtime?.lastError && ctx?.url) {
+          void evaluateTabForGuardian(targetTabId, ctx);
+        } else {
+          // Fallback if content script is still initializing so invite/completion cards still resolve cleanly
+          void evaluateTabForGuardian(targetTabId, {
+            url: tab.url!,
+            domain: getDomainFromUrl(tab.url!) || '',
+            title: tab.title || '',
+          });
+        }
+      });
+    }
+  } catch {
+    // Tab closed or unavailable
   }
 }
 
@@ -1376,6 +1562,7 @@ export async function completeGuardianSessionToPending(options?: {
     }
     await clearAllGuardianRecheckAlarms();
 
+    await clearCardOwnership();
     broadcastTabsMessage({ type: 'GUARDIAN_CLEAR_BLOCK' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
@@ -1383,10 +1570,7 @@ export async function completeGuardianSessionToPending(options?: {
     if (options?.showCardOnActiveTab !== false) {
       const activeTabId = await getBestActiveEligibleTabId();
       if (activeTabId !== undefined) {
-        sendTabMessageSafe(activeTabId, {
-          type: 'GUARDIAN_SHOW_COMPLETION_CARD',
-          pending,
-        });
+        await showCompletionCardOnSingleTab(activeTabId, pending);
       }
     }
 
@@ -1459,6 +1643,7 @@ export async function finishCompletedSessionInBackground(
     });
   }
 
+  await clearCardOwnership();
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
   const stats = await computeCelebrationStats(goal, durationMinutes);
@@ -1466,7 +1651,7 @@ export async function finishCompletedSessionInBackground(
     originTabId !== undefined ? originTabId : await getBestActiveEligibleTabId();
 
   if (targetTabId !== undefined) {
-    sendTabMessageSafe(targetTabId, {
+    await sendOverlayMessage(targetTabId, ['celebration'], {
       type: 'GUARDIAN_SHOW_CELEBRATION',
       stats,
       defaultStrictMode: Boolean(state.settings?.strictMode),
@@ -1482,6 +1667,7 @@ export async function dismissPendingCompletionInBackground(): Promise<void> {
       [STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING]: null,
     });
   }
+  await clearCardOwnership();
   broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 }
 

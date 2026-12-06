@@ -7,25 +7,13 @@ import {
   type PageContextInput,
 } from './prompts';
 import { aiService } from './service';
+import { isEligibleWebUrl, normalizeGuardianUrl } from '../lib/urlUtils';
 import type { AICloudModel, AIGenerateRequest, AIGenerateResult, AIInferencePreference } from './types';
 import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
-const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
+export { isEligibleWebUrl, normalizeGuardianUrl };
 
-const MEANINGFUL_QUERY_PARAMS = new Set([
-  'v',
-  'q',
-  'query',
-  'search_query',
-  'p',
-  'id',
-  'list',
-  'tab',
-  'page',
-  'article',
-  'topic',
-  's',
-]);
+const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
 
 export interface FocusDecisionResult {
   verdict: GuardianVerdictCode;
@@ -44,88 +32,6 @@ const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
   2: 'This page looks like a detour from your current focus goal. Explain if needed.',
   3: 'This page appears unrelated to your current focus goal.',
 };
-
-/**
- * Checks whether a URL is an eligible public web page where AI1 evaluation and
- * content script overlays are allowed to run.
- */
-export function isEligibleWebUrl(urlStr?: string | null): boolean {
-  if (!urlStr || typeof urlStr !== 'string') return false;
-  const trimmed = urlStr.trim();
-  if (!trimmed) return false;
-
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith('chrome://') ||
-    lower.startsWith('chrome-extension://') ||
-    lower.startsWith('about:') ||
-    lower.startsWith('edge://') ||
-    lower.startsWith('devtools://') ||
-    lower.startsWith('view-source:') ||
-    lower.startsWith('moz-extension://') ||
-    lower.startsWith('data:') ||
-    lower.startsWith('blob:')
-  ) {
-    return false;
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return false;
-    }
-    if (parsed.pathname.includes('/_/chrome/newtab')) {
-      return false;
-    }
-    return Boolean(parsed.hostname);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Normalizes a URL for session decision caching while stripping noisy tracking
- * parameters and retaining content-identifying query params and SPA hash routes.
- */
-export function normalizeGuardianUrl(urlStr: string, fallbackDomain: string = ''): string {
-  try {
-    const parsed = new URL(urlStr);
-    const domain = parsed.hostname.replace(/^www\./i, '').toLowerCase() || fallbackDomain.toLowerCase();
-    const cleanPath = parsed.pathname.replace(/\/+$/, '') || '/';
-
-    const keptParams: string[] = [];
-    for (const [key, val] of parsed.searchParams.entries()) {
-      if (MEANINGFUL_QUERY_PARAMS.has(key.toLowerCase()) && val) {
-        keptParams.push(`${key}=${val.slice(0, 80)}`);
-      }
-    }
-    keptParams.sort();
-
-    let hashRoute = '';
-    if (parsed.hash && (parsed.hash.startsWith('#/') || parsed.hash.startsWith('#!/'))) {
-      const qIdx = parsed.hash.indexOf('?');
-      if (qIdx === -1) {
-        hashRoute = parsed.hash.slice(0, 100);
-      } else {
-        const hashPath = parsed.hash.slice(0, qIdx).slice(0, 80);
-        const hashParams = new URLSearchParams(parsed.hash.slice(qIdx + 1));
-        const keptHashParams: string[] = [];
-        for (const [key, val] of hashParams.entries()) {
-          if (MEANINGFUL_QUERY_PARAMS.has(key.toLowerCase()) && val) {
-            keptHashParams.push(`${key}=${val.slice(0, 60)}`);
-          }
-        }
-        keptHashParams.sort();
-        hashRoute = keptHashParams.length > 0 ? `${hashPath}?${keptHashParams.join('&')}` : hashPath;
-      }
-    }
-
-    const queryPart = keptParams.length > 0 ? `?${keptParams.join('&')}` : '';
-    return `${domain}${cleanPath}${queryPart}${hashRoute}`.slice(0, 220);
-  } catch {
-    return (fallbackDomain || urlStr || 'unknown').toLowerCase().slice(0, 220);
-  }
-}
 
 /**
  * Computes a deterministic FNV-1a fingerprint over normalized title & text excerpt

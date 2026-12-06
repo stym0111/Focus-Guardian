@@ -1,4 +1,4 @@
-import { getShadowRoot, checkAndHideHost, lockScroll } from '../shadowHost';
+import { getShadowRoot, checkAndHideHost, lockScroll } from '../bridge';
 import { InterruptConfig } from '../types';
 
 let interruptTimerId: ReturnType<typeof setTimeout> | null = null;

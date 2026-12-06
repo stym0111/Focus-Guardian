@@ -1,4 +1,4 @@
-import { checkAndHideHost, getShadowRoot, hasExistingShadowRoot } from '../shadowHost';
+import { checkAndHideHost, getShadowRoot, hasExistingShadowRoot } from '../bridge';
 import type { GuardianCompletedPending } from '../../types';
 import { CLOSE_CROSS_SVG, escapeHtml, renderBrandLogo } from './brandLogo';
 

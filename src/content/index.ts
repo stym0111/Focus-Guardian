@@ -1,33 +1,36 @@
-import { isDomainMatch, getDomainFromUrl } from '../lib/utils';
+import {
+  isDomainMatch,
+  getDomainFromUrl,
+  isEligibleWebUrl,
+  normalizeGuardianUrl,
+} from '../lib/urlUtils';
 import { isUrlMatch } from '../lib/matcher';
 import { AllowedUrlItem, InterruptConfig, OverlayType } from './types';
-import { getShadowRoot, hasExistingShadowRoot, checkAndHideHost, initShadowHostGuards } from './shadowHost';
+import {
+  checkAndHideHost,
+  getContentRuntimeHooks,
+  getOverlaysBridge,
+  getWrapUpEndTime,
+  hasExistingShadowRoot,
+  removeOverlayById,
+  requestOverlayInjection,
+  type OverlayBundleName,
+} from './bridge';
 import { checkShortVideos } from './shorts';
-import { showBlockscreenOverlay } from './overlays/blockscreen';
-import { showChallengeGate } from './overlays/challengeGate';
-import { showManualSessionTimer } from './overlays/manualSession';
-import { setupInterruptMode, clearInterruptMode } from './overlays/interrupt';
-import { showGoalPromptOverlay, hideGoalPromptOverlay } from './overlays/goalPrompt';
-import { showFocusInviteCard, hideFocusInviteCard } from './overlays/focusInviteCard';
-import { showCompletionCard, hideCompletionCard } from './overlays/completionCard';
-import { showCelebrationOverlay } from './overlays/celebrationOverlay';
-
-import { isEligibleWebUrl, normalizeGuardianUrl } from '../ai/focusDecision';
 
 // Detect extension environment
-const IS_EXTENSION = typeof chrome !== 'undefined' && 
+const IS_EXTENSION =
+  typeof chrome !== 'undefined' &&
   (!!chrome.runtime?.id || window.location.protocol === 'chrome-extension:');
 
 // Page lifecycle & state
 const pageLoadTimestamp = Date.now();
 let wasPageEverAllowed = false;
-let wrapUpEndTime: number | null = null;
-let wrapUpIntervalId: any = null;
+
 function normalizeTitleForCompare(raw: string): string {
   return (raw || '').replace(/^\(\d+\+?\)\s*/g, '').replace(/\s+/g, ' ').trim();
 }
 
-let lastEvaluatedUrl = typeof window !== 'undefined' ? window.location.href : '';
 let lastEvaluatedUrlKey =
   typeof window !== 'undefined'
     ? normalizeGuardianUrl(window.location.href, getDomainFromUrl(window.location.href) || '')
@@ -106,7 +109,6 @@ function extractPageContext() {
       parts.push(metaDesc);
     }
 
-    // Visible primary content container (skipping Polymer/SPA hidden views)
     let primaryText = '';
     const mainCandidates = document.querySelectorAll('ytd-watch-metadata, main, article, [role="main"]');
     for (const el of Array.from(mainCandidates)) {
@@ -146,114 +148,71 @@ function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean
   guardianEvalTimer = setTimeout(() => {
     const ctx = extractLightweightPageContext();
     if (!isEligibleWebUrl(ctx.url)) return;
-    chrome.runtime.sendMessage({
-      type: 'EVALUATE_TAB_GUARDIAN',
-      ...ctx,
-      forceRecheck,
-    }, () => {
-      // Ignore lastError if service worker restarted
-      void chrome.runtime.lastError;
-    });
+    chrome.runtime.sendMessage(
+      {
+        type: 'EVALUATE_TAB_GUARDIAN',
+        ...ctx,
+        forceRecheck,
+      },
+      () => {
+        void chrome.runtime.lastError;
+      }
+    );
   }, delayMs);
 }
 
-/**
- * Shows the non-intrusive floating 2-minute wrap-up banner at the top of the page.
- */
-function showWrapUpBanner(domain: string, durationMs: number) {
-  const root = getShadowRoot();
-  const existingBanner = root.getElementById('focus-wrapup-banner');
-  if (existingBanner) existingBanner.remove();
-
-  wrapUpEndTime = Date.now() + durationMs;
-
-  const banner = document.createElement('div');
-  banner.id = 'focus-wrapup-banner';
-  banner.className = 'wrapup-banner';
-
-  banner.innerHTML = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="10"></circle>
-      <polyline points="12 6 12 12 16 14"></polyline>
-    </svg>
-    <span>Wrap-up active: <strong id="wrapup-countdown-text">2:00</strong> remaining to save your work</span>
-    <button id="btn-lock-now" class="btn-lock-now">Finish & Lock Now</button>
-  `;
-
-  root.appendChild(banner);
-  checkAndHideHost();
-
-  const timerEl = banner.querySelector('#wrapup-countdown-text') as HTMLElement;
-  const lockBtn = banner.querySelector('#btn-lock-now') as HTMLButtonElement;
-
-  const finishWrapUp = () => {
-    if (wrapUpIntervalId) {
-      clearInterval(wrapUpIntervalId);
-      wrapUpIntervalId = null;
-    }
-    wrapUpEndTime = null;
-    banner.remove();
-    checkAndHideHost();
-    checkBlocking();
-  };
-
-  if (lockBtn) {
-    lockBtn.addEventListener('click', finishWrapUp);
+function showLoadingVeil(): () => void {
+  const rootEl = document.documentElement;
+  if (!rootEl || hasExistingShadowRoot()?.getElementById('focus-blockscreen-overlay')) {
+    return () => {};
   }
-
-  wrapUpIntervalId = setInterval(() => {
-    if (!wrapUpEndTime) {
-      clearInterval(wrapUpIntervalId);
-      return;
-    }
-    const remainingMs = wrapUpEndTime - Date.now();
-    if (remainingMs <= 0) {
-      finishWrapUp();
-    } else {
-      const totalSec = Math.ceil(remainingMs / 1000);
-      const m = Math.floor(totalSec / 60);
-      const s = totalSec % 60;
-      if (timerEl) {
-        timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
-      }
-    }
-  }, 1000);
+  let veil = document.getElementById('fg-loading-veil');
+  if (!veil) {
+    veil = document.createElement('div');
+    veil.id = 'fg-loading-veil';
+    veil.style.cssText =
+      'position:fixed;inset:0;z-index:2147483646;background:#0a0b0f;pointer-events:auto;';
+    rootEl.appendChild(veil);
+  }
+  return () => {
+    document.getElementById('fg-loading-veil')?.remove();
+  };
 }
 
-/**
- * Shows the subtle 4-second pre-block warning toast.
- */
-function showPreBlockWarningToast(domain: string, secondsLeft: number) {
-  const root = getShadowRoot();
-  if (root.getElementById('focus-preblock-toast')) return;
+async function ensureOverlayLoaded(bundle: OverlayBundleName, readyCheck: () => boolean): Promise<boolean> {
+  if (hasExistingShadowRoot() && readyCheck()) {
+    return true;
+  }
+  return requestOverlayInjection([bundle]);
+}
 
-  const toast = document.createElement('div');
-  toast.id = 'focus-preblock-toast';
-  toast.className = 'preblock-toast';
+function clearManualOverlaysIfMounted() {
+  getOverlaysBridge().clearInterruptMode?.();
+  if (!isAIBlockedOnPage && hasExistingShadowRoot()) {
+    removeOverlayById('focus-blockscreen-overlay');
+    removeOverlayById('focus-challenge-gate');
+    removeOverlayById('focus-session-timer');
+  }
+}
 
-  const timeText = secondsLeft < 60 ? `${secondsLeft} seconds` : '1 minute';
+function hideTransientCards() {
+  removeOverlayById('focus-invite-card');
+  removeOverlayById('focus-completion-card');
+}
 
-  toast.innerHTML = `
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
-      <circle cx="12" cy="12" r="10"></circle>
-      <polyline points="12 6 12 12 16 14"></polyline>
-    </svg>
-    <div>
-      <div style="font-weight: 600; color: #fff;">${chrome?.i18n?.getMessage('csTimeWarning') || 'Time Warning'}</div>
-      <div style="color: #d4d4d8; font-size: 13px;">${timeText} left on ${domain}. Wrap up and save.</div>
-    </div>
-  `;
-
-  root.appendChild(toast);
-  checkAndHideHost();
-
-  setTimeout(() => {
-    toast.classList.add('fade-out');
-    setTimeout(() => {
-      toast.remove();
-      checkAndHideHost();
-    }, 400);
-  }, 4200);
+function clearAIBlockOverlay() {
+  const wasAIBlocked = isAIBlockedOnPage;
+  isAIBlockedOnPage = false;
+  const root = hasExistingShadowRoot();
+  if (root) {
+    root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => {
+      const overlayType = (el as HTMLElement).dataset?.overlayType;
+      if (wasAIBlocked || overlayType === 'ai-block' || overlayType === 'ai-justify') {
+        el.remove();
+      }
+    });
+    checkAndHideHost();
+  }
 }
 
 /**
@@ -271,332 +230,353 @@ export async function checkBlocking() {
     return;
   }
 
+  const wrapUpEndTime = getWrapUpEndTime();
+
   // 1. Short videos interceptor (YouTube Shorts, IG Reels, etc.)
   checkShortVideos(IS_EXTENSION, wrapUpEndTime);
 
   // If 2-minute wrap-up is currently active, bypass overlay to let user save work
   if (wrapUpEndTime && Date.now() < wrapUpEndTime) {
-    const root = hasExistingShadowRoot();
-    if (root) {
-      const bOverlay = root.getElementById('focus-blockscreen-overlay');
-      if (bOverlay) bOverlay.remove();
-      checkAndHideHost();
-    }
+    removeOverlayById('focus-blockscreen-overlay');
     return;
   }
 
   const todayStr = new Date().toISOString().slice(0, 10);
   const wrapUpStorageKey = `wrapup_used_${domain}_${todayStr}`;
 
-  chrome.storage.local.get([
-    'blockedByOverlay', 
-    'blockedByGentleNudge',
-    'rules', 
-    'isFocusModeActive', 
-    'isBlockAllExceptEnabled', 
-    'focusAllowedSites',
-    'cooldowns',
-    'temporaryUnblocks',
-    'sessionStarts',
-    'focusSession',
-    `manual_session_${domain}`,
-    wrapUpStorageKey
-  ], async (result) => {
-    const blockedByOverlay = (result.blockedByOverlay as string[]) || [];
-    const rules = (result.rules as any[]) || [];
-    const isFocusActive = Boolean(result.isFocusModeActive);
-    const isStrictFocus = Boolean(result.isBlockAllExceptEnabled);
-    const allowedSites = (result.focusAllowedSites as string[]) || [];
-    const cooldowns = (result.cooldowns as { [d: string]: number }) || {};
-    const temporaryUnblocks = (result.temporaryUnblocks as { [d: string]: number }) || {};
-    const sessionStarts = (result.sessionStarts as { [d: string]: number }) || {};
-    const manualSessionDuration = result[`manual_session_${domain}`] as number | undefined;
-    const isWrapUpAlreadyUsedToday = Boolean(result[wrapUpStorageKey]);
+  chrome.storage.local.get(
+    [
+      'blockedByOverlay',
+      'blockedByGentleNudge',
+      'rules',
+      'isFocusModeActive',
+      'isBlockAllExceptEnabled',
+      'focusAllowedSites',
+      'cooldowns',
+      'temporaryUnblocks',
+      'sessionStarts',
+      'focusSession',
+      `manual_session_${domain}`,
+      wrapUpStorageKey,
+    ],
+    async (result) => {
+      const blockedByOverlay = (result.blockedByOverlay as string[]) || [];
+      const rules = (result.rules as any[]) || [];
+      const isFocusActive = Boolean(result.isFocusModeActive);
+      const isStrictFocus = Boolean(result.isBlockAllExceptEnabled);
+      const allowedSites = (result.focusAllowedSites as string[]) || [];
+      const cooldowns = (result.cooldowns as { [d: string]: number }) || {};
+      const temporaryUnblocks = (result.temporaryUnblocks as { [d: string]: number }) || {};
+      const sessionStarts = (result.sessionStarts as { [d: string]: number }) || {};
+      const manualSessionDuration = result[`manual_session_${domain}`] as number | undefined;
+      const isWrapUpAlreadyUsedToday = Boolean(result[wrapUpStorageKey]);
 
-    // Fast-Bailout Check:
-    const activeRulesForDomain = rules.filter(r => r.isEnabled && r.websites && r.websites.some((w: string) => isDomainMatch(w, domain)));
-    const isDomainInOverlay = blockedByOverlay.some(d => isDomainMatch(d, domain));
-    const isFocusCandidate = isFocusActive && isStrictFocus;
+      // Fast-Bailout Check: zero overlay/styles overhead on normal websites
+      const activeRulesForDomain = rules.filter(
+        (r) => r.isEnabled && r.websites && r.websites.some((w: string) => isDomainMatch(w, domain))
+      );
+      const isDomainInOverlay = blockedByOverlay.some((d) => isDomainMatch(d, domain));
+      const isFocusCandidate = isFocusActive && isStrictFocus;
 
-    if (!isFocusCandidate && !isDomainInOverlay && activeRulesForDomain.length === 0) {
-      // Domain is not targeted by any active manual rule; preserve Guardian AI blockscreen if active
-      wasPageEverAllowed = true;
-      clearInterruptMode();
-      if (!isAIBlockedOnPage) {
-        const root = hasExistingShadowRoot();
-        if (root) {
-          const bOverlay = root.getElementById('focus-blockscreen-overlay');
-          const cGate = root.getElementById('focus-challenge-gate');
-          const sTimer = root.getElementById('focus-session-timer');
-          if (bOverlay) bOverlay.remove();
-          if (cGate) cGate.remove();
-          if (sTimer) sTimer.remove();
-          checkAndHideHost();
-        }
-      }
-      return;
-    }
-
-    // Check exceptions
-    const allowedUrls: AllowedUrlItem[] = [];
-    const isUrlExcepted = rules.some((r: any) => 
-      r.isEnabled && 
-      r.websites &&
-      r.websites.some((w: string) => isDomainMatch(w, domain)) && 
-      r.exceptions && 
-      Object.keys(r.exceptions).some(domainKey => {
-        if (isDomainMatch(domainKey, domain)) {
-          r.exceptions[domainKey].forEach((e: string) => {
-            let name = "";
-            let urlStr = e;
-            const match = e.match(/^(.*?)\s*\((.*?)\)$/);
-            if (match) {
-              urlStr = match[1].trim();
-              name = match[2].trim();
-            }
-            const cleanUrl = urlStr.replace(/\*/g, '');
-            allowedUrls.push({ url: cleanUrl, name: name || cleanUrl });
-          });
-          return r.exceptions[domainKey].some((e: string) => {
-            let eUrl = e;
-            const match = e.match(/^(.*?)\s*\((.*?)\)$/);
-            if (match) eUrl = match[1].trim();
-            return isUrlMatch(eUrl, currentUrl);
-          });
-        }
-        return false;
-      })
-    );
-
-    if (isUrlExcepted) {
-      wasPageEverAllowed = true;
-      clearInterruptMode();
-      if (!isAIBlockedOnPage) {
-        const root = hasExistingShadowRoot();
-        if (root) {
-          const bOverlay = root.getElementById('focus-blockscreen-overlay');
-          if (bOverlay) bOverlay.remove();
-          checkAndHideHost();
-        }
-      }
-      return;
-    }
-
-    // Check password unlocked state
-    chrome.runtime.sendMessage({ type: 'CHECK_PASSWORD_UNLOCKED', host: window.location.hostname }, (resp) => {
-      if (!chrome.runtime.lastError && resp && resp.unlocked) {
+      if (!isFocusCandidate && !isDomainInOverlay && activeRulesForDomain.length === 0) {
         wasPageEverAllowed = true;
-        clearInterruptMode();
-        if (!isAIBlockedOnPage) {
-          const root = hasExistingShadowRoot();
-          if (root) {
-            const bOverlay = root.getElementById('focus-blockscreen-overlay');
-            if (bOverlay) bOverlay.remove();
-            checkAndHideHost();
-          }
-        }
+        clearManualOverlaysIfMounted();
         return;
       }
 
-      // Proceed with overlay checks
-      let needsOverlay = false;
-      let overlayMessage = "";
-      let overlayType: OverlayType = 'rule';
-      let overlayRuleName = "";
-      let interruptConfig: InterruptConfig | null = null;
-
-      // 0. Check Focus Mode (Strict)
-      if (isFocusActive && isStrictFocus) {
-        const isAllowed = allowedSites.some(s => isDomainMatch(s, domain));
-        if (!isAllowed) {
-          needsOverlay = true;
-          overlayMessage = chrome?.i18n?.getMessage('csDeepWorkActive') || 'Deep Work mode is active. This site is not on your allowed list.';
-          overlayType = 'focus';
-        }
-      }
-
-      // 1. Check Standard Rules / Cooldowns
-      if (!needsOverlay) {
-        if (activeRulesForDomain.length > 0) {
-          overlayRuleName = activeRulesForDomain[0].name;
-        }
-
-        if (blockedByOverlay.some(d => isDomainMatch(d, domain))) {
-          needsOverlay = true;
-          const matchedDomain = blockedByOverlay.find(d => isDomainMatch(d, domain)) || domain;
-          const cooldownKey = Object.keys(cooldowns).find(c => isDomainMatch(matchedDomain, c) || isDomainMatch(c, domain));
-          const isCooldown = cooldownKey && cooldowns[cooldownKey] > Date.now();
-          overlayMessage = isCooldown 
-            ? (chrome?.i18n?.getMessage('csSiteForcedCooldown') || 'This site is on a forced cooldown.') 
-            : (chrome?.i18n?.getMessage('csSiteBlockedRules') || 'This site is currently blocked by your focus rules.');
-          overlayType = isCooldown ? 'cooldown' : 'rule';
-        }
-      }
-
-      // 2. Check Specific Methods
-      if (!needsOverlay) {
-        for (const rule of activeRulesForDomain) {
-          if (rule.methods?.interruptMode) {
-            interruptConfig = rule.methods.interruptMode;
-          }
-
-          if (rule.methods?.challengeGate) {
-            const isTemporarilyUnblocked = temporaryUnblocks[domain] && temporaryUnblocks[domain] > Date.now();
-            if (!isTemporarilyUnblocked) {
-              showChallengeGate(domain);
-              needsOverlay = true;
-              break;
+      // Check exceptions
+      const allowedUrls: AllowedUrlItem[] = [];
+      const isUrlExcepted = rules.some(
+        (r: any) =>
+          r.isEnabled &&
+          r.websites &&
+          r.websites.some((w: string) => isDomainMatch(w, domain)) &&
+          r.exceptions &&
+          Object.keys(r.exceptions).some((domainKey) => {
+            if (isDomainMatch(domainKey, domain)) {
+              r.exceptions[domainKey].forEach((e: string) => {
+                let name = '';
+                let urlStr = e;
+                const match = e.match(/^(.*?)\s*\((.*?)\)$/);
+                if (match) {
+                  urlStr = match[1].trim();
+                  name = match[2].trim();
+                }
+                const cleanUrl = urlStr.replace(/\*/g, '');
+                allowedUrls.push({ url: cleanUrl, name: name || cleanUrl });
+              });
+              return r.exceptions[domainKey].some((e: string) => {
+                let eUrl = e;
+                const match = e.match(/^(.*?)\s*\((.*?)\)$/);
+                if (match) eUrl = match[1].trim();
+                return isUrlMatch(eUrl, currentUrl);
+              });
             }
-          }
+            return false;
+          })
+      );
 
-          if (rule.methods?.manualSessionTimer) {
-            const sessionStart = sessionStarts[domain];
-            const hasActiveManualSession = sessionStart && manualSessionDuration && (Date.now() - sessionStart < manualSessionDuration * 1000);
-            
-            if (!hasActiveManualSession) {
-              showManualSessionTimer(domain);
-              needsOverlay = true;
-              break;
-            }
-          }
-        }
-      }
-
-      // Record whether page was allowed
-      if (!needsOverlay) {
+      if (isUrlExcepted) {
         wasPageEverAllowed = true;
+        clearManualOverlaysIfMounted();
+        return;
       }
 
-      // Render primary blockscreen overlay
-      if (needsOverlay && overlayMessage) {
-        const passwordRule = activeRulesForDomain.find(r => r.behavior?.password === true && r.behavior?.passwordValue);
-        const activePasswordValue = passwordRule ? passwordRule.behavior?.passwordValue : '';
-
-        // Differentiate Fresh Tab vs In-Flight:
-        // A wrap-up is permitted ONLY if user was already working on this page (wasPageEverAllowed or on page > 15s)
-        // AND wrap-up has not been used yet today for this domain.
-        const isInFlightSession = wasPageEverAllowed || (Date.now() - pageLoadTimestamp >= 15000);
-        const canWrapUp = isInFlightSession && !isWrapUpAlreadyUsedToday;
-
-        showBlockscreenOverlay(
-          domain, 
-          overlayMessage, 
-          overlayType, 
-          overlayRuleName, 
-          allowedUrls, 
-          activePasswordValue,
-          canWrapUp,
-          (wrapUpDurationMs) => {
-            chrome.storage.local.set({ [wrapUpStorageKey]: true }, () => {
-              showWrapUpBanner(domain, wrapUpDurationMs);
-            });
-          }
-        );
-      }
-
-      // Manage Interrupt Timer globally
-      if (interruptConfig) {
-        setupInterruptMode(interruptConfig);
-      } else {
-        clearInterruptMode();
-      }
-
-      // Safe cleanup if no manual overlay required (preserve active AI1 blockscreen)
-      if (!needsOverlay && !isAIBlockedOnPage) {
-        const root = hasExistingShadowRoot();
-        if (root) {
-          const bOverlay = root.getElementById('focus-blockscreen-overlay');
-          const cGate = root.getElementById('focus-challenge-gate');
-          const sTimer = root.getElementById('focus-session-timer');
-          if (bOverlay) bOverlay.remove();
-          if (cGate) cGate.remove();
-          if (sTimer) sTimer.remove();
-          checkAndHideHost();
+      // Check password unlocked state
+      chrome.runtime.sendMessage({ type: 'CHECK_PASSWORD_UNLOCKED', host: window.location.hostname }, async (resp) => {
+        if (!chrome.runtime.lastError && resp && resp.unlocked) {
+          wasPageEverAllowed = true;
+          clearManualOverlaysIfMounted();
+          return;
         }
-      }
-    });
-  });
+
+        let needsOverlay = false;
+        let overlayMessage = '';
+        let overlayType: OverlayType = 'rule';
+        let overlayRuleName = '';
+        let interruptConfig: InterruptConfig | null = null;
+        let needsChallengeGate = false;
+        let needsManualSessionTimer = false;
+
+        // 0. Check Focus Mode (Strict)
+        if (isFocusActive && isStrictFocus) {
+          const isAllowed = allowedSites.some((s) => isDomainMatch(s, domain));
+          if (!isAllowed) {
+            needsOverlay = true;
+            overlayMessage =
+              chrome?.i18n?.getMessage('csDeepWorkActive') ||
+              'Deep Work mode is active. This site is not on your allowed list.';
+            overlayType = 'focus';
+          }
+        }
+
+        // 1. Check Standard Rules / Cooldowns
+        if (!needsOverlay) {
+          if (activeRulesForDomain.length > 0) {
+            overlayRuleName = activeRulesForDomain[0].name;
+          }
+
+          if (blockedByOverlay.some((d) => isDomainMatch(d, domain))) {
+            needsOverlay = true;
+            const matchedDomain = blockedByOverlay.find((d) => isDomainMatch(d, domain)) || domain;
+            const cooldownKey = Object.keys(cooldowns).find(
+              (c) => isDomainMatch(matchedDomain, c) || isDomainMatch(c, domain)
+            );
+            const isCooldown = cooldownKey && cooldowns[cooldownKey] > Date.now();
+            overlayMessage = isCooldown
+              ? chrome?.i18n?.getMessage('csSiteForcedCooldown') || 'This site is on a forced cooldown.'
+              : chrome?.i18n?.getMessage('csSiteBlockedRules') || 'This site is currently blocked by your focus rules.';
+            overlayType = isCooldown ? 'cooldown' : 'rule';
+          }
+        }
+
+        // 2. Check Specific Methods
+        if (!needsOverlay) {
+          for (const rule of activeRulesForDomain) {
+            if (rule.methods?.interruptMode) {
+              interruptConfig = rule.methods.interruptMode;
+            }
+
+            if (rule.methods?.challengeGate) {
+              const isTemporarilyUnblocked =
+                temporaryUnblocks[domain] && temporaryUnblocks[domain] > Date.now();
+              if (!isTemporarilyUnblocked) {
+                needsChallengeGate = true;
+                needsOverlay = true;
+                break;
+              }
+            }
+
+            if (rule.methods?.manualSessionTimer) {
+              const sessionStart = sessionStarts[domain];
+              const hasActiveManualSession =
+                sessionStart &&
+                manualSessionDuration &&
+                Date.now() - sessionStart < manualSessionDuration * 1000;
+
+              if (!hasActiveManualSession) {
+                needsManualSessionTimer = true;
+                needsOverlay = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!needsOverlay) {
+          wasPageEverAllowed = true;
+        }
+
+        // Lazily inject & display Challenge Gate or Manual Session Timer
+        if (needsChallengeGate || needsManualSessionTimer) {
+          const removeVeil = showLoadingVeil();
+          try {
+            const loaded = await ensureOverlayLoaded(
+              'manualRules',
+              () => Boolean(getOverlaysBridge().showChallengeGate && getOverlaysBridge().showManualSessionTimer)
+            );
+            if (loaded) {
+              if (needsChallengeGate) {
+                getOverlaysBridge().showChallengeGate?.(domain);
+              } else if (needsManualSessionTimer) {
+                getOverlaysBridge().showManualSessionTimer?.(domain);
+              }
+            }
+          } finally {
+            removeVeil();
+          }
+        }
+
+        // Lazily inject & display primary blockscreen overlay
+        if (needsOverlay && overlayMessage) {
+          const removeVeil = showLoadingVeil();
+          try {
+            const loaded = await ensureOverlayLoaded(
+              'blockscreen',
+              () => Boolean(getOverlaysBridge().showBlockscreenOverlay)
+            );
+            if (loaded) {
+              const passwordRule = activeRulesForDomain.find(
+                (r) => r.behavior?.password === true && r.behavior?.passwordValue
+              );
+              const activePasswordValue = passwordRule ? passwordRule.behavior?.passwordValue : '';
+              const isInFlightSession = wasPageEverAllowed || Date.now() - pageLoadTimestamp >= 15000;
+              const canWrapUp = isInFlightSession && !isWrapUpAlreadyUsedToday;
+
+              getOverlaysBridge().showBlockscreenOverlay?.(
+                domain,
+                overlayMessage,
+                overlayType,
+                overlayRuleName,
+                allowedUrls,
+                activePasswordValue,
+                canWrapUp,
+                (wrapUpDurationMs) => {
+                  chrome.storage.local.set({ [wrapUpStorageKey]: true }, () => {
+                    getOverlaysBridge().showWrapUpBanner?.(domain, wrapUpDurationMs);
+                  });
+                }
+              );
+            }
+          } finally {
+            removeVeil();
+          }
+        }
+
+        // Manage Interrupt Timer lazily
+        if (interruptConfig) {
+          const loaded = await ensureOverlayLoaded(
+            'manualRules',
+            () => Boolean(getOverlaysBridge().setupInterruptMode)
+          );
+          if (loaded) {
+            getOverlaysBridge().setupInterruptMode?.(interruptConfig);
+          }
+        } else {
+          getOverlaysBridge().clearInterruptMode?.();
+        }
+
+        // Safe cleanup if no manual overlay required (preserve active AI1 blockscreen)
+        if (!needsOverlay && !isAIBlockedOnPage && hasExistingShadowRoot()) {
+          removeOverlayById('focus-blockscreen-overlay');
+          removeOverlayById('focus-challenge-gate');
+          removeOverlayById('focus-session-timer');
+        }
+      });
+    }
+  );
 }
 
 // ==========================================
 // INITIALIZATION & EVENT-DRIVEN NAVIGATION
 // ==========================================
 
-function clearAIBlockOverlay() {
-  const wasAIBlocked = isAIBlockedOnPage;
-  isAIBlockedOnPage = false;
-  const root = hasExistingShadowRoot();
-  if (root) {
-    root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => {
-      const overlayType = (el as HTMLElement).dataset?.overlayType;
-      if (wasAIBlocked || overlayType === 'ai-block' || overlayType === 'ai-justify') {
-        el.remove();
-      }
-    });
-    checkAndHideHost();
-  }
-}
-
 if (IS_EXTENSION) {
-  initShadowHostGuards();
-  checkBlocking();
-  startPersistenceObserver();
+  getContentRuntimeHooks().recheckBlocking = () => {
+    void checkBlocking();
+  };
+
+  void checkBlocking();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => scheduleGuardianEvaluation(450), { once: true });
   } else {
     scheduleGuardianEvaluation(450);
   }
 
-  // 1. Listen for background push notifications (webNavigation, tabs.onUpdated, pre-block warnings, Guardian AI)
+  // Ensure transient cards never stay mounted on hidden/background tabs
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hideTransientCards();
+    }
+  });
+
+  // 1. Listen for background push notifications (tabs.onUpdated, pre-block warnings, Guardian AI)
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === 'URL_CHANGED') {
+    if (!message || !message.type) return;
+
+    if (message.type === 'URL_CHANGED') {
       const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
       if (nextUrlKey !== lastEvaluatedUrlKey) {
         lastEvaluatedUrlKey = nextUrlKey;
-        lastEvaluatedUrl = window.location.href;
         lastObservedTitle = normalizeTitleForCompare(document.title || '');
         isAIBlockedOnPage = false;
-        checkBlocking();
+        void checkBlocking();
         scheduleGuardianEvaluation(650);
       } else {
-        checkBlocking();
+        void checkBlocking();
       }
-    } else if (message && message.type === 'PRE_BLOCK_WARNING' && message.domain) {
-      showPreBlockWarningToast(message.domain, message.secondsLeft);
-    } else if (message && message.type === 'GUARDIAN_SHOW_FOCUS_INVITE') {
-      if (!isEligibleWebUrl(window.location.href)) return;
-      showFocusInviteCard({
-        defaultStrictMode: Boolean(message.defaultStrictMode),
+    } else if (message.type === 'PRE_BLOCK_WARNING' && message.domain) {
+      void ensureOverlayLoaded('manualRules', () => Boolean(getOverlaysBridge().showPreBlockWarningToast)).then(
+        (ok) => {
+          if (ok) {
+            getOverlaysBridge().showPreBlockWarningToast?.(message.domain, message.secondsLeft);
+          }
+        }
+      );
+    } else if (message.type === 'GUARDIAN_SHOW_FOCUS_INVITE') {
+      if (!isEligibleWebUrl(window.location.href) || document.visibilityState !== 'visible') return;
+      void ensureOverlayLoaded('focusInvite', () => Boolean(getOverlaysBridge().showFocusInviteCard)).then((ok) => {
+        if (!ok || document.visibilityState !== 'visible') return;
+        getOverlaysBridge().showFocusInviteCard?.({
+          defaultStrictMode: Boolean(message.defaultStrictMode),
+        });
       });
-    } else if (message && message.type === 'GUARDIAN_HIDE_FOCUS_INVITE') {
-      hideFocusInviteCard();
-    } else if (message && message.type === 'GUARDIAN_SHOW_GOAL_PROMPT') {
+    } else if (message.type === 'GUARDIAN_HIDE_FOCUS_INVITE') {
+      removeOverlayById('focus-invite-card');
+    } else if (message.type === 'GUARDIAN_SHOW_GOAL_PROMPT') {
       if (!isEligibleWebUrl(window.location.href)) return;
-      hideFocusInviteCard();
-      showGoalPromptOverlay({
-        reasonText: message.reasonText,
-        defaultStrictMode: Boolean(message.defaultStrictMode),
+      removeOverlayById('focus-invite-card');
+      void ensureOverlayLoaded('goalPrompt', () => Boolean(getOverlaysBridge().showGoalPromptOverlay)).then((ok) => {
+        if (!ok) return;
+        getOverlaysBridge().showGoalPromptOverlay?.({
+          reasonText: message.reasonText,
+          defaultStrictMode: Boolean(message.defaultStrictMode),
+        });
       });
-    } else if (message && message.type === 'GUARDIAN_HIDE_GOAL_PROMPT') {
-      hideGoalPromptOverlay();
-    } else if (message && message.type === 'GUARDIAN_SHOW_COMPLETION_CARD' && message.pending) {
-      if (!isEligibleWebUrl(window.location.href)) return;
-      hideFocusInviteCard();
-      hideGoalPromptOverlay();
+    } else if (message.type === 'GUARDIAN_HIDE_GOAL_PROMPT') {
+      removeOverlayById('focus-goal-prompt-overlay');
+    } else if (message.type === 'GUARDIAN_SHOW_COMPLETION_CARD' && message.pending) {
+      if (!isEligibleWebUrl(window.location.href) || document.visibilityState !== 'visible') return;
+      removeOverlayById('focus-invite-card');
+      removeOverlayById('focus-goal-prompt-overlay');
       clearAIBlockOverlay();
-      showCompletionCard({ pending: message.pending });
-    } else if (message && message.type === 'GUARDIAN_HIDE_COMPLETION_CARD') {
-      hideCompletionCard();
-    } else if (message && message.type === 'GUARDIAN_SHOW_CELEBRATION' && message.stats) {
-      if (!isEligibleWebUrl(window.location.href)) return;
-      hideCompletionCard();
-      hideFocusInviteCard();
-      hideGoalPromptOverlay();
-      showCelebrationOverlay(message.stats, {
-        defaultStrictMode: Boolean(message.defaultStrictMode),
+      void ensureOverlayLoaded('completionCard', () => Boolean(getOverlaysBridge().showCompletionCard)).then((ok) => {
+        if (!ok || document.visibilityState !== 'visible') return;
+        getOverlaysBridge().showCompletionCard?.({ pending: message.pending });
       });
-    } else if (message && message.type === 'GUARDIAN_SHOW_BLOCK') {
-      // Navigation race guard: discard stale block for an older URL
+    } else if (message.type === 'GUARDIAN_HIDE_COMPLETION_CARD') {
+      removeOverlayById('focus-completion-card');
+    } else if (message.type === 'GUARDIAN_SHOW_CELEBRATION' && message.stats) {
+      if (!isEligibleWebUrl(window.location.href)) return;
+      hideTransientCards();
+      removeOverlayById('focus-goal-prompt-overlay');
+      void ensureOverlayLoaded('celebration', () => Boolean(getOverlaysBridge().showCelebrationOverlay)).then((ok) => {
+        if (!ok) return;
+        getOverlaysBridge().showCelebrationOverlay?.(message.stats, {
+          defaultStrictMode: Boolean(message.defaultStrictMode),
+        });
+      });
+    } else if (message.type === 'GUARDIAN_SHOW_BLOCK') {
       if (message.targetUrl) {
         const currentKey = normalizeGuardianUrl(window.location.href, getDomain());
         const targetKey = normalizeGuardianUrl(message.targetUrl, getDomainFromUrl(message.targetUrl) || '');
@@ -605,9 +585,8 @@ if (IS_EXTENSION) {
         }
       }
 
-      hideFocusInviteCard();
-      hideGoalPromptOverlay();
-      hideCompletionCard();
+      hideTransientCards();
+      removeOverlayById('focus-goal-prompt-overlay');
       isAIBlockedOnPage = true;
       const ctx = extractPageContext();
       const verdict = message.verdict === 2 ? 2 : 3;
@@ -619,50 +598,56 @@ if (IS_EXTENSION) {
       const resolvedReason = message.reason || defaultMsg;
       const strictMode = Boolean(message.strictMode);
 
-      showBlockscreenOverlay(
-        ctx.domain,
-        resolvedReason,
-        overlayType,
-        'Focus Guardian AI',
-        [],
-        '',
-        false,
-        undefined,
-        {
-          goal: message.goal || '',
-          strictMode,
-          autoTriggered: Boolean(message.autoTriggered),
-          onAppeal: () => {
-            chrome.runtime.sendMessage({
-              type: 'OPEN_GUARDIAN_APPEAL',
-              url: ctx.url,
-              domain: ctx.domain,
-              title: ctx.title,
-              snippet: ctx.snippet,
-              verdict,
-              reason: resolvedReason,
-            });
-          },
-          onMistake: () => {
-            clearAIBlockOverlay();
-            chrome.runtime.sendMessage({
-              type: 'GUARDIAN_OVERRIDE_VERDICT',
-              domain: ctx.domain,
-              url: ctx.url,
-              allow: true,
-              reason: 'User marked block as a mistake',
-            }, () => {
-              void chrome.runtime?.lastError;
-            });
-          },
-        }
-      );
-    } else if (message && message.type === 'GUARDIAN_CLEAR_BLOCK') {
+      void ensureOverlayLoaded('blockscreen', () => Boolean(getOverlaysBridge().showBlockscreenOverlay)).then((ok) => {
+        if (!ok || !isAIBlockedOnPage) return;
+        getOverlaysBridge().showBlockscreenOverlay?.(
+          ctx.domain,
+          resolvedReason,
+          overlayType,
+          'Focus Guardian AI',
+          [],
+          '',
+          false,
+          undefined,
+          {
+            goal: message.goal || '',
+            strictMode,
+            autoTriggered: Boolean(message.autoTriggered),
+            onAppeal: () => {
+              chrome.runtime.sendMessage({
+                type: 'OPEN_GUARDIAN_APPEAL',
+                url: ctx.url,
+                domain: ctx.domain,
+                title: ctx.title,
+                snippet: ctx.snippet,
+                verdict,
+                reason: resolvedReason,
+              });
+            },
+            onMistake: () => {
+              clearAIBlockOverlay();
+              chrome.runtime.sendMessage(
+                {
+                  type: 'GUARDIAN_OVERRIDE_VERDICT',
+                  domain: ctx.domain,
+                  url: ctx.url,
+                  allow: true,
+                  reason: 'User marked block as a mistake',
+                },
+                () => {
+                  void chrome.runtime?.lastError;
+                }
+              );
+            },
+          }
+        );
+      });
+    } else if (message.type === 'GUARDIAN_CLEAR_BLOCK') {
       clearAIBlockOverlay();
-    } else if (message && message.type === 'GUARDIAN_REQUEST_DETAILS') {
+    } else if (message.type === 'GUARDIAN_REQUEST_DETAILS') {
       sendResponse(extractPageContext());
       return true;
-    } else if (message && message.type === 'GUARDIAN_REQUEST_CONTEXT') {
+    } else if (message.type === 'GUARDIAN_REQUEST_CONTEXT') {
       sendResponse(message.includeDetails ? extractPageContext() : extractLightweightPageContext());
       return true;
     }
@@ -673,10 +658,9 @@ if (IS_EXTENSION) {
     const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
     if (nextUrlKey !== lastEvaluatedUrlKey) {
       lastEvaluatedUrlKey = nextUrlKey;
-      lastEvaluatedUrl = window.location.href;
       lastObservedTitle = normalizeTitleForCompare(document.title || '');
       isAIBlockedOnPage = false;
-      checkBlocking();
+      void checkBlocking();
       scheduleGuardianEvaluation(750);
     }
   };
@@ -684,7 +668,6 @@ if (IS_EXTENSION) {
   window.addEventListener('popstate', onUrlChange);
   window.addEventListener('hashchange', onUrlChange);
 
-  // Observe meaningful SPA title updates (e.g. YouTube/SPA views changing title after navigation)
   let titleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   const attachTitleObserver = () => {
     const titleEl = document.querySelector('title');
@@ -710,17 +693,17 @@ if (IS_EXTENSION) {
   // Hook History API pushState and replaceState for instant zero-overhead SPA detection
   try {
     const originalPushState = history.pushState;
-    history.pushState = function(...args) {
+    history.pushState = function (...args) {
       originalPushState.apply(this, args);
       onUrlChange();
     };
 
     const originalReplaceState = history.replaceState;
-    history.replaceState = function(...args) {
+    history.replaceState = function (...args) {
       originalReplaceState.apply(this, args);
       onUrlChange();
     };
-  } catch (e) {
+  } catch {
     // Fallback if History API is sealed
   }
 
@@ -733,24 +716,22 @@ if (IS_EXTENSION) {
         clearAIBlockOverlay();
       }
       if (isOnBreak || nextSession?.isActive) {
-        hideFocusInviteCard();
-        hideGoalPromptOverlay();
-        hideCompletionCard();
+        hideTransientCards();
+        removeOverlayById('focus-goal-prompt-overlay');
       }
     }
     if (changes.focusSession) {
       const nextFocus = changes.focusSession.newValue as any;
       if (nextFocus?.isActive) {
-        hideFocusInviteCard();
-        hideGoalPromptOverlay();
-        hideCompletionCard();
+        hideTransientCards();
+        removeOverlayById('focus-goal-prompt-overlay');
         if (nextFocus.isBreak) {
           clearAIBlockOverlay();
         }
       }
     }
     if (changes.guardianCompletedPending && !changes.guardianCompletedPending.newValue) {
-      hideCompletionCard();
+      removeOverlayById('focus-completion-card');
     }
     if (changes.guardianVerdicts) {
       const nextVerdicts = changes.guardianVerdicts.newValue as Record<string, Record<string, any>> | undefined;
@@ -758,17 +739,18 @@ if (IS_EXTENSION) {
         const currentDomain = getDomain();
         const currentUrlKey = normalizeGuardianUrl(window.location.href, currentDomain);
         const now = Date.now();
-        const hasAllowOverride = Object.values(nextVerdicts).some((sessionMap) =>
-          sessionMap &&
-          typeof sessionMap === 'object' &&
-          Object.values(sessionMap).some((rec: any) => {
-            if (!rec || rec.source !== 'override' || rec.verdict !== 0) return false;
-            if (rec.expiresAt && rec.expiresAt <= now) return false;
-            return (
-              (rec.domain && isDomainMatch(rec.domain, currentDomain)) ||
-              rec.urlKey === currentUrlKey
-            );
-          })
+        const hasAllowOverride = Object.values(nextVerdicts).some(
+          (sessionMap) =>
+            sessionMap &&
+            typeof sessionMap === 'object' &&
+            Object.values(sessionMap).some((rec: any) => {
+              if (!rec || rec.source !== 'override' || rec.verdict !== 0) return false;
+              if (rec.expiresAt && rec.expiresAt <= now) return false;
+              return (
+                (rec.domain && isDomainMatch(rec.domain, currentDomain)) ||
+                rec.urlKey === currentUrlKey
+              );
+            })
         );
         if (hasAllowOverride) {
           clearAIBlockOverlay();
@@ -776,40 +758,17 @@ if (IS_EXTENSION) {
       }
     }
     if (
-      changes.blockedByOverlay || changes.blockedByGentleNudge || changes.rules || changes.isFocusModeActive || 
-      changes.isBlockAllExceptEnabled || changes.focusAllowedSites || 
-      changes.temporaryUnblocks || changes.sessionStarts || changes.focusSession
+      changes.blockedByOverlay ||
+      changes.blockedByGentleNudge ||
+      changes.rules ||
+      changes.isFocusModeActive ||
+      changes.isBlockAllExceptEnabled ||
+      changes.focusAllowedSites ||
+      changes.temporaryUnblocks ||
+      changes.sessionStarts ||
+      changes.focusSession
     ) {
-      checkBlocking();
+      void checkBlocking();
     }
-  });
-}
-
-/**
- * Lightweight observer ONLY on document.documentElement direct children.
- * Re-attaches shadow host if a site-wide client-side render blows away document children.
- * Note: subtree is FALSE to eliminate CPU waste!
- */
-function startPersistenceObserver() {
-  let persistenceCheckTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const observer = new MutationObserver(() => {
-    const root = hasExistingShadowRoot();
-    if (root && !document.documentElement.contains(root.host)) {
-      if (persistenceCheckTimer) clearTimeout(persistenceCheckTimer);
-      persistenceCheckTimer = setTimeout(() => {
-        const currentRoot = hasExistingShadowRoot();
-        if (currentRoot && !document.documentElement.contains(currentRoot.host)) {
-          document.documentElement.appendChild(currentRoot.host);
-          checkAndHideHost();
-        }
-        checkBlocking();
-      }, 300);
-    }
-  });
-
-  observer.observe(document.documentElement, { 
-    childList: true, 
-    subtree: false 
   });
 }

@@ -4,11 +4,11 @@ import {
   getShadowRoot,
   hasExistingShadowRoot,
   lockScroll,
+  openGoalPromptLazily,
   registerShadowKeydownHandler,
-} from '../shadowHost';
+} from '../bridge';
 import type { GuardianCelebrationStats } from '../../types';
 import { CLOSE_CROSS_SVG, escapeHtml, renderBrandLogo } from './brandLogo';
-import { showGoalPromptOverlay } from './goalPrompt';
 
 function launchFireworksConfetti(canvas: HTMLCanvasElement): () => void {
   const myConfetti = confetti.create(canvas, { resize: true, useWorker: false });
@@ -161,9 +161,7 @@ export function showCelebrationOverlay(
   overlay.querySelector('#fg-celebration-done')?.addEventListener('click', closeOverlay);
   overlay.querySelector('#fg-celebration-another')?.addEventListener('click', () => {
     closeOverlay();
-    showGoalPromptOverlay({
-      defaultStrictMode: Boolean(options?.defaultStrictMode),
-    });
+    openGoalPromptLazily(Boolean(options?.defaultStrictMode));
   });
 }
 

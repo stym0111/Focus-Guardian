@@ -1,14 +1,40 @@
 import { injectFocusStyles } from './styles';
+import { getContentRuntimeHooks } from './bridge';
 
 let shadowHost: HTMLElement | null = null;
 let shadowRoot: ShadowRoot | null = null;
 let originalOverflow = '';
 let isScrollLocked = false;
 let guardsInitialized = false;
+let persistenceObserverStarted = false;
 let primaryOverlayInput: HTMLElement | null = null;
 let lastFocusedOverlayEl: HTMLElement | null = null;
 let focusRestorePending = false;
 const overlayKeydownHandlers = new Map<string, (e: KeyboardEvent) => void>();
+
+function startPersistenceObserver() {
+  if (persistenceObserverStarted || typeof document === 'undefined' || !document.documentElement) return;
+  persistenceObserverStarted = true;
+  let persistenceCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const observer = new MutationObserver(() => {
+    if (shadowRoot && shadowHost && !document.documentElement.contains(shadowHost)) {
+      if (persistenceCheckTimer) clearTimeout(persistenceCheckTimer);
+      persistenceCheckTimer = setTimeout(() => {
+        if (shadowRoot && shadowHost && !document.documentElement.contains(shadowHost)) {
+          document.documentElement.appendChild(shadowHost);
+          checkAndHideHost();
+        }
+        getContentRuntimeHooks().recheckBlocking?.();
+      }, 300);
+    }
+  });
+
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: false,
+  });
+}
 
 const FULL_OVERLAY_IDS = [
   'focus-blockscreen-overlay',
@@ -188,6 +214,7 @@ function attachShadowBoundaryListeners(host: HTMLElement, root: ShadowRoot) {
 
 export function getShadowRoot(): ShadowRoot {
   initShadowHostGuards();
+  startPersistenceObserver();
 
   if (!shadowHost || !shadowRoot) {
     shadowHost = document.createElement('focus-guard-host');

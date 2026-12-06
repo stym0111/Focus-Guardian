@@ -1,4 +1,4 @@
-import { normalizeDomain } from './utils';
+import { normalizeDomain } from './urlUtils';
 
 /**
  * Normalizes a URL and a pattern for matching.

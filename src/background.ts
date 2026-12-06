@@ -20,12 +20,16 @@ import {
   extendGuardianSessionInBackground,
   finishCompletedSessionInBackground,
   getGuardianStorageState,
+  handleActiveFocusChangeForGuardian,
   handleOpenGuardianAppeal,
   handleTabClosedForGuardian,
   handleTabNavigatedForGuardian,
+  injectOverlayBundles,
+  openGoalPromptOnTab,
   openGuardianSidePanel,
   resolveEffectiveSession,
   restoreGuardianStateOnStartup,
+  sendOverlayMessage,
   sendTabMessageSafe,
   startGuardianSessionInBackground,
   syncGuardianFromFocusSessionChange,
@@ -943,15 +947,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
           startBadgeTicker();
         }
         await handleWebstoreTabFocus(tab.url);
-        if (isEligibleWebUrl(tab.url)) {
-          chrome.tabs.sendMessage(activeTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-            if (!chrome.runtime?.lastError && ctx?.url) {
-              void evaluateTabForGuardian(activeTabId, ctx);
-            }
-          });
-        }
+        void handleActiveFocusChangeForGuardian(activeTabId, false);
       } else {
         await handleWebstoreTabFocus(null);
+        void handleActiveFocusChangeForGuardian(undefined, true);
       }
     } catch (e) {
       activeDomain = null;
@@ -1059,13 +1058,16 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
         } catch (e) {
           await handleWebstoreTabFocus(null);
         }
+        void handleActiveFocusChangeForGuardian(activeTabId, false);
       } else {
         await handleWebstoreTabFocus(null);
+        void handleActiveFocusChangeForGuardian(undefined, true);
       }
     } else {
       activeDomain = null;
       activeTabId = null;
       await handleWebstoreTabFocus(null);
+      void handleActiveFocusChangeForGuardian(undefined, true);
     }
 
     lastTrackingTimestamp = Date.now();
@@ -2378,6 +2380,34 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
 // --- Message Handling ---
 if (typeof chrome !== 'undefined' && chrome.runtime) {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === 'INJECT_OVERLAY_MODULES') {
+      const tabId = sender?.tab?.id;
+      const bundles = Array.isArray(message.bundles) ? message.bundles : [];
+      if (tabId !== undefined && bundles.length > 0) {
+        injectOverlayBundles(tabId, bundles).then((ok) => {
+          if (sendResponse) sendResponse({ ok });
+        });
+        return true;
+      }
+      if (sendResponse) sendResponse({ ok: false });
+      return;
+    }
+
+    if (message.type === 'GUARDIAN_OPEN_GOAL_PROMPT') {
+      const tabId = sender?.tab?.id;
+      if (tabId !== undefined) {
+        openGoalPromptOnTab(tabId, {
+          reasonText: message.reasonText,
+          defaultStrictMode: Boolean(message.defaultStrictMode),
+        }).then((ok) => {
+          if (sendResponse) sendResponse({ ok });
+        });
+        return true;
+      }
+      if (sendResponse) sendResponse({ ok: false });
+      return;
+    }
+
     if (message.type === 'EVALUATE_TAB_GUARDIAN') {
       const tabId = sender?.tab?.id;
       if (tabId !== undefined && message.url) {
@@ -2928,11 +2958,11 @@ function triggerPreBlockWarning(domain: string, tabId: number | null, secondsLef
   // Send at most once every 10 minutes per domain to avoid spamming
   if (now - lastWarned > 10 * 60 * 1000) {
     lastPreBlockWarningTimes[domain] = now;
-    chrome.tabs.sendMessage(tabId, {
+    void sendOverlayMessage(tabId, ['manualRules'], {
       type: 'PRE_BLOCK_WARNING',
       domain,
-      secondsLeft: Math.round(secondsLeft)
-    }).catch(() => { });
+      secondsLeft: Math.round(secondsLeft),
+    });
   }
 }
 

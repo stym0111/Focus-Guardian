@@ -5,7 +5,7 @@ import {
   lockScroll,
   setPrimaryOverlayInput,
   registerShadowKeydownHandler,
-} from '../shadowHost';
+} from '../bridge';
 import type { GoalValidationResult } from '../../types';
 import { CLOSE_CROSS_SVG, renderBrandLogo } from './brandLogo';
 
