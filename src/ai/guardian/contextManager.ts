@@ -59,7 +59,10 @@ export function activateFreshConversation(
   return { threads: merged, activeThreadId: starter.id };
 }
 
-function sanitizeThreads(raw: unknown): ChatThread[] {
+function sanitizeThreads(
+  raw: unknown,
+  activeStreamingMessageId?: string | null
+): ChatThread[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(
@@ -78,7 +81,10 @@ function sanitizeThreads(raw: unknown): ChatThread[] {
         .slice(-MAX_PERSISTED_MESSAGES_PER_THREAD)
         .map((m) => ({
           ...m,
-          status: m.status === 'streaming' ? 'stopped' : m.status || 'complete',
+          status:
+            m.status === 'streaming' && m.id !== activeStreamingMessageId
+              ? 'stopped'
+              : m.status || 'complete',
         })),
     }));
 }
@@ -100,7 +106,9 @@ export function loadThreadsSync(): { threads: ChatThread[]; activeThreadId: stri
   return { threads: [starter], activeThreadId: starter.id };
 }
 
-export async function loadPersistedThreads(): Promise<{
+export async function loadPersistedThreads(
+  activeStreamingMessageId?: string | null
+): Promise<{
   threads: ChatThread[];
   activeThreadId: string;
 }> {
@@ -110,7 +118,10 @@ export async function loadPersistedThreads(): Promise<{
         STORAGE_KEYS.GUARDIAN_CHAT_THREADS,
         STORAGE_KEYS.GUARDIAN_ACTIVE_THREAD_ID,
       ]);
-      const parsed = sanitizeThreads(res?.[STORAGE_KEYS.GUARDIAN_CHAT_THREADS]);
+      const parsed = sanitizeThreads(
+        res?.[STORAGE_KEYS.GUARDIAN_CHAT_THREADS],
+        activeStreamingMessageId
+      );
       if (parsed.length > 0) {
         const activeId = String(res?.[STORAGE_KEYS.GUARDIAN_ACTIVE_THREAD_ID] || '');
         const validActive = parsed.some((t) => t.id === activeId) ? activeId : parsed[0].id;
@@ -125,9 +136,10 @@ export async function loadPersistedThreads(): Promise<{
 
 export async function savePersistedThreads(
   threads: ChatThread[],
-  activeThreadId: string
+  activeThreadId: string,
+  activeStreamingMessageId?: string | null
 ): Promise<void> {
-  const sanitized = sanitizeThreads(threads);
+  const sanitized = sanitizeThreads(threads, activeStreamingMessageId);
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(LOCAL_THREADS_KEY, JSON.stringify(sanitized));

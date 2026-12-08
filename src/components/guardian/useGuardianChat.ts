@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
-import { IS_EXTENSION, STORAGE_KEYS } from '../../constants';
+import { IS_EXTENSION, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../../constants';
 import { dbService } from '../../services/db';
 import {
   activateFreshConversation,
@@ -179,8 +179,23 @@ export function useGuardianChat() {
     let mounted = true;
 
     const init = async () => {
+      const sessionMeta =
+        IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.session?.get
+          ? await chrome.storage.session
+              .get([
+                SESSION_STORAGE_KEYS.GUARDIAN_CHAT_ACTIVE_TURN,
+                SESSION_STORAGE_KEYS.GUARDIAN_CHAT_LAST_BG_ACTIVITY_AT,
+              ])
+              .catch(() => null)
+          : null;
+      const activeBgTurn = (sessionMeta?.[SESSION_STORAGE_KEYS.GUARDIAN_CHAT_ACTIVE_TURN] ||
+        null) as { threadId: string; messageId: string; startedAt: number } | null;
+      const lastBgActivityAt = Number(
+        sessionMeta?.[SESSION_STORAGE_KEYS.GUARDIAN_CHAT_LAST_BG_ACTIVITY_AT] || 0
+      );
+
       const [{ threads: loaded, activeThreadId: loadedActiveId }, storageRes] = await Promise.all([
-        loadPersistedThreads(),
+        loadPersistedThreads(activeBgTurn?.messageId || null),
         IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local
           ? chrome.storage.local.get([
               STORAGE_KEYS.GUARDIAN_SESSION,
@@ -216,7 +231,13 @@ export function useGuardianChat() {
         currentSessionId !== lastSeenActiveSessionId &&
         activeHasMessages;
 
-      const shouldStartFresh = !hasInitializedSidepanelChatSession || sessionChanged;
+      const hasRecentOrActiveBgTurn = Boolean(
+        activeBgTurn ||
+          (lastBgActivityAt > 0 && Date.now() - lastBgActivityAt < 30 * 60_000 && activeHasMessages)
+      );
+
+      const shouldStartFresh =
+        !hasRecentOrActiveBgTurn && (!hasInitializedSidepanelChatSession || sessionChanged);
       hasInitializedSidepanelChatSession = true;
       lastSeenActiveSessionId = currentSessionId;
 
@@ -231,7 +252,18 @@ export function useGuardianChat() {
         setActiveThreadId(fresh.activeThreadId);
       } else {
         setThreads(loaded);
-        setActiveThreadId(loadedActiveId);
+        setActiveThreadId(activeBgTurn?.threadId || loadedActiveId);
+      }
+
+      if (activeBgTurn) {
+        activeGenerationRef.current = {
+          threadId: activeBgTurn.threadId,
+          messageId: activeBgTurn.messageId,
+        };
+        setIsGenerating(true);
+      } else {
+        activeGenerationRef.current = null;
+        setIsGenerating(false);
       }
 
       const pending = storageRes?.[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as
@@ -286,6 +318,84 @@ export function useGuardianChat() {
       const handleRuntimeMessage = (msg: any) => {
         if (msg?.type === 'NAVIGATE_GUARDIAN_APPEAL' && msg.appeal) {
           injectPendingAppealPrompt(msg.appeal as GuardianAppealContext);
+          return;
+        }
+        if (msg?.type === 'GUARDIAN_CHAT_STREAM_UPDATE' && msg.threadId && msg.messageId) {
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.id !== msg.threadId
+                ? thread
+                : {
+                    ...thread,
+                    updatedAt: Date.now(),
+                    messages: thread.messages.map((m) =>
+                      m.id === msg.messageId
+                        ? { ...m, content: msg.content || '', status: 'streaming' }
+                        : m
+                    ),
+                  }
+            )
+          );
+          return;
+        }
+        if (msg?.type === 'GUARDIAN_CHAT_TURN_FINISHED' && msg.threadId && msg.messageId) {
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.id !== msg.threadId
+                ? thread
+                : {
+                    ...thread,
+                    updatedAt: Date.now(),
+                    rollingSummary: msg.nextRollingSummary ?? thread.rollingSummary,
+                    pendingAppeal: msg.appealResolved ? null : thread.pendingAppeal,
+                    messages: thread.messages.map((m) =>
+                      m.id === msg.messageId
+                        ? {
+                            ...m,
+                            content: msg.content ?? m.content,
+                            status: msg.status || 'complete',
+                            source: msg.source ?? m.source,
+                            actionCard: msg.actionCard ?? m.actionCard,
+                            error: Boolean(msg.error),
+                          }
+                        : m
+                    ),
+                  }
+            )
+          );
+          if (activeGenerationRef.current?.messageId === msg.messageId) {
+            activeGenerationRef.current = null;
+          }
+          setIsGenerating(false);
+          return;
+        }
+        if (msg?.type === 'GUARDIAN_CHAT_ACTION_CONFIRMED' && msg.threadId && msg.messageId) {
+          setThreads((prev) =>
+            prev.map((thread) => {
+              if (thread.id !== msg.threadId) return thread;
+              const alreadyHasFollowUp =
+                msg.followUpMessage &&
+                thread.messages.some((m) => m.id === msg.followUpMessage.id);
+              return {
+                ...thread,
+                updatedAt: Date.now(),
+                messages: [
+                  ...thread.messages.map((m) =>
+                    m.id === msg.messageId && m.actionCard
+                      ? {
+                          ...m,
+                          actionCard: {
+                            ...m.actionCard,
+                            status: msg.ok ? ('applied' as const) : ('dismissed' as const),
+                          },
+                        }
+                      : m
+                  ),
+                  ...(msg.followUpMessage && !alreadyHasFollowUp ? [msg.followUpMessage] : []),
+                ],
+              };
+            })
+          );
         }
       };
 
@@ -304,22 +414,16 @@ export function useGuardianChat() {
     };
   }, [injectPendingAppealPrompt]);
 
-  // Persist thread changes cleanly (debounced while streaming so we don't spam storage)
+  // Persist thread changes cleanly (background owns storage while streaming in extension mode)
   useEffect(() => {
     if (!hasHydratedRef.current) return;
+    if (IS_EXTENSION && isGenerating) return;
     const delay = isGenerating ? 450 : 60;
     const timer = window.setTimeout(() => {
       void savePersistedThreads(threads, activeThreadId);
     }, delay);
     return () => window.clearTimeout(timer);
   }, [threads, activeThreadId, isGenerating]);
-
-  // Abort in-flight requests cleanly on unmount
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-    };
-  }, []);
 
   const activeThread = useMemo(() => {
     return threads.find((t) => t.id === activeThreadId) ?? threads[0];
@@ -533,6 +637,13 @@ export function useGuardianChat() {
   );
 
   const stopGenerating = useCallback(() => {
+    if (IS_EXTENSION) {
+      const current = activeGenerationRef.current;
+      void sendRuntimeMessageSafe({
+        type: 'GUARDIAN_CHAT_STOP_TURN',
+        threadId: current?.threadId,
+      });
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -570,12 +681,9 @@ export function useGuardianChat() {
       userText: string,
       mode: GuardianMode,
       threadAppeal: GuardianAppealContext | null | undefined,
-      attachment?: ContextAttachment
+      attachment?: ContextAttachment,
+      threadsSnapshotOverride?: ChatThread[]
     ) => {
-      abortControllerRef.current?.abort();
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-
       const assistantId = createChatId();
       const placeholderMessage: ChatMessage = {
         id: assistantId,
@@ -585,20 +693,45 @@ export function useGuardianChat() {
         status: 'streaming',
       };
 
-      setThreads((prev) =>
-        prev.map((thread) =>
-          thread.id === threadId
-            ? {
-                ...thread,
-                updatedAt: Date.now(),
-                messages: [...thread.messages, placeholderMessage],
-              }
-            : thread
-        )
+      const baseThreads = threadsSnapshotOverride ?? threadsRef.current;
+      const nextThreadsSnapshot = baseThreads.map((thread) =>
+        thread.id === threadId
+          ? {
+              ...thread,
+              updatedAt: Date.now(),
+              messages: [...thread.messages, placeholderMessage],
+            }
+          : thread
       );
 
+      setThreads(nextThreadsSnapshot);
       setIsGenerating(true);
       activeGenerationRef.current = { threadId, messageId: assistantId };
+
+      if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        const res = await sendRuntimeMessageSafe<{ ok?: boolean }>({
+          type: 'GUARDIAN_CHAT_START_TURN',
+          payload: {
+            threadsSnapshot: nextThreadsSnapshot,
+            activeThreadId: activeThreadIdRef.current || threadId,
+            threadId,
+            assistantMessageId: assistantId,
+            messagesBeforeTurn,
+            rollingSummary,
+            userMessage: userText,
+            mode,
+            pendingAppeal: threadAppeal,
+            attachment,
+          },
+        });
+        if (res?.ok) {
+          return;
+        }
+      }
+
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       const env = buildToolEnv(mode, threadAppeal);
 
@@ -732,17 +865,15 @@ export function useGuardianChat() {
       const shouldUpdateTitle = activeThread.messages.length === 0;
       const messagesBeforeTurn = activeThread.messages;
 
-      setThreads((prev) =>
-        prev.map((thread) =>
-          thread.id === targetId
-            ? {
-                ...thread,
-                title: shouldUpdateTitle ? deriveThreadTitle(content) : thread.title,
-                updatedAt: Date.now(),
-                messages: [...thread.messages, userMessage],
-              }
-            : thread
-        )
+      const nextSnapshot = threadsRef.current.map((thread) =>
+        thread.id === targetId
+          ? {
+              ...thread,
+              title: shouldUpdateTitle ? deriveThreadTitle(content) : thread.title,
+              updatedAt: Date.now(),
+              messages: [...thread.messages, userMessage],
+            }
+          : thread
       );
 
       void streamAssistantReply(
@@ -752,7 +883,8 @@ export function useGuardianChat() {
         content,
         activeThread.mode,
         activeThread.pendingAppeal,
-        attachment
+        attachment,
+        nextSnapshot
       );
     },
     [activeThread, isGenerating, streamAssistantReply]
@@ -834,6 +966,61 @@ export function useGuardianChat() {
       if (!card) return;
 
       if (status === 'applied' && card.pendingTool) {
+        if (IS_EXTENSION) {
+          const res = await sendRuntimeMessageSafe<{
+            ok?: boolean;
+            summary?: string;
+            error?: string;
+            followUpMessage?: ChatMessage;
+          }>({
+            type: 'GUARDIAN_CHAT_CONFIRM_ACTION',
+            payload: {
+              threadId: activeThread.id,
+              messageId,
+              mode: activeThread.mode,
+              pendingAppeal: activeThread.pendingAppeal,
+              pendingTool: card.pendingTool,
+            },
+          });
+          if (res) {
+            const followUpMsg: ChatMessage = res.followUpMessage || {
+              id: createChatId(),
+              role: 'assistant',
+              content: res.ok
+                ? `Confirmed — ${res.summary}.`
+                : res.error || 'Could not apply that change.',
+              timestamp: Date.now(),
+              status: 'complete',
+              error: !res.ok,
+            };
+            setThreads((prev) =>
+              prev.map((thread) => {
+                if (thread.id !== activeThread.id) return thread;
+                const hasFollowUp = thread.messages.some((m) => m.id === followUpMsg.id);
+                return {
+                  ...thread,
+                  updatedAt: Date.now(),
+                  messages: [
+                    ...thread.messages.map((m) =>
+                      m.id === messageId && m.actionCard
+                        ? {
+                            ...m,
+                            actionCard: {
+                              ...m.actionCard,
+                              status: res.ok ? ('applied' as const) : ('dismissed' as const),
+                            },
+                          }
+                        : m
+                    ),
+                    ...(hasFollowUp ? [] : [followUpMsg]),
+                  ],
+                };
+              })
+            );
+            return;
+          }
+        }
+
         const env = buildToolEnv(activeThread.mode, activeThread.pendingAppeal);
         const execResult = await guardianAIService.confirmPendingAction(card.pendingTool, env);
 
@@ -934,12 +1121,10 @@ export function useGuardianChat() {
     const messagesBeforeUser = messages.slice(0, actualUserIndex);
     const trimmedMessages = messages.slice(0, actualUserIndex + 1);
 
-    setThreads((prev) =>
-      prev.map((thread) =>
-        thread.id === activeThread.id
-          ? { ...thread, messages: trimmedMessages, updatedAt: Date.now() }
-          : thread
-      )
+    const nextSnapshot = threadsRef.current.map((thread) =>
+      thread.id === activeThread.id
+        ? { ...thread, messages: trimmedMessages, updatedAt: Date.now() }
+        : thread
     );
 
     void streamAssistantReply(
@@ -949,7 +1134,8 @@ export function useGuardianChat() {
       lastUserMsg.content,
       activeThread.mode,
       activeThread.pendingAppeal,
-      lastUserMsg.contextAttachment
+      lastUserMsg.contextAttachment,
+      nextSnapshot
     );
   }, [activeThread, isGenerating, streamAssistantReply]);
 
@@ -972,17 +1158,15 @@ export function useGuardianChat() {
       const messagesBeforeEdit = activeThread.messages.slice(0, idx);
       const truncated = [...messagesBeforeEdit, updatedUserMsg];
 
-      setThreads((prev) =>
-        prev.map((thread) =>
-          thread.id === activeThread.id
-            ? {
-                ...thread,
-                title: idx === 0 ? deriveThreadTitle(cleaned) : thread.title,
-                messages: truncated,
-                updatedAt: Date.now(),
-              }
-            : thread
-        )
+      const nextSnapshot = threadsRef.current.map((thread) =>
+        thread.id === activeThread.id
+          ? {
+              ...thread,
+              title: idx === 0 ? deriveThreadTitle(cleaned) : thread.title,
+              messages: truncated,
+              updatedAt: Date.now(),
+            }
+          : thread
       );
 
       void streamAssistantReply(
@@ -992,7 +1176,8 @@ export function useGuardianChat() {
         cleaned,
         activeThread.mode,
         activeThread.pendingAppeal,
-        original.contextAttachment
+        original.contextAttachment,
+        nextSnapshot
       );
     },
     [activeThread, isGenerating, streamAssistantReply]

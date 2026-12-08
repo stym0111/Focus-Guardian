@@ -20,6 +20,7 @@ import {
   extendGuardianSessionInBackground,
   finishCompletedSessionInBackground,
   getGuardianStorageState,
+  grantGuardianBreakInBackground,
   handleActiveFocusChangeForGuardian,
   handleOpenGuardianAppeal,
   handleTabClosedForGuardian,
@@ -35,6 +36,11 @@ import {
   syncGuardianFromFocusSessionChange,
   updateGuardianGoalInBackground,
 } from './background/focusGuardian';
+import {
+  confirmGuardianActionInBackground,
+  startGuardianChatTurnInBackground,
+  stopGuardianChatTurnInBackground,
+} from './background/guardianChatRunner';
 import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
 import type { GuardianGoalSession } from './types';
 
@@ -2520,34 +2526,38 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
       return true;
     }
 
+    if (message.type === 'GUARDIAN_CHAT_START_TURN' && message.payload) {
+      void startGuardianChatTurnInBackground(message.payload);
+      if (sendResponse) sendResponse({ ok: true });
+      return;
+    }
+
+    if (message.type === 'GUARDIAN_CHAT_STOP_TURN') {
+      stopGuardianChatTurnInBackground(message.threadId).then(() => {
+        if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
+    }
+
+    if (message.type === 'GUARDIAN_CHAT_CONFIRM_ACTION' && message.payload) {
+      confirmGuardianActionInBackground(message.payload)
+        .then((res) => {
+          if (sendResponse) sendResponse(res);
+        })
+        .catch((err) => {
+          if (sendResponse) {
+            sendResponse({
+              ok: false,
+              summary: '',
+              error: err instanceof Error ? err.message : 'Action failed',
+            });
+          }
+        });
+      return true;
+    }
+
     if (message.type === 'GRANT_GUARDIAN_BREAK') {
-      const mins = Math.max(1, Math.min(45, Number(message.minutes) || 10));
-      const breakUntil = Date.now() + mins * 60_000;
-      getGuardianStorageState().then(async ({ session }) => {
-        const nextSession: GuardianGoalSession = session
-          ? { ...session, breakUntil }
-          : {
-            id: `break_${Date.now()}`,
-            goal: 'Controlled Break',
-            durationMinutes: mins,
-            startedAt: Date.now(),
-            endsAt: breakUntil,
-            strictMode: false,
-            isActive: false,
-            breakUntil,
-          };
-        await chrome.storage.local.set({
-          [STORAGE_KEYS.GUARDIAN_SESSION]: nextSession,
-          [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
-        });
-        chrome.tabs?.query({}, (tabs) => {
-          tabs.forEach((t) => {
-            if (t.id !== undefined) {
-              sendTabMessageSafe(t.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
-              sendTabMessageSafe(t.id, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
-            }
-          });
-        });
+      grantGuardianBreakInBackground(Number(message.minutes) || 10).then((breakUntil) => {
         if (sendResponse) sendResponse({ ok: true, breakUntil });
       });
       return true;

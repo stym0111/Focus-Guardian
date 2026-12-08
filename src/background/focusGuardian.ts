@@ -1804,3 +1804,31 @@ export async function updateGuardianGoalInBackground(
   return nextGuardian;
 }
 
+export async function grantGuardianBreakInBackground(minutes: number): Promise<number> {
+  const mins = Math.max(1, Math.min(45, Number(minutes) || 10));
+  const breakUntil = Date.now() + mins * 60_000;
+  const { session } = await getGuardianStorageState();
+  const nextSession: GuardianGoalSession = session
+    ? { ...session, breakUntil }
+    : {
+        id: `break_${Date.now()}`,
+        goal: 'Controlled Break',
+        durationMinutes: mins,
+        startedAt: Date.now(),
+        endsAt: breakUntil,
+        strictMode: false,
+        isActive: false,
+        breakUntil,
+      };
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.GUARDIAN_SESSION]: nextSession,
+      [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null,
+    });
+  }
+  await clearCardOwnership();
+  broadcastTabsMessage({ type: 'GUARDIAN_CLEAR_BLOCK' });
+  broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+  return breakUntil;
+}
+

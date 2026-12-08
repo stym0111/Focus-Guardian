@@ -221,8 +221,12 @@ const renderPomodoro = () => {
         </div>
       </div>
 
-      {!isBreakSession && (
-        <div className="w-full">
+      <div className="w-full">
+        {isBreakSession ? (
+          <div className="w-full px-4 py-2 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl text-center text-sm font-semibold">
+            {Math.max(1, Math.round((breakDuration || 5 * 60) / 60))}m Break &bull; {t('breakTime') || 'Break Time'}
+          </div>
+        ) : (
           <input
             type="text"
             placeholder={t('taskPlaceholder') || "What are you working on? (Optional)"}
@@ -237,8 +241,8 @@ const renderPomodoro = () => {
               focusSession.isActive && "opacity-75"
             )}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="flex items-center gap-4 w-full">
         <Button 
