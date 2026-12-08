@@ -614,7 +614,7 @@ export async function evaluateTabForGuardian(
       return;
     }
     if (cached.verdict === 2 || cached.verdict === 3) {
-      void sendOverlayMessage(tabId, ['blockscreen'], {
+      await sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict: cached.verdict,
         goal: activeSession.goal,
@@ -776,7 +776,7 @@ export async function evaluateTabForGuardian(
       const isStrict = Boolean(latestSession.strictMode);
       const shouldAutoAppeal = verdict === 2 && isStrict;
 
-      void sendOverlayMessage(tabId, ['blockscreen'], {
+      await sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict,
         goal: latestSession.goal,

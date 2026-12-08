@@ -149,6 +149,7 @@ export const SettingsPage: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [isAdminInstalled, setIsAdminInstalled] = useState(false);
+  const [isIncognitoAllowed, setIsIncognitoAllowed] = useState(false);
   const [allowedSitesDraft, setAllowedSitesDraft] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [onDeviceStatus, setOnDeviceStatus] = useState<OnDeviceStatus>('unavailable');
@@ -253,6 +254,45 @@ export const SettingsPage: React.FC = () => {
   const voiceVolume = settings?.voiceVolume ?? 0.8;
   const wakeHour = settings?.wakeHour ?? 8;
   const sleepHour = settings?.sleepHour ?? 22;
+
+  const refreshIncognitoAccess = useCallback(() => {
+    if (typeof chrome !== 'undefined' && chrome.extension?.isAllowedIncognitoAccess) {
+      chrome.extension.isAllowedIncognitoAccess((allowed) => {
+        setIsIncognitoAllowed(Boolean(allowed));
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshIncognitoAccess();
+    const onFocusOrVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshIncognitoAccess();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [refreshIncognitoAccess]);
+
+  const handleIncognitoToggle = (next: boolean) => {
+    const extensionId = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined;
+    if (!extensionId || typeof chrome === 'undefined' || !chrome.tabs?.create) {
+      setStatusError('Incognito permissions can only be configured inside the Chrome extension.');
+      return;
+    }
+
+    const url = `chrome://extensions/?id=${extensionId}`;
+    const guidance = next
+      ? 'On the next page, find "Allow in Incognito" option and enable it.'
+      : 'On the next page, find "Allow in Incognito" option and disable it.';
+
+    alert(guidance);
+    chrome.tabs.create({ url });
+  };
 
   const openUninstallProtection = () => {
     const url =
@@ -404,8 +444,8 @@ export const SettingsPage: React.FC = () => {
           onDeviceStatus === 'available'
             ? 'Choose between on-device Gemini Nano (fast, private, zero cloud latency) and cloud Gemini via Firebase AI Logic. Local Gemini Nano is ready on this browser.'
             : onDeviceStatus === 'downloadable'
-            ? 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano can be downloaded in Chrome.'
-            : 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano is unavailable on this browser, so cloud fallback will be used when allowed.',
+              ? 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano can be downloaded in Chrome.'
+              : 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano is unavailable on this browser, so cloud fallback will be used when allowed.',
         keywords: [
           'ai',
           'gemini',
@@ -454,10 +494,10 @@ export const SettingsPage: React.FC = () => {
                 {onDeviceStatus === 'available'
                   ? 'Ready'
                   : onDeviceStatus === 'downloadable'
-                  ? 'Downloadable'
-                  : onDeviceStatus === 'downloading'
-                  ? 'Downloading'
-                  : 'Unavailable'}
+                    ? 'Downloadable'
+                    : onDeviceStatus === 'downloading'
+                      ? 'Downloading'
+                      : 'Unavailable'}
               </strong>
             </span>
           </div>
@@ -506,10 +546,10 @@ export const SettingsPage: React.FC = () => {
             label: string;
             icon: React.ReactNode;
           }> = [
-            { id: 'dark', label: 'Dark', icon: <Moon size={14} /> },
-            { id: 'light', label: 'Light', icon: <Sun size={14} /> },
-            { id: 'system', label: 'System', icon: <Monitor size={14} /> },
-          ];
+              { id: 'dark', label: 'Dark', icon: <Moon size={14} /> },
+              { id: 'light', label: 'Light', icon: <Sun size={14} /> },
+              { id: 'system', label: 'System', icon: <Monitor size={14} /> },
+            ];
           return (
             <div
               role="radiogroup"
@@ -649,7 +689,7 @@ export const SettingsPage: React.FC = () => {
           strictModeCountdown !== null
             ? `Disabling Strict Mode in ${strictModeCountdown}s...`
             : t('cannotDisableLimits') ||
-              'Locks active limits and blocks changes while a focus session or block rule is running.',
+            'Locks active limits and blocks changes while a focus session or block rule is running.',
         keywords: ['strict', 'lock', 'discipline', 'hardcore', 'limits', 'bypass', 'countdown'],
         render: () => (
           <div className="flex items-center gap-3">
@@ -709,14 +749,43 @@ export const SettingsPage: React.FC = () => {
         ),
       },
       {
+        id: 'allow-incognito',
+        category: 'protection',
+        title: 'Allow in Incognito Mode',
+        description: isIncognitoAllowed
+          ? 'Enabled in Chrome. Blocking, focus timers, and Guardian AI stay active in Incognito windows while website usage stats are not logged.'
+          : 'Disabled in Chrome. Turn this on via Chrome extension settings so blocking, focus timers, and Guardian AI work in Incognito windows without logging usage stats.',
+        keywords: [
+          'incognito',
+          'private',
+          'privacy',
+          'allow in incognito',
+          'usage stats',
+          'tracking',
+          'extension',
+        ],
+        render: () => (
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+              {isIncognitoAllowed ? 'Allowed' : 'Disabled'}
+            </span>
+            <ToggleSwitch
+              checked={isIncognitoAllowed}
+              ariaLabel="Toggle Allow in Incognito Mode"
+              onChange={handleIncognitoToggle}
+            />
+          </div>
+        ),
+      },
+      {
         id: 'uninstall-protection',
         category: 'protection',
         title: t('uninstallProtection') || 'Uninstall Protection',
         description: isAdminInstalled
           ? t('uninstallProtectionActive') ||
-            'Uninstall protection is active via browser policy (force-installed).'
+          'Uninstall protection is active via browser policy (force-installed).'
           : t('uninstallProtectionDesc') ||
-            'Prevent impulsive removal of the extension using browser policy setup.',
+          'Prevent impulsive removal of the extension using browser policy setup.',
         keywords: ['uninstall', 'remove', 'protection', 'policy', 'admin', 'lock', 'tamper'],
         render: () => (
           <div className="flex items-center gap-3">
@@ -1630,13 +1699,12 @@ export const SettingsPage: React.FC = () => {
                 {normalizedQuery
                   ? 'Search Results'
                   : categories.find((c) => c.id === activeCategory)?.label ||
-                    'All Settings'}
+                  'All Settings'}
               </h1>
               <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
                 {normalizedQuery
-                  ? `${matchingItems.length} ${
-                      matchingItems.length === 1 ? 'setting' : 'settings'
-                    } matching "${searchQuery.trim()}"`
+                  ? `${matchingItems.length} ${matchingItems.length === 1 ? 'setting' : 'settings'
+                  } matching "${searchQuery.trim()}"`
                   : categories.find((c) => c.id === activeCategory)?.description}
               </p>
             </div>

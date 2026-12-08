@@ -354,6 +354,7 @@ async function registerOpenTabs() {
     const existingDomains = new Map(sites.map(s => [s.domain, s]));
 
     for (const tab of tabs) {
+      if (tab.incognito) continue;
       if (tab.url) {
         const domain = getDomainFromUrl(tab.url);
         if (domain && domain !== DOMAINS.BROWSER_PAGES) {
@@ -661,15 +662,20 @@ if (typeof chrome !== 'undefined' && chrome.sidePanel) {
 let activeTabId: number | null = null;
 let activeDomain: string | null = null;
 let activeUrl: string | null = null;
+let activeTabIncognito: boolean = false;
 
 async function getInitialTab() {
   if (typeof chrome !== 'undefined' && chrome.tabs) {
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tab) {
+        [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      }
       if (tab && tab.id && tab.url) {
         activeTabId = tab.id;
         activeUrl = tab.url;
-        await handleShortVideoUrlChange(tab.id, tab.url);
+        activeTabIncognito = Boolean(tab.incognito);
+        await handleShortVideoUrlChange(tab.id, tab.url, activeTabIncognito);
         const newDomain = getDomainFromUrl(tab.url);
 
         // Only trigger session start if domain actually changed or wasn't tracked
@@ -713,8 +719,12 @@ async function getShortVideoInfo(urlStr: string) {
   return { isShortVideo: false };
 }
 
-async function handleShortVideoUrlChange(tabId: number, url: string) {
+async function handleShortVideoUrlChange(tabId: number, url: string, isIncognito: boolean = false) {
   if (!url) return;
+  if (isIncognito) {
+    delete lastShortVideoIdByTab[tabId];
+    return;
+  }
   const videoInfo = await getShortVideoInfo(url);
   if (videoInfo.isShortVideo && videoInfo.id) {
     const prevId = lastShortVideoIdByTab[tabId];
@@ -934,9 +944,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     isWindowFocused = true;
     try {
       const tab = await chrome.tabs.get(activeTabId);
+      activeTabIncognito = Boolean(tab.incognito);
       if (tab.url) {
         activeUrl = tab.url;
-        await handleShortVideoUrlChange(activeTabId, tab.url);
+        await handleShortVideoUrlChange(activeTabId, tab.url, activeTabIncognito);
         const newDomain = getDomainFromUrl(tab.url);
         if (newDomain && newDomain !== activeDomain) {
           sessionStarts[newDomain] = Date.now();
@@ -954,6 +965,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       }
     } catch (e) {
       activeDomain = null;
+      activeTabIncognito = false;
       await handleWebstoreTabFocus(null);
     }
     lastTrackingTimestamp = Date.now();
@@ -979,10 +991,11 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       await updateMediaTracking();
     }
     if (tabId === activeTabId && changeInfo.url) {
-      await handleShortVideoUrlChange(tabId, changeInfo.url);
-      stopBadgeTicker();
       await trackUsage();
       await flushUsage();
+      activeTabIncognito = Boolean(tab.incognito);
+      await handleShortVideoUrlChange(tabId, changeInfo.url, activeTabIncognito);
+      stopBadgeTicker();
       isWindowFocused = true;
       activeUrl = changeInfo.url;
       const newDomain = getDomainFromUrl(changeInfo.url);
@@ -1028,6 +1041,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       await flushUsage();
       activeTabId = null;
       activeDomain = null;
+      activeTabIncognito = false;
       await handleWebstoreTabFocus(null);
       lastTrackingTimestamp = Date.now();
       if (chrome.storage) {
@@ -1066,6 +1080,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     } else {
       activeDomain = null;
       activeTabId = null;
+      activeTabIncognito = false;
       await handleWebstoreTabFocus(null);
       void handleActiveFocusChangeForGuardian(undefined, true);
     }
@@ -1118,11 +1133,12 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
 async function updateMediaTracking() {
   if (typeof chrome === 'undefined' || !chrome.tabs) return;
   const tabs = await chrome.tabs.query({ audible: true });
+  const nonIncognitoTabs = tabs.filter((t) => !t.incognito);
   const now = Date.now();
   const result = await chrome.storage.local.get(['lastMediaTrackingTimestamp']);
   let lastMedia = result.lastMediaTrackingTimestamp;
 
-  if (tabs.length > 0) {
+  if (nonIncognitoTabs.length > 0) {
     if (!lastMedia) {
       await chrome.storage.local.set({ lastMediaTrackingTimestamp: now });
     } else {
@@ -1962,15 +1978,19 @@ async function trackUsage(fixedAmount?: number, skipInitWait?: boolean) {
     const currentDay = new Date().getDay();
     const currentTime = `${new Date().getHours().toString().padStart(2, '0')}:${new Date().getMinutes().toString().padStart(2, '0')}`;
 
-    // Update site time in RAM buffer
-    pendingUsage[activeDomain] = (Number(pendingUsage[activeDomain]) || 0) + durationInSeconds;
-    liveUsageMap[activeDomain] = (Number(liveUsageMap[activeDomain]) || 0) + durationInSeconds;
+    // Skip website usage stats logging while browsing inside an Incognito window;
+    // blocking, session limits, daily limits, focus timers, and Guardian AI still run below.
+    if (!activeTabIncognito) {
+      // Update site time in RAM buffer
+      pendingUsage[activeDomain] = (Number(pendingUsage[activeDomain]) || 0) + durationInSeconds;
+      liveUsageMap[activeDomain] = (Number(liveUsageMap[activeDomain]) || 0) + durationInSeconds;
 
-    if (activeUrl) {
-      const videoInfo = await getShortVideoInfo(activeUrl);
-      if (videoInfo.isShortVideo) {
-        pendingUsage['__short-videos__'] = (Number(pendingUsage['__short-videos__']) || 0) + durationInSeconds;
-        liveUsageMap['__short-videos__'] = (Number(liveUsageMap['__short-videos__']) || 0) + durationInSeconds;
+      if (activeUrl) {
+        const videoInfo = await getShortVideoInfo(activeUrl);
+        if (videoInfo.isShortVideo) {
+          pendingUsage['__short-videos__'] = (Number(pendingUsage['__short-videos__']) || 0) + durationInSeconds;
+          liveUsageMap['__short-videos__'] = (Number(liveUsageMap['__short-videos__']) || 0) + durationInSeconds;
+        }
       }
     }
 
@@ -2570,6 +2590,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message.type === 'BLOCK_EVENT' && message.domain) {
+      if (sender?.tab?.incognito) return;
       const current = blockEvents[message.domain] || 0;
       blockEvents[message.domain] = current + 1;
       if (chrome.storage) chrome.storage.local.set({ [STORAGE_KEYS.BLOCK_EVENTS]: blockEvents });
