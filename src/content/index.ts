@@ -38,6 +38,7 @@ let lastEvaluatedUrlKey =
     : '';
 let lastObservedTitle = typeof document !== 'undefined' ? normalizeTitleForCompare(document.title || '') : '';
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSpaNav = false;
 let isAIBlockedOnPage = false;
 
 export function getDomain(): string {
@@ -53,21 +54,52 @@ function isElementVisible(el: Element | null): el is HTMLElement {
 }
 
 /**
- * Lightweight context (URL, domain, title) sent first for Stage-1 AI evaluation.
+ * Fast, zero-reflow context (URL, domain, title, plus cheap h1 & meta description)
+ * so ~90% of pages resolve in a single AI1 pass without needing a Stage-2 round-trip.
  */
-function extractLightweightPageContext() {
+function extractQuickPageContext() {
   const url = window.location.href;
   const domain = getDomain();
   const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 140);
-  return { url, domain, title };
+
+  let headings = '';
+  let snippet = '';
+  try {
+    const h1Candidates = document.querySelectorAll('ytd-watch-metadata h1, #title h1, article h1, main h1, h1');
+    for (const el of Array.from(h1Candidates)) {
+      if (!isElementVisible(el)) continue;
+      const h1Text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (h1Text.length >= 3 && h1Text.toLowerCase() !== title.toLowerCase()) {
+        headings = h1Text.slice(0, 110);
+        break;
+      }
+    }
+
+    const metaDesc = (
+      document.querySelector('meta[name="description"]')?.getAttribute('content') ||
+      document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+    if (metaDesc) {
+      snippet = metaDesc;
+    }
+  } catch {
+    headings = '';
+    snippet = '';
+  }
+
+  return { url, domain, title, headings, snippet };
 }
 
 /**
- * Extracts compact, high-signal visible page details (headings + truncated textContent/innerText)
- * only when AI requests additional context beyond URL and title.
+ * Extracts fuller visible page details (headings + truncated textContent)
+ * only when AI requests additional context beyond URL, title, and metadata.
  */
 function extractPageContext() {
-  const { url, domain, title } = extractLightweightPageContext();
+  const { url, domain, title } = extractQuickPageContext();
   let headings = '';
   let snippet = '';
   try {
@@ -86,7 +118,7 @@ function extractPageContext() {
       const candidates = document.querySelectorAll(sel);
       for (const el of Array.from(candidates)) {
         if (!isElementVisible(el)) continue;
-        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
         if (txt.length >= 3 && !seenHeadings.has(txt.toLowerCase())) {
           seenHeadings.add(txt.toLowerCase());
           headingParts.push(txt.slice(0, 90));
@@ -114,7 +146,7 @@ function extractPageContext() {
     const mainCandidates = document.querySelectorAll('ytd-watch-metadata, main, article, [role="main"]');
     for (const el of Array.from(mainCandidates)) {
       if (!isElementVisible(el)) continue;
-      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (txt.length >= 25) {
         primaryText = txt;
         break;
@@ -139,7 +171,7 @@ function extractPageContext() {
   return { url, domain, title, headings, snippet };
 }
 
-function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean = false) {
+function scheduleGuardianEvaluation(delayMs: number = 250, forceRecheck: boolean = false) {
   if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
   const href = window.location.href;
   if (!isEligibleWebUrl(href)) {
@@ -147,7 +179,8 @@ function scheduleGuardianEvaluation(delayMs: number = 650, forceRecheck: boolean
   }
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
   guardianEvalTimer = setTimeout(() => {
-    const ctx = extractLightweightPageContext();
+    pendingSpaNav = false;
+    const ctx = extractQuickPageContext();
     if (!isEligibleWebUrl(ctx.url)) return;
     chrome.runtime.sendMessage(
       {
@@ -499,9 +532,9 @@ if (IS_EXTENSION) {
 
   void checkBlocking();
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => scheduleGuardianEvaluation(450), { once: true });
+    document.addEventListener('DOMContentLoaded', () => scheduleGuardianEvaluation(200), { once: true });
   } else {
-    scheduleGuardianEvaluation(450);
+    scheduleGuardianEvaluation(200);
   }
 
   // Ensure transient cards never stay mounted on hidden/background tabs
@@ -521,8 +554,9 @@ if (IS_EXTENSION) {
         lastEvaluatedUrlKey = nextUrlKey;
         lastObservedTitle = normalizeTitleForCompare(document.title || '');
         isAIBlockedOnPage = false;
+        pendingSpaNav = true;
         void checkBlocking();
-        scheduleGuardianEvaluation(650);
+        scheduleGuardianEvaluation(350);
       } else {
         void checkBlocking();
       }
@@ -589,7 +623,8 @@ if (IS_EXTENSION) {
       hideTransientCards();
       removeOverlayById('focus-goal-prompt-overlay');
       isAIBlockedOnPage = true;
-      const ctx = extractPageContext();
+      const blockedDomain = getDomain();
+      const blockedUrl = window.location.href;
       const verdict = message.verdict === 2 ? 2 : 3;
       const overlayType = verdict === 2 ? 'ai-justify' : 'ai-block';
       const defaultMsg =
@@ -602,7 +637,7 @@ if (IS_EXTENSION) {
       void ensureOverlayLoaded('blockscreen', () => Boolean(getOverlaysBridge().showBlockscreenOverlay)).then((ok) => {
         if (!ok || !isAIBlockedOnPage) return;
         getOverlaysBridge().showBlockscreenOverlay?.(
-          ctx.domain,
+          blockedDomain,
           resolvedReason,
           overlayType,
           'Focus Guardian AI',
@@ -615,25 +650,32 @@ if (IS_EXTENSION) {
             strictMode,
             autoTriggered: Boolean(message.autoTriggered),
             onAppeal: () => {
-              chrome.runtime.sendMessage({
-                type: 'OPEN_GUARDIAN_APPEAL',
-                url: ctx.url,
-                domain: ctx.domain,
-                title: ctx.title,
-                snippet: ctx.snippet,
-                verdict,
-                reason: resolvedReason,
-              });
+              const ctx = extractPageContext();
+              chrome.runtime.sendMessage(
+                {
+                  type: 'OPEN_GUARDIAN_APPEAL',
+                  url: ctx.url,
+                  domain: ctx.domain,
+                  title: ctx.title,
+                  snippet: ctx.snippet,
+                  verdict,
+                  reason: resolvedReason,
+                },
+                () => {
+                  void chrome.runtime?.lastError;
+                }
+              );
             },
             onMistake: () => {
               clearAIBlockOverlay();
               chrome.runtime.sendMessage(
                 {
                   type: 'GUARDIAN_OVERRIDE_VERDICT',
-                  domain: ctx.domain,
-                  url: ctx.url,
+                  domain: blockedDomain,
+                  url: blockedUrl,
                   allow: true,
-                  reason: 'User marked block as a mistake',
+                  scope: 'url',
+                  reason: 'User marked page block as a mistake',
                 },
                 () => {
                   void chrome.runtime?.lastError;
@@ -649,7 +691,7 @@ if (IS_EXTENSION) {
       sendResponse(extractPageContext());
       return true;
     } else if (message.type === 'GUARDIAN_REQUEST_CONTEXT') {
-      sendResponse(message.includeDetails ? extractPageContext() : extractLightweightPageContext());
+      sendResponse(message.includeDetails ? extractPageContext() : extractQuickPageContext());
       return true;
     }
   });
@@ -661,15 +703,15 @@ if (IS_EXTENSION) {
       lastEvaluatedUrlKey = nextUrlKey;
       lastObservedTitle = normalizeTitleForCompare(document.title || '');
       isAIBlockedOnPage = false;
+      pendingSpaNav = true;
       void checkBlocking();
-      scheduleGuardianEvaluation(750);
+      scheduleGuardianEvaluation(350);
     }
   };
 
   window.addEventListener('popstate', onUrlChange);
   window.addEventListener('hashchange', onUrlChange);
 
-  let titleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   const attachTitleObserver = () => {
     const titleEl = document.querySelector('title');
     if (!titleEl) return;
@@ -677,10 +719,12 @@ if (IS_EXTENSION) {
       const nextTitle = normalizeTitleForCompare(document.title || '');
       if (nextTitle && nextTitle !== lastObservedTitle) {
         lastObservedTitle = nextTitle;
-        if (titleDebounceTimer) clearTimeout(titleDebounceTimer);
-        titleDebounceTimer = setTimeout(() => {
-          scheduleGuardianEvaluation(850);
-        }, 500);
+        if (pendingSpaNav) {
+          pendingSpaNav = false;
+          scheduleGuardianEvaluation(150);
+        } else {
+          scheduleGuardianEvaluation(350);
+        }
       }
     });
     titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
@@ -747,10 +791,12 @@ if (IS_EXTENSION) {
             Object.values(sessionMap).some((rec: any) => {
               if (!rec || rec.source !== 'override' || rec.verdict !== 0) return false;
               if (rec.expiresAt && rec.expiresAt <= now) return false;
-              return (
-                (rec.domain && isDomainMatch(rec.domain, currentDomain)) ||
-                rec.urlKey === currentUrlKey
-              );
+              const isDomainScoped =
+                typeof rec.urlKey === 'string' && rec.urlKey.startsWith('domain::');
+              if (isDomainScoped) {
+                return Boolean(rec.domain && isDomainMatch(rec.domain, currentDomain));
+              }
+              return rec.urlKey === currentUrlKey;
             })
         );
         if (hasAllowOverride) {

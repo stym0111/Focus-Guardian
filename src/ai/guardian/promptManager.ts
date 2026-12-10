@@ -34,7 +34,12 @@ const MODULE_INSTRUCTIONS: Record<Exclude<GuardianIntentCategory, 'general'>, st
   appeal: `[Site Access & Appeals]
 - For a pending appeal, weigh the user's stated reason against their active goal and posture/Strict Mode; if vague or missing, ask 1 concise clarifying question before deciding.
 - Your decision is strictly ALLOW (allow_site, prefer time-boxed durationMinutes when temporary or exact URL) or BLOCK (block_site). Never ask the user to appeal elsewhere.
-- If the user asks to block or allow a site by name without a domain/URL (e.g. "block instagram"), call get_open_tabs(query) first to find the matching open tab's domain/URL.`,
+- If the user asks to block or allow a site for the current focus session by name without a domain/URL (e.g. "block instagram"), call get_open_tabs(query) first if needed to find the domain, then use block_site or allow_site.`,
+
+  rules: `[Permanent Blocking Rules & Daily Limits]
+- Use get_blocking_rules() to inspect permanent blocklists and daily usage time limits.
+- Use manage_site_rule(operation, target, dailyLimitMinutes?) to add/remove permanent site blocks or set/remove daily usage limits (these apply even outside active focus sessions).
+- Weakening a password-protected or Strict Mode rule returns confirmation_required; explain clearly and let the user confirm on the card.`,
 
   tabs: `[Open & Focused Tabs]
 - Call get_open_tabs() to inspect currently open Chrome tabs, their URLs/domains/titles, and which tab is currently focused (focusedTab / isFocused=true).
@@ -48,27 +53,31 @@ const MODULE_INSTRUCTIONS: Record<Exclude<GuardianIntentCategory, 'general'>, st
 const INTENT_PATTERNS: Array<{ category: Exclude<GuardianIntentCategory, 'general'>; re: RegExp }> = [
   {
     category: 'tabs',
-    re: /\b(tab|tabs|open|browser|window|url|urls|link|site|website|page|focused|active|current|watching|looking\s+at)\b/i,
+    re: /\b(tab|tabs|open\s+tab|browser|window|url|urls|link|focused\s+tab|active\s+tab|current\s+(?:tab|page|site)|what\s+(?:am\s+i|is)\s+(?:open|watching|looking\s+at))\b/i,
+  },
+  {
+    category: 'rules',
+    re: /\b(rule|rules|blocklist|blacklist|daily\s*limit|time\s*limit|set\s+(?:a\s+)?limit|remove\s+(?:the\s+)?limit|permanently\s+(?:block|unblock)|always\s+block|unblock\s+permanently)\b/i,
   },
   {
     category: 'appeal',
-    re: /\b(appeal|block|blocked|unblock|allow|exception|access|whitelist|justify|need\s+to\s+(use|open|check|watch)|youtube|reddit|twitter|x\.com|instagram|tiktok|facebook)\b/i,
+    re: /\b(appeal|block|blocked|unblock|allow|exception|access|whitelist|justify|mistake|let\s+me\s+(?:use|open|visit|watch)|need\s+(?:to\s+)?(?:use|open|check|watch|visit))\b/i,
   },
   {
     category: 'break',
-    re: /\b(break|relax|rest|pause|chill|step away|stay in control|burnout|tired)\b/i,
+    re: /\b(break|breather|relax|rest|pause\s*(?:blocking|focus|timer|for)?|chill|step\s+away|stay\s+in\s+control|burnout|tired|\d+\s*(?:m|min|mins|minutes)\s+(?:off|break|pause))\b/i,
   },
   {
     category: 'stats',
-    re: /\b(stat|stats|usage|screen time|how much time|spent|today|this week|this month|yesterday|history|distract|short video|shorts|top site|most visited|brows)\b/i,
+    re: /\b(stat|stats|usage|screen\s*time|how\s+much\s+time|spent|today|this\s+week|this\s+month|yesterday|history|distract(?:ing|ion)?|short\s*video|shorts|top\s+site|most\s+visited|brows(?:ed|ing))\b/i,
   },
   {
     category: 'focus',
-    re: /\b(focus|deep work|pomodoro|sprint|session|timer|goal|remaining|time left|extend|start|end session|stop session|finish|task)\b/i,
+    re: /\b(focus|deep\s*work|pomodoro|sprint|session|timer|goal|remaining|time\s*left|extend|start|end\s+(?:this|session|focus)|stop\s+(?:this|session|focus)|finish|done\s+for\s+now|wrap\s+up|call\s+it\s+a\s+day|task)\b/i,
   },
   {
     category: 'settings',
-    re: /\b(setting|settings|strict\s*mode|safesearch|safe search|notification|sound|audio|voice|wake\s*hour|sleep\s*hour|allowlist|block all|inference|nano|cloud|model|theme|prefer|enable|disable|turn on|turn off|toggle|change my)\b/i,
+    re: /\b(setting|settings|strict\s*mode|safesearch|safe\s*search|notification|sound|audio|voice|wake\s*hour|sleep\s*hour|allowlist|block\s*all|inference|nano|cloud|model|theme|prefer|enable|disable|turn\s+on|turn\s+off|toggle|change\s+my)\b/i,
   },
 ];
 
@@ -114,6 +123,11 @@ export function detectGuardianIntents(params: {
         intents.add(category);
       }
     }
+  }
+
+  // If user asks to block/unblock by name, also expose rules & tabs so AI can inspect or pick permanent vs session block
+  if (intents.has('appeal')) {
+    intents.add('rules');
   }
 
   // If user asks for a break with Stay in Control active, also expose stats so policy check works
@@ -169,6 +183,7 @@ export function buildGuardianSystemPrompt(params: {
 
   const moduleOrder: Array<Exclude<GuardianIntentCategory, 'general'>> = [
     'appeal',
+    'rules',
     'tabs',
     'break',
     'focus',

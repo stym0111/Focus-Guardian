@@ -15,7 +15,7 @@ export interface ContextAttachment {
 
 export type ActionCardKind = 'goal' | 'exception' | 'guardrail' | 'session';
 
-export type ActionCardStatus = 'pending' | 'applied' | 'dismissed';
+export type ActionCardStatus = 'pending' | 'applied' | 'dismissed' | 'failed';
 
 export interface GuardianActionCard {
   id: string;
@@ -26,6 +26,7 @@ export interface GuardianActionCard {
   primaryLabel: string;
   secondaryLabel?: string;
   status: ActionCardStatus;
+  errorMessage?: string;
   goalText?: string;
   pendingTool?: {
     name: string;
@@ -39,6 +40,7 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   status?: 'streaming' | 'complete' | 'stopped';
+  toolStatus?: string;
   error?: boolean;
   source?: 'on_device' | 'in_cloud';
   contextAttachment?: ContextAttachment;

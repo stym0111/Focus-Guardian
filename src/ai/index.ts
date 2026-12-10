@@ -20,6 +20,8 @@ export {
   DEFAULT_ON_DEVICE_OUTPUT_LANGUAGE,
   DEFAULT_VERTEX_LOCATION,
   SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES,
+  computeAdaptiveOnDeviceTimeoutMs,
+  detectDevicePerformanceTier,
   detectExecutionContext,
   getAIRoleConfig,
   getConfiguredBackend,
@@ -27,6 +29,7 @@ export {
   isExtensionDevBuild,
   registerAIRole,
   resolveOnDeviceOutputLanguage,
+  type DevicePerformanceTier,
 } from './config';
 export {
   AIServiceError,

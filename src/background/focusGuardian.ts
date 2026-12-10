@@ -1,12 +1,16 @@
 import { ALARMS, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { getDomainFromUrl, isDomainMatch } from '../lib/utils';
+import { isUrlMatch } from '../lib/matcher';
 import { dbService } from '../services/db';
 import type { OverlayBundleName } from '../content/bridge';
 import {
   computeContentFingerprint,
+  computeTitleFingerprint,
   evaluateFocusDecision,
+  evaluateLocalFastPath,
   isEligibleWebUrl,
   normalizeGuardianUrl,
+  prewarmFocusDecisionModel,
   type AIGenerateFn,
 } from '../ai/focusDecision';
 import {
@@ -373,6 +377,8 @@ export async function getGuardianStorageState(): Promise<{
   completedPending: GuardianCompletedPending | null;
   pendingAppeal: GuardianAppealContext | null;
   settings: any;
+  isBlockAllExceptEnabled: boolean;
+  focusAllowedSites: string[];
 }> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
     return {
@@ -382,6 +388,8 @@ export async function getGuardianStorageState(): Promise<{
       completedPending: null,
       pendingAppeal: null,
       settings: {},
+      isBlockAllExceptEnabled: false,
+      focusAllowedSites: [],
     };
   }
   const res = await chrome.storage.local.get([
@@ -391,6 +399,8 @@ export async function getGuardianStorageState(): Promise<{
     STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING,
     STORAGE_KEYS.GUARDIAN_PENDING_APPEAL,
     STORAGE_KEYS.SETTINGS,
+    STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED,
+    STORAGE_KEYS.FOCUS_ALLOWED_SITES,
   ]);
   let settings = (res[STORAGE_KEYS.SETTINGS] as any) || {};
   if (!settings || settings.aiInferenceMode === undefined) {
@@ -410,6 +420,14 @@ export async function getGuardianStorageState(): Promise<{
     completedPending: (res[STORAGE_KEYS.GUARDIAN_COMPLETED_PENDING] as GuardianCompletedPending) || null,
     pendingAppeal: (res[STORAGE_KEYS.GUARDIAN_PENDING_APPEAL] as GuardianAppealContext) || null,
     settings,
+    isBlockAllExceptEnabled: Boolean(
+      res[STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED] ?? settings?.isBlockAllExceptEnabled
+    ),
+    focusAllowedSites: Array.isArray(res[STORAGE_KEYS.FOCUS_ALLOWED_SITES])
+      ? (res[STORAGE_KEYS.FOCUS_ALLOWED_SITES] as string[])
+      : Array.isArray(settings?.focusAllowedSites)
+      ? (settings.focusAllowedSites as string[])
+      : [],
   };
 }
 
@@ -513,6 +531,7 @@ export async function evaluateTabForGuardian(
   let finalTitle = (ctx.title || '').replace(/\s+/g, ' ').trim();
   let finalHeadings = (ctx.headings || '').replace(/\s+/g, ' ').trim();
   let finalSnippet = (ctx.snippet || '').replace(/\s+/g, ' ').trim();
+  let titleFingerprint = computeTitleFingerprint(finalTitle);
   let contentFingerprint = computeContentFingerprint(
     finalTitle,
     [finalHeadings, finalSnippet].filter(Boolean).join(' ')
@@ -594,13 +613,13 @@ export async function evaluateTabForGuardian(
   sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
   sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
-  // Check session-scoped cache (keyed by session + urlKey + contentFingerprint)
+  // Check session-scoped cache (keyed by session + urlKey + dual title/content fingerprints)
   const cached = lookupCachedDecision(
     verdicts,
     activeSession.id,
     urlKey,
     domain,
-    contentFingerprint,
+    { contentFingerprint, titleFingerprint },
     now,
     forceRecheck
   );
@@ -627,9 +646,71 @@ export async function evaluateTabForGuardian(
     }
   }
 
+  // 0ms Local Fast-Path (only after checking session cache/overrides, skipped when mock generateFn is injected)
+  if (!options?.generateFn) {
+    let categoryIndex: number | undefined;
+    let hasManualBlockRule = false;
+    try {
+      const [cat, rules] = await Promise.all([
+        dbService.getCategory(domain).catch(() => undefined),
+        dbService.getRules().catch(() => []),
+      ]);
+      categoryIndex = cat;
+      hasManualBlockRule = (rules || []).some((r) => {
+        if (!r.isEnabled || !r.methods?.blockNow) return false;
+        if (!r.websites?.some((w) => isDomainMatch(w, domain))) return false;
+        const hasException =
+          r.exceptions &&
+          Object.entries(r.exceptions).some(
+            ([domKey, urls]) =>
+              isDomainMatch(domKey, domain) &&
+              Array.isArray(urls) &&
+              urls.some((u) => {
+                const match = u.match(/^(.*?)\s*\((.*?)\)$/);
+                return isUrlMatch(match ? match[1].trim() : u, ctx.url);
+              })
+          );
+        return !hasException;
+      });
+    } catch {
+      // Ignore IDB lookup errors in constrained environments
+    }
+
+    const fastPath = evaluateLocalFastPath({
+      goal: activeSession.goal,
+      url: ctx.url,
+      domain,
+      categoryIndex,
+      isBlockAllExceptEnabled: state.isBlockAllExceptEnabled,
+      focusAllowedSites: state.focusAllowedSites,
+      hasManualBlockRule,
+    });
+
+    if (fastPath) {
+      nextTabSeq(tabId, urlKey);
+      await clearTabRecheckAlarm(tabId);
+      if (fastPath.verdict === 0) {
+        sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
+        return;
+      }
+      if (fastPath.verdict === 3) {
+        await sendOverlayMessage(tabId, ['blockscreen'], {
+          type: 'GUARDIAN_SHOW_BLOCK',
+          verdict: 3,
+          goal: activeSession.goal,
+          reason: fastPath.reason,
+          targetUrl: ctx.url,
+          strictMode: activeSession.strictMode,
+          autoTriggered: false,
+        });
+        return;
+      }
+    }
+  }
+
   // Deduplicate concurrent identical in-flight evaluations BEFORE advancing tab sequence
   // so duplicate triggers never self-cancel the running request's verdict.
-  const inflightKey = `${tabId}::${activeSession.id}::${urlKey}::${contentFingerprint}`;
+  const inflightKey = `${tabId}::${activeSession.id}::${urlKey}::${contentFingerprint || titleFingerprint}`;
   if (inFlightKeys.has(inflightKey)) return;
   inFlightKeys.add(inflightKey);
   const mySeq = nextTabSeq(tabId, urlKey);
@@ -638,6 +719,12 @@ export async function evaluateTabForGuardian(
     const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
     const cloudModel = settings?.aiCloudModel || 'gemini-2.5-flash-lite';
     const hasDetailedContext = Boolean(finalHeadings || finalSnippet);
+    const normTitleLower = finalTitle.toLowerCase();
+    const isGenericOrEmptyTitle =
+      !finalTitle ||
+      /^(home|dashboard|index|untitled|loading\.{0,3}|new tab|app|feed|welcome)$/i.test(normTitleLower) ||
+      finalTitle.split(/\s+/).filter(Boolean).length < 2;
+    const needsStage2SafetyNet = !hasDetailedContext && isGenericOrEmptyTitle;
 
     let decision = await evaluateFocusDecision(
       {
@@ -652,7 +739,7 @@ export async function evaluateTabForGuardian(
       {
         inferenceMode,
         cloudModel,
-        allowMoreInfo: !hasDetailedContext,
+        allowMoreInfo: needsStage2SafetyNet,
         generateFn: options?.generateFn,
       }
     );
@@ -696,6 +783,7 @@ export async function evaluateTabForGuardian(
         finalTitle = (details.title || finalTitle).replace(/\s+/g, ' ').trim();
         finalHeadings = (details.headings || '').replace(/\s+/g, ' ').trim();
         finalSnippet = (details.snippet || '').replace(/\s+/g, ' ').trim();
+        titleFingerprint = computeTitleFingerprint(finalTitle);
         contentFingerprint = computeContentFingerprint(
           finalTitle,
           [finalHeadings, finalSnippet].filter(Boolean).join(' ')
@@ -752,6 +840,7 @@ export async function evaluateTabForGuardian(
         source: decision.source,
         decidedAt: Date.now(),
         reason: decision.reason,
+        titleFingerprint,
         contentFingerprint,
       };
       const updatedVerdicts = storeCachedDecision(latestState.verdicts, latestSession.id, record);
@@ -805,7 +894,9 @@ export async function evaluateTabForGuardian(
               reason: decision.reason,
             },
             { tabId },
-            { autoTriggered: true }
+            // Never call sidePanel.open without a user gesture; pre-stage the appeal
+            // and let the user's click on "Explain to Guardian AI" open the panel reliably.
+            { skipSidePanelOpen: true, autoTriggered: true }
           );
         }
       }
@@ -933,6 +1024,7 @@ export async function startGuardianSessionInBackground(
     }
 
     // Dismiss invite/goal/completion overlays on ALL tabs & evaluate the current/origin tab
+    prewarmFocusDecisionModel(nextSettings?.aiInferenceMode || 'prefer_on_device');
     await clearCardOwnership();
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
@@ -1072,6 +1164,7 @@ export async function syncGuardianFromFocusSessionChange(
         });
       }
       broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+      prewarmFocusDecisionModel(state.settings?.aiInferenceMode || 'prefer_on_device');
       if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const active = tabs[0];
@@ -1154,22 +1247,34 @@ export async function handleOpenGuardianAppeal(
     ? Math.max(0, Math.ceil((endsAt - now) / 60_000))
     : undefined;
 
+  const targetSessionId = activeSession?.id || state.session?.id;
+  const targetUrl = payload.url || '';
+  const targetDomain = payload.domain || getDomainFromUrl(targetUrl) || '';
+  const targetUrlKey = normalizeGuardianUrl(targetUrl, targetDomain);
+  const existingPending = state.pendingAppeal;
+  const sameRecentAppeal = Boolean(
+    existingPending &&
+      existingPending.sessionId === targetSessionId &&
+      normalizeGuardianUrl(existingPending.url || '', existingPending.domain || '') === targetUrlKey &&
+      now - Number(existingPending.requestedAt || 0) < 600_000
+  );
+
   const appealPayload: GuardianAppealContext = {
-    sessionId: activeSession?.id || state.session?.id,
+    sessionId: targetSessionId,
     goal: activeSession?.goal || state.session?.goal || state.focusSession?.task || '',
     remainingMinutes,
     endsAt,
     strictMode: Boolean(
       activeSession?.strictMode ?? state.focusSession?.strictMode ?? state.settings?.strictMode
     ),
-    url: payload.url || '',
-    domain: payload.domain || getDomainFromUrl(payload.url || '') || '',
-    title: payload.title || '',
-    snippet: payload.snippet || '',
+    url: targetUrl,
+    domain: targetDomain,
+    title: payload.title || existingPending?.title || '',
+    snippet: payload.snippet || existingPending?.snippet || '',
     verdict: (payload.verdict === 2 ? 2 : 3) as GuardianVerdictCode,
-    reason: payload.reason || '',
-    requestedAt: now,
-    autoTriggered: Boolean(options?.autoTriggered),
+    reason: payload.reason || existingPending?.reason || '',
+    requestedAt: sameRecentAppeal && existingPending ? existingPending.requestedAt : now,
+    autoTriggered: Boolean(options?.autoTriggered ?? (sameRecentAppeal ? existingPending?.autoTriggered : false)),
   };
 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -1200,6 +1305,7 @@ export async function applyGuardianOverrideInBackground(payload: {
   allow: boolean;
   durationMinutes?: number;
   reason?: string;
+  scope?: 'domain' | 'url';
 }): Promise<{ ok: boolean; error?: string }> {
   const state = await getGuardianStorageState();
   const { activeSession } = resolveEffectiveSession(
@@ -1218,10 +1324,12 @@ export async function applyGuardianOverrideInBackground(payload: {
 
   const expiresAt = payload.durationMinutes ? Date.now() + payload.durationMinutes * 60_000 : undefined;
   const verdict: GuardianVerdictCode = payload.allow ? 0 : 3;
+  const isUrlScoped = payload.scope === 'url' && Boolean(payload.url);
+  const targetUrlKey = payload.url ? normalizeGuardianUrl(payload.url, payload.domain) : '';
 
   const domainKey = `domain::${payload.domain.toLowerCase()}`;
   const overrideRecord: GuardianDecisionRecord = {
-    urlKey: domainKey,
+    urlKey: isUrlScoped ? targetUrlKey : domainKey,
     domain: payload.domain,
     url: payload.url || `https://${payload.domain}`,
     title: payload.domain,
@@ -1233,11 +1341,10 @@ export async function applyGuardianOverrideInBackground(payload: {
   };
 
   let nextVerdicts = storeCachedDecision(state.verdicts, session.id, overrideRecord);
-  if (payload.url) {
-    const urlKey = normalizeGuardianUrl(payload.url, payload.domain);
+  if (!isUrlScoped && targetUrlKey) {
     nextVerdicts = storeCachedDecision(nextVerdicts, session.id, {
       ...overrideRecord,
-      urlKey,
+      urlKey: targetUrlKey,
     });
   }
 
@@ -1255,21 +1362,23 @@ export async function applyGuardianOverrideInBackground(payload: {
         tabs.map(async (tab) => {
           if (!tab.id || !tab.url) return;
           const tabDomain = getDomainFromUrl(tab.url);
-          if (tabDomain && isDomainMatch(payload.domain, tabDomain)) {
-            nextTabSeq(tab.id, normalizeGuardianUrl(tab.url, tabDomain));
-            await clearTabRecheckAlarm(tab.id);
-            if (payload.allow) {
-              sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
-            } else {
-              await sendOverlayMessage(tab.id, ['blockscreen'], {
-                type: 'GUARDIAN_SHOW_BLOCK',
-                verdict: 3,
-                goal: session.goal,
-                reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
-                targetUrl: tab.url,
-                strictMode: Boolean(session.strictMode),
-              });
-            }
+          if (!tabDomain || !isDomainMatch(payload.domain, tabDomain)) return;
+          const tabUrlKey = normalizeGuardianUrl(tab.url, tabDomain);
+          if (isUrlScoped && tabUrlKey !== targetUrlKey) return;
+
+          nextTabSeq(tab.id, tabUrlKey);
+          await clearTabRecheckAlarm(tab.id);
+          if (payload.allow) {
+            sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
+          } else {
+            await sendOverlayMessage(tab.id, ['blockscreen'], {
+              type: 'GUARDIAN_SHOW_BLOCK',
+              verdict: 3,
+              goal: session.goal,
+              reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
+              targetUrl: tab.url,
+              strictMode: Boolean(session.strictMode),
+            });
           }
         })
       );

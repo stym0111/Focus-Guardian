@@ -29,6 +29,30 @@ export interface ExtractedDirective {
 
 const TOOL_MARKER_PREFIX = '[[TOOL:';
 
+const TOOL_PROGRESS_LABELS: Record<string, string> = {
+  get_open_tabs: 'Checking open tabs…',
+  get_usage_stats: 'Reading usage stats…',
+  get_focus_status: 'Checking focus status…',
+  get_focus_history: 'Reading focus history…',
+  get_blocking_rules: 'Checking blocking rules…',
+  manage_site_rule: 'Updating site rule…',
+  get_settings: 'Reading extension settings…',
+  explain_setting: 'Checking setting details…',
+  update_settings: 'Updating settings…',
+  get_pending_appeal_context: 'Reviewing appeal details…',
+  allow_site: 'Allowing site access…',
+  block_site: 'Applying site block…',
+  start_focus_session: 'Starting focus session…',
+  extend_focus_session: 'Extending focus session…',
+  update_focus_goal: 'Updating focus goal…',
+  end_focus_session: 'Ending focus session…',
+  grant_controlled_break: 'Setting up break…',
+};
+
+function getFriendlyToolProgressLabel(toolName: string): string {
+  return TOOL_PROGRESS_LABELS[toolName] || 'Checking extension state…';
+}
+
 /**
  * Strips complete `[[TOOL:{...}]]` blocks (supporting nested braces & quoted strings)
  * as well as incomplete trailing marker prefixes while streaming so internal syntax
@@ -359,6 +383,7 @@ export async function runGuardianOrchestratorTurn(
         } else {
           seenCalls.add(dedupKey);
           executedAnyNew = true;
+          input.onToolStatus?.(getFriendlyToolProgressLabel(call.name));
           execRes = await guardianToolExecutor.execute(call.name, callArgs, input.env);
           recordExecutionOutcome(execRes);
         }
@@ -396,6 +421,7 @@ export async function runGuardianOrchestratorTurn(
           };
         } else {
           seenCalls.add(dedupKey);
+          input.onToolStatus?.(getFriendlyToolProgressLabel(directive.name));
           execRes = await guardianToolExecutor.execute(
             directive.name,
             directive.args || {},

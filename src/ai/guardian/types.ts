@@ -24,7 +24,8 @@ export type GuardianIntentCategory =
   | 'settings'
   | 'appeal'
   | 'break'
-  | 'tabs';
+  | 'tabs'
+  | 'rules';
 
 export interface OpenTabInfo {
   id?: number;
@@ -53,6 +54,13 @@ export interface GuardianConfirmationDescriptor {
   };
 }
 
+export interface ManageSiteRuleParams {
+  operation: 'block' | 'unblock' | 'set_daily_limit' | 'remove_daily_limit';
+  target: string;
+  dailyLimitMinutes?: number;
+  strictMode?: boolean;
+}
+
 export interface GuardianToolEnv {
   now?: () => number;
   mode?: GuardianMode;
@@ -60,6 +68,10 @@ export interface GuardianToolEnv {
   history?: UsageHistory[];
   focusHistory: FocusHistory[];
   rules?: UsageRule[];
+  getSites?: () => Promise<TrackedSite[]>;
+  getHistory?: () => Promise<UsageHistory[]>;
+  getFocusHistory?: () => Promise<FocusHistory[]>;
+  getRules?: () => Promise<UsageRule[]>;
   settings: Settings | null;
   focusSession?: FocusSession | null;
   guardianSession: GuardianGoalSession | null;
@@ -83,6 +95,7 @@ export interface GuardianToolEnv {
     durationMinutes?: number,
     reason?: string
   ) => Promise<void>;
+  onManageSiteRule?: (params: ManageSiteRuleParams) => Promise<{ ok: boolean; message: string }>;
   onResolveAppeal?: (resolution: 'allowed' | 'blocked', domain: string) => Promise<void> | void;
 }
 
@@ -158,6 +171,7 @@ export interface GuardianOrchestratorTurnInput {
   confirmedAction?: { name: string; args: Record<string, any> };
   onTextUpdate?: (visibleText: string) => void;
   onToolAction?: (summary: string) => void;
+  onToolStatus?: (statusText: string) => void;
 }
 
 export interface GuardianOrchestratorTurnOutput {

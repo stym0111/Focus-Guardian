@@ -14,6 +14,7 @@ import {
 import { app } from '../firebase';
 import { ensureAppCheckInitialized, getAppCheckStatus } from './appCheck';
 import {
+  computeAdaptiveOnDeviceTimeoutMs,
   getAIRoleConfig,
   getConfiguredBackend,
   getConfiguredVertexLocation,
@@ -23,10 +24,15 @@ import {
   buildLanguageModelExpectedOptions,
   checkOnDeviceAvailability,
   clearOnDeviceSessionCache,
+  evictBaseSessionByParams,
   getLocalModelDiagnostics,
   hasDirectLanguageModelApi,
+  hasWarmBaseSession,
   initializeLocalModel,
   runOnDeviceLanguageModel,
+  runOnDeviceLanguageModelStream,
+  warmUpBaseSession,
+  type BaseSessionKeyParams,
 } from './localModel';
 import {
   AIServiceError,
@@ -37,6 +43,7 @@ import {
   type AIGenerateStreamCallbacks,
   type AIGenerationConfig,
   type AIInferencePreference,
+  type AIRoleName,
   type AIUsageMetadata,
   type OnDeviceOutputLanguage,
   type OnDeviceStatus,
@@ -45,16 +52,44 @@ import {
 const aiClients = new Map<string, AI>();
 const modelCache = new Map<string, GenerativeModel>();
 const MAX_MODEL_CACHE_SIZE = 24;
-const ON_DEVICE_COOLDOWN_MS = 5 * 60_000;
-let onDeviceCooldownUntil = 0;
+const ON_DEVICE_LONG_COOLDOWN_MS = 5 * 60_000;
+const ON_DEVICE_SHORT_COOLDOWN_MS = 45_000;
+const onDeviceCooldownByRole = new Map<string, number>();
+const onDeviceLatencyEmaByRole = new Map<string, number>();
 
-function isOnDeviceCoolingDown(): boolean {
-  return onDeviceCooldownUntil > Date.now();
+function isOnDeviceCoolingDown(role: AIRoleName): boolean {
+  const until = onDeviceCooldownByRole.get(role) ?? 0;
+  return until > Date.now();
 }
 
-function tripOnDeviceCooldown(): void {
-  onDeviceCooldownUntil = Date.now() + ON_DEVICE_COOLDOWN_MS;
-  clearOnDeviceSessionCache();
+function recordOnDeviceLatency(role: AIRoleName, latencyMs: number): void {
+  if (!Number.isFinite(latencyMs) || latencyMs <= 0) return;
+  const prev = onDeviceLatencyEmaByRole.get(role);
+  const next = prev !== undefined ? Math.round(prev * 0.7 + latencyMs * 0.3) : Math.round(latencyMs);
+  onDeviceLatencyEmaByRole.set(role, next);
+}
+
+function isTimeoutLikeError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof AIServiceError && err.code === 'TIMEOUT') return true;
+  if (typeof err === 'object' && (err as any).name === 'TimeoutError') return true;
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('timeout') || msg.includes('timed out');
+}
+
+function tripOnDeviceCooldown(
+  role: AIRoleName,
+  err?: unknown,
+  sessionParams?: BaseSessionKeyParams
+): void {
+  const isTimeout = isTimeoutLikeError(err);
+  const duration = isTimeout ? ON_DEVICE_SHORT_COOLDOWN_MS : ON_DEVICE_LONG_COOLDOWN_MS;
+  onDeviceCooldownByRole.set(role, Date.now() + duration);
+  // Only evict this role's session on non-timeout failures so background cold-starts
+  // and other roles' warm sessions are preserved.
+  if (!isTimeout && sessionParams) {
+    evictBaseSessionByParams(sessionParams);
+  }
 }
 
 function getOrCreateAIClient(backendKind: AIBackendKind): AI {
@@ -272,7 +307,11 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
   const message = err instanceof Error ? err.message : String(err);
   const lower = message.toLowerCase();
 
-  if (lower.includes('timeout')) {
+  if (
+    (typeof err === 'object' && err !== null && (err as any).name === 'TimeoutError') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out')
+  ) {
     return new AIServiceError('TIMEOUT', message, { role, cause: err });
   }
   if (lower.includes('app check') || lower.includes('appcheck') || lower.includes('401') || lower.includes('403')) {
@@ -369,10 +408,21 @@ function resolveRequestParams(request: AIGenerateRequest) {
   const backend = request.backend || getConfiguredBackend();
   const systemInstruction = request.systemInstruction ?? roleCfg.defaultSystemInstruction;
   const timeoutMs = request.timeoutMs ?? roleCfg.defaultTimeoutMs;
-  const onDeviceTimeoutMs =
-    request.timeoutMs ?? roleCfg.defaultOnDeviceTimeoutMs ?? timeoutMs;
-
   const outputLanguage = resolveOnDeviceOutputLanguage(request.outputLanguage);
+
+  const onDeviceSessionParams: BaseSessionKeyParams = {
+    outputLanguage,
+    systemInstruction,
+    temperature: roleCfg.onDeviceTemperature,
+    topK: roleCfg.onDeviceTopK,
+  };
+
+  const onDeviceTimeoutMs =
+    request.timeoutMs ??
+    computeAdaptiveOnDeviceTimeoutMs(request.role, {
+      isWarm: hasWarmBaseSession(onDeviceSessionParams),
+      emaLatencyMs: onDeviceLatencyEmaByRole.get(request.role),
+    });
 
   const mergedGenConfig: AIGenerationConfig = {
     ...(roleCfg.defaultGenerationConfig || {}),
@@ -389,6 +439,7 @@ function resolveRequestParams(request: AIGenerateRequest) {
     systemInstruction,
     timeoutMs,
     onDeviceTimeoutMs,
+    onDeviceSessionParams,
     sdkGenConfig,
   };
 }
@@ -420,6 +471,7 @@ export const aiService = {
             temperature: resolved.roleCfg.onDeviceTemperature,
             topK: resolved.roleCfg.onDeviceTopK,
             signal,
+            keepWarmingOnCallerAbort: !request.signal?.aborted,
           }),
         timeoutMs,
         `AI generate (${request.role})`,
@@ -427,6 +479,7 @@ export const aiService = {
       );
 
       if (directRes.ok) {
+        recordOnDeviceLatency(request.role, directRes.promptLatencyMs);
         return directRes.text;
       }
       if ('reason' in directRes && directRes.reason === 'unavailable') {
@@ -473,7 +526,7 @@ export const aiService = {
     let fallbackReason: string | undefined;
 
     const bypassOnDeviceDueToCooldown =
-      resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown();
+      resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown(request.role);
 
     if (bypassOnDeviceDueToCooldown) {
       fallbackUsed = true;
@@ -503,7 +556,7 @@ export const aiService = {
         if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
         const primaryNormalized = normalizeError(primaryErr, request.role);
         if (resolved.inferenceMode === 'prefer_on_device') {
-          tripOnDeviceCooldown();
+          tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
           fallbackUsed = true;
           fallbackReason = primaryNormalized.message;
           console.warn(
@@ -530,7 +583,7 @@ export const aiService = {
         // Resilient fallback: Firebase AI Logic's callCloudOrDevice does not catch
         // runtime errors/timeouts from on-device Prompt API calls in PREFER_ON_DEVICE mode.
         if (resolved.inferenceMode === 'prefer_on_device') {
-          tripOnDeviceCooldown();
+          tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
           fallbackUsed = true;
           fallbackReason = primaryNormalized.message;
           console.warn(
@@ -544,7 +597,7 @@ export const aiService = {
             throw normalizeError(fallbackErr, request.role);
           }
         } else if (resolved.inferenceMode === 'prefer_in_cloud') {
-          const nanoStatus = await checkOnDeviceAvailability();
+          const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
           if (nanoStatus === 'available') {
             fallbackUsed = true;
             fallbackReason = primaryNormalized.message;
@@ -609,6 +662,46 @@ export const aiService = {
     throwIfAborted(request.signal);
     const resolved = resolveRequestParams(request);
     const contents = buildContents(request);
+    const hasTools = Boolean(request.tools && request.tools.length > 0);
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    const runDirectOnDeviceStream = async (
+      firstChunkTimeoutMs?: number
+    ): Promise<string | null> => {
+      if (!hasDirectLanguageModelApi()) {
+        return null;
+      }
+      const directRes = await runOnDeviceLanguageModelStream({
+        contents,
+        systemInstruction: resolved.systemInstruction,
+        outputLanguage: resolved.outputLanguage,
+        temperature: resolved.roleCfg.onDeviceTemperature,
+        topK: resolved.roleCfg.onDeviceTopK,
+        firstChunkTimeoutMs,
+        totalTimeoutMs: resolved.timeoutMs,
+        signal: request.signal,
+        keepWarmingOnCallerAbort: !request.signal?.aborted,
+        onChunk: (delta, acc) => {
+          callbacks?.onChunk?.(delta, acc);
+        },
+      });
+
+      if (directRes.ok) {
+        recordOnDeviceLatency(request.role, directRes.promptLatencyMs);
+        return directRes.text;
+      }
+      if ('reason' in directRes && directRes.reason === 'unavailable') {
+        if (resolved.inferenceMode === 'only_on_device') {
+          throw new AIServiceError(
+            'UNAVAILABLE',
+            `On-device model is unavailable (${directRes.status || 'unavailable'}).`,
+            { role: request.role }
+          );
+        }
+        return null;
+      }
+      return null;
+    };
 
     const runStreamWithMode = async (mode: AIInferencePreference) => {
       throwIfAborted(request.signal);
@@ -656,21 +749,108 @@ export const aiService = {
       return { aggregated, accumulated };
     };
 
-    let aggregated: any;
+    let aggregated: any = null;
+    let directOnDeviceText: string | null = null;
     let accumulated = '';
     let fallbackUsed = false;
     let fallbackReason: string | undefined;
 
     const bypassOnDeviceDueToCooldown =
-      resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown();
+      resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown(request.role);
 
-    if (bypassOnDeviceDueToCooldown) {
+    // Chrome's Prompt API does not execute native Firebase `functionDeclarations`.
+    // When tools are present in `prefer_on_device` and we are online, prefer fast cloud
+    // for native tool calling, keeping on-device [[TOOL:...]] as an offline/cloud-failure fallback.
+    if (hasTools && resolved.inferenceMode === 'prefer_on_device' && !isOffline) {
+      try {
+        const res = await runStreamWithMode('only_in_cloud');
+        aggregated = res.aggregated;
+        accumulated = res.accumulated;
+      } catch (cloudErr) {
+        if (isAbortError(cloudErr) && request.signal?.aborted) throw cloudErr;
+        const cloudNormalized = normalizeError(cloudErr, request.role);
+        const canTryNanoFallback =
+          !accumulated &&
+          !isOnDeviceCoolingDown(request.role) &&
+          hasDirectLanguageModelApi() &&
+          (await checkOnDeviceAvailability(resolved.outputLanguage)) === 'available';
+
+        if (!canTryNanoFallback) {
+          throw cloudNormalized;
+        }
+
+        fallbackUsed = true;
+        fallbackReason = cloudNormalized.message;
+        callbacks?.onFallback?.(fallbackReason, 'on_device');
+        console.warn(
+          `[AI] Cloud tool stream failed for role "${request.role}", falling back to on-device Nano:`,
+          fallbackReason
+        );
+        try {
+          directOnDeviceText = await runDirectOnDeviceStream(undefined);
+          if (directOnDeviceText === null) {
+            throw cloudNormalized;
+          }
+          accumulated = directOnDeviceText;
+        } catch (fallbackErr) {
+          if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
+          throw cloudNormalized;
+        }
+      }
+    } else if (bypassOnDeviceDueToCooldown) {
       fallbackUsed = true;
       fallbackReason = 'On-device inference temporarily bypassed after recent failure';
       callbacks?.onFallback?.(fallbackReason, 'in_cloud');
       const res = await runStreamWithMode('only_in_cloud');
       aggregated = res.aggregated;
       accumulated = res.accumulated;
+    } else if (
+      (resolved.inferenceMode === 'prefer_on_device' ||
+        resolved.inferenceMode === 'only_on_device') &&
+      hasDirectLanguageModelApi()
+    ) {
+      try {
+        directOnDeviceText = await runDirectOnDeviceStream(
+          resolved.inferenceMode === 'prefer_on_device'
+            ? resolved.onDeviceTimeoutMs
+            : undefined
+        );
+        if (directOnDeviceText !== null) {
+          accumulated = directOnDeviceText;
+        } else if (resolved.inferenceMode === 'prefer_on_device') {
+          const res = await runStreamWithMode('only_in_cloud');
+          aggregated = res.aggregated;
+          accumulated = res.accumulated;
+        } else {
+          const res = await runStreamWithMode(resolved.inferenceMode);
+          aggregated = res.aggregated;
+          accumulated = res.accumulated;
+        }
+      } catch (primaryErr) {
+        if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
+        const primaryNormalized = normalizeError(primaryErr, request.role);
+
+        if (resolved.inferenceMode === 'prefer_on_device' && !accumulated) {
+          tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
+          fallbackUsed = true;
+          fallbackReason = primaryNormalized.message;
+          callbacks?.onFallback?.(fallbackReason, 'in_cloud');
+          console.warn(
+            `[AI] On-device stream failed for role "${request.role}", falling back to cloud:`,
+            fallbackReason
+          );
+          try {
+            const res = await runStreamWithMode('only_in_cloud');
+            aggregated = res.aggregated;
+            accumulated = res.accumulated;
+          } catch (fallbackErr) {
+            if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
+            throw normalizeError(fallbackErr, request.role);
+          }
+        } else {
+          throw primaryNormalized;
+        }
+      }
     } else {
       try {
         const res = await runStreamWithMode(resolved.inferenceMode);
@@ -683,7 +863,7 @@ export const aiService = {
         const primaryNormalized = normalizeError(primaryErr, request.role);
 
         if (resolved.inferenceMode === 'prefer_on_device' && !accumulated) {
-          tripOnDeviceCooldown();
+          tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
           fallbackUsed = true;
           fallbackReason = primaryNormalized.message;
           callbacks?.onFallback?.(fallbackReason, 'in_cloud');
@@ -700,7 +880,7 @@ export const aiService = {
             throw normalizeError(fallbackErr, request.role);
           }
         } else if (resolved.inferenceMode === 'prefer_in_cloud' && !accumulated) {
-          const nanoStatus = await checkOnDeviceAvailability();
+          const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
           if (nanoStatus === 'available') {
             fallbackUsed = true;
             fallbackReason = primaryNormalized.message;
@@ -710,9 +890,14 @@ export const aiService = {
               fallbackReason
             );
             try {
-              const res = await runStreamWithMode('only_on_device');
-              aggregated = res.aggregated;
-              accumulated = res.accumulated;
+              directOnDeviceText = await runDirectOnDeviceStream(undefined);
+              if (directOnDeviceText !== null) {
+                accumulated = directOnDeviceText;
+              } else {
+                const res = await runStreamWithMode('only_on_device');
+                aggregated = res.aggregated;
+                accumulated = res.accumulated;
+              }
             } catch (fallbackErr) {
               if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
               throw normalizeError(fallbackErr, request.role);
@@ -727,7 +912,7 @@ export const aiService = {
     }
 
     let finalText = accumulated;
-    if (!finalText) {
+    if (!finalText && aggregated) {
       try {
         finalText = aggregated.text() || '';
       } catch {
@@ -735,7 +920,7 @@ export const aiService = {
       }
     }
 
-    const source = extractResponseSource(aggregated);
+    const source = directOnDeviceText !== null ? 'on_device' : extractResponseSource(aggregated);
     const parsedJson =
       request.responseMode === 'json' ||
       resolved.sdkGenConfig.responseMimeType === 'application/json'
@@ -750,7 +935,7 @@ export const aiService = {
       model: source === 'on_device' ? 'gemini-nano' : resolved.cloudModel,
       backend: resolved.backend,
       latencyMs: Date.now() - start,
-      usage: mapUsageMetadata(aggregated?.usageMetadata),
+      usage: aggregated ? mapUsageMetadata(aggregated?.usageMetadata) : undefined,
       fallbackUsed,
       fallbackReason,
       rawResponse: aggregated,
@@ -764,15 +949,37 @@ export const aiService = {
   async warmUpLocalModel(onProgress?: (progress0To1: number) => void): Promise<OnDeviceStatus> {
     const status = await initializeLocalModel(onProgress);
     if (status === 'available') {
-      onDeviceCooldownUntil = 0;
+      onDeviceCooldownByRole.clear();
     }
     return status;
+  },
+
+  /**
+   * Quietly pre-warms a role's base on-device session (using its exact prompt & params)
+   * when the local model is already available, so the first live request avoids cold-start lag.
+   */
+  async prewarmRole(
+    role: AIRoleName,
+    systemInstruction?: string,
+    outputLanguage?: OnDeviceOutputLanguage
+  ): Promise<boolean> {
+    if (isOnDeviceCoolingDown(role) || !hasDirectLanguageModelApi()) {
+      return false;
+    }
+    const roleCfg = getAIRoleConfig(role);
+    return warmUpBaseSession({
+      outputLanguage: resolveOnDeviceOutputLanguage(outputLanguage),
+      systemInstruction: systemInstruction ?? roleCfg.defaultSystemInstruction,
+      temperature: roleCfg.onDeviceTemperature,
+      topK: roleCfg.onDeviceTopK,
+    });
   },
 
   clearModelCache(): void {
     modelCache.clear();
     clearOnDeviceSessionCache();
-    onDeviceCooldownUntil = 0;
+    onDeviceCooldownByRole.clear();
+    onDeviceLatencyEmaByRole.clear();
   },
 
   async getStatus() {

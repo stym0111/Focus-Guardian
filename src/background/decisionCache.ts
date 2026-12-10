@@ -6,15 +6,20 @@ export type SessionVerdictsMap = Record<string, Record<string, GuardianDecisionR
 export const DEFAULT_VERDICT_TTL_MS = 30 * 60_000; // 30 minutes
 export const MAX_CACHE_ENTRIES_PER_SESSION = 150;
 
+export interface FingerprintLookupInput {
+  contentFingerprint?: string;
+  titleFingerprint?: string;
+}
+
 /**
  * Looks up a cached AI1 verdict or explicit override for a given session, URL key,
- * domain, and content fingerprint.
+ * domain, and content/title fingerprint.
  *
  * Cache miss occurs when:
  * - No matching record exists in the current session
  * - Cached decision is Wait & Watch (`1`) — never cached indefinitely
  * - Record has expired (`expiresAt <= now`)
- * - Page title/content fingerprint changed materially since evaluation (for AI verdicts)
+ * - Page title or content fingerprint changed materially since evaluation (for AI verdicts)
  * - `forceRecheck` is true (unless an explicit non-expired manual override exists)
  */
 export function lookupCachedDecision(
@@ -22,12 +27,21 @@ export function lookupCachedDecision(
   sessionId: string,
   urlKey: string,
   domain: string,
-  contentFingerprint: string,
+  fingerprintOrInput: string | FingerprintLookupInput,
   now: number = Date.now(),
   forceRecheck: boolean = false
 ): GuardianDecisionRecord | null {
   const sessionVerdicts = verdictsMap?.[sessionId];
   if (!sessionVerdicts) return null;
+
+  const contentFingerprint =
+    typeof fingerprintOrInput === 'string'
+      ? fingerprintOrInput
+      : fingerprintOrInput.contentFingerprint || '';
+  const titleFingerprint =
+    typeof fingerprintOrInput === 'string'
+      ? ''
+      : fingerprintOrInput.titleFingerprint || '';
 
   // 1. Check domain-level override first (exact key, then subdomain/parent match)
   const domainKey = `domain::${domain.toLowerCase()}`;
@@ -66,14 +80,21 @@ export function lookupCachedDecision(
     return null;
   }
 
-  // Content fingerprint invalidation for AI verdicts
-  if (
-    !isOverride &&
-    cached.contentFingerprint &&
-    contentFingerprint &&
-    cached.contentFingerprint !== contentFingerprint
-  ) {
-    return null;
+  // Dual-fingerprint invalidation for AI verdicts:
+  // - Always reject if the title itself changed meaningfully
+  // - Reject if detailed content is present on both sides and changed
+  // - Never falsely miss when a lightweight check (title-only) looks up a Stage-2 record
+  if (!isOverride) {
+    if (cached.titleFingerprint && titleFingerprint && cached.titleFingerprint !== titleFingerprint) {
+      return null;
+    }
+    if (
+      cached.contentFingerprint &&
+      contentFingerprint &&
+      cached.contentFingerprint !== contentFingerprint
+    ) {
+      return null;
+    }
   }
 
   return cached;

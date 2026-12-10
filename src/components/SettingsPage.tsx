@@ -43,7 +43,7 @@ import { signIn, signOut, updateSharingPreferences, FIREBASE_ENABLED } from '../
 import { IS_EXTENSION } from '../constants';
 import { Modal } from './Modal';
 import { Button } from './ui';
-import { checkOnDeviceAvailability, type OnDeviceStatus } from '../ai/hybridClient';
+import { checkOnDeviceAvailability, type OnDeviceStatus } from '../ai';
 
 type CategoryId =
   | 'all'

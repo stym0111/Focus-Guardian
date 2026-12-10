@@ -25,6 +25,7 @@ export interface SendGuardianMessageParams {
   signal?: AbortSignal;
   onTextUpdate?: (visibleText: string) => void;
   onToolAction?: (summary: string) => void;
+  onToolStatus?: (statusText: string) => void;
 }
 
 export interface SendGuardianMessageResult extends GuardianOrchestratorTurnOutput {
@@ -54,6 +55,7 @@ export const guardianAIService = {
         signal: params.signal,
         onTextUpdate: params.onTextUpdate,
         onToolAction: params.onToolAction,
+        onToolStatus: params.onToolStatus,
       },
       deps
     );

@@ -9,7 +9,8 @@ export interface LocalModelCapabilities {
   supportsServiceWorker: boolean;
 }
 
-const MAX_BASE_SESSION_CACHE = 4;
+const MAX_BASE_SESSION_CACHE = 2;
+const BASE_CREATE_SAFETY_TIMEOUT_MS = 15_000;
 const cachedBaseSessions = new Map<string, any>();
 const inFlightBaseCreates = new Map<
   string,
@@ -266,11 +267,36 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   });
 }
 
+export interface BaseSessionKeyParams {
+  outputLanguage?: OnDeviceOutputLanguage;
+  systemInstruction?: string;
+  temperature?: number;
+  topK?: number;
+}
+
+export function buildBaseSessionCacheKey(params: BaseSessionKeyParams): string {
+  return JSON.stringify([
+    resolveOnDeviceOutputLanguage(params.outputLanguage),
+    params.systemInstruction || '',
+    params.temperature ?? null,
+    params.topK ?? null,
+  ]);
+}
+
+export function hasWarmBaseSession(params: BaseSessionKeyParams): boolean {
+  return cachedBaseSessions.has(buildBaseSessionCacheKey(params));
+}
+
+export function evictBaseSessionByParams(params: BaseSessionKeyParams): void {
+  evictBaseSession(buildBaseSessionCacheKey(params));
+}
+
 async function getOrCreateBaseSession(
   api: any,
   cacheKey: string,
   createOptions: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  keepWarmingOnCallerAbort: boolean = true
 ): Promise<any> {
   const cached = cachedBaseSessions.get(cacheKey);
   if (cached) {
@@ -280,6 +306,14 @@ async function getOrCreateBaseSession(
   let entry = inFlightBaseCreates.get(cacheKey);
   if (!entry) {
     const controller = new AbortController();
+    const safetyTimer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }, BASE_CREATE_SAFETY_TIMEOUT_MS);
+
     const promise = (async () => {
       try {
         const session = await api.create({
@@ -295,9 +329,12 @@ async function getOrCreateBaseSession(
         cachedBaseSessions.set(cacheKey, session);
         return session;
       } finally {
+        clearTimeout(safetyTimer);
         inFlightBaseCreates.delete(cacheKey);
       }
     })();
+    // Prevent unhandled rejection if caller already timed out and fell back to cloud
+    promise.catch(() => {});
     entry = { promise, waiters: 0, controller };
     inFlightBaseCreates.set(cacheKey, entry);
   }
@@ -307,7 +344,7 @@ async function getOrCreateBaseSession(
     return await raceWithAbort(entry.promise, signal);
   } catch (err) {
     entry.waiters -= 1;
-    if (entry.waiters <= 0) {
+    if (entry.waiters <= 0 && !keepWarmingOnCallerAbort) {
       entry.controller.abort();
       inFlightBaseCreates.delete(cacheKey);
     }
@@ -315,8 +352,79 @@ async function getOrCreateBaseSession(
   }
 }
 
+/**
+ * Quietly pre-warms a base on-device session ONLY when the model is already `available`
+ * (never triggers a background download without user activation).
+ */
+export async function warmUpBaseSession(params: BaseSessionKeyParams): Promise<boolean> {
+  const { api, apiSource } = getPromptApiProvider();
+  if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
+    return false;
+  }
+
+  const cacheKey = buildBaseSessionCacheKey(params);
+  if (cachedBaseSessions.has(cacheKey)) {
+    return true;
+  }
+
+  const createOptions = buildCreateOptions(params);
+  try {
+    const rawStatus = await api.availability(createOptions);
+    if (normalizeAvailability(rawStatus) !== 'available') {
+      return false;
+    }
+    await getOrCreateBaseSession(api, cacheKey, createOptions, undefined, true);
+    return cachedBaseSessions.has(cacheKey);
+  } catch {
+    return false;
+  }
+}
+
+async function acquireActiveSession(params: {
+  api: any;
+  cacheKey: string;
+  createOptions: Record<string, unknown>;
+  signal?: AbortSignal;
+  keepWarmingOnCallerAbort: boolean;
+}): Promise<{ activeSession: any; shouldDestroyActive: boolean }> {
+  let baseSession = await getOrCreateBaseSession(
+    params.api,
+    params.cacheKey,
+    params.createOptions,
+    params.signal,
+    params.keepWarmingOnCallerAbort
+  );
+
+  if (typeof baseSession.clone === 'function') {
+    try {
+      const cloned = await baseSession.clone({ signal: params.signal });
+      return { activeSession: cloned, shouldDestroyActive: true };
+    } catch (cloneErr: any) {
+      if (cloneErr?.name === 'AbortError' || params.signal?.aborted) {
+        throw cloneErr;
+      }
+      evictBaseSession(params.cacheKey);
+      baseSession = await getOrCreateBaseSession(
+        params.api,
+        params.cacheKey,
+        params.createOptions,
+        params.signal,
+        params.keepWarmingOnCallerAbort
+      );
+      if (typeof baseSession.clone === 'function') {
+        const cloned = await baseSession.clone({ signal: params.signal });
+        return { activeSession: cloned, shouldDestroyActive: true };
+      }
+      return { activeSession: baseSession, shouldDestroyActive: false };
+    }
+  }
+
+  cachedBaseSessions.delete(params.cacheKey);
+  return { activeSession: baseSession, shouldDestroyActive: true };
+}
+
 export type DirectOnDeviceResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; promptLatencyMs: number; wasWarm: boolean }
   | { ok: false; reason: 'unavailable' | 'unsupported'; status?: OnDeviceStatus };
 
 /**
@@ -331,6 +439,7 @@ export async function runOnDeviceLanguageModel(params: {
   temperature?: number;
   topK?: number;
   signal?: AbortSignal;
+  keepWarmingOnCallerAbort?: boolean;
 }): Promise<DirectOnDeviceResult> {
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
@@ -358,53 +467,218 @@ export async function runOnDeviceLanguageModel(params: {
     return { ok: false, reason: 'unavailable', status };
   }
 
-  const cacheKey = JSON.stringify([
-    resolveOnDeviceOutputLanguage(params.outputLanguage),
-    params.systemInstruction || '',
-    params.temperature ?? null,
-    params.topK ?? null,
-  ]);
+  const cacheKey = buildBaseSessionCacheKey({
+    outputLanguage: params.outputLanguage,
+    systemInstruction: params.systemInstruction,
+    temperature: params.temperature,
+    topK: params.topK,
+  });
+  const wasWarm = cachedBaseSessions.has(cacheKey);
+  const keepWarming = params.keepWarmingOnCallerAbort ?? true;
 
-  let baseSession = await getOrCreateBaseSession(api, cacheKey, createOptions, params.signal);
   let activeSession: any = null;
   let shouldDestroyActive = false;
 
   try {
-    if (typeof baseSession.clone === 'function') {
-      try {
-        activeSession = await baseSession.clone({ signal: params.signal });
-        shouldDestroyActive = true;
-      } catch (cloneErr: any) {
-        if (cloneErr?.name === 'AbortError' || params.signal?.aborted) {
-          throw cloneErr;
-        }
-        // Stale or exhausted base session -> evict and recreate once
-        evictBaseSession(cacheKey);
-        baseSession = await getOrCreateBaseSession(api, cacheKey, createOptions, params.signal);
-        if (typeof baseSession.clone === 'function') {
-          activeSession = await baseSession.clone({ signal: params.signal });
-          shouldDestroyActive = true;
-        } else {
-          activeSession = baseSession;
-          shouldDestroyActive = false;
-        }
-      }
-    } else {
-      // If clone() is unavailable, evict after single use so conversation history does not accumulate
-      cachedBaseSessions.delete(cacheKey);
-      activeSession = baseSession;
-      shouldDestroyActive = true;
-    }
+    const acquired = await acquireActiveSession({
+      api,
+      cacheKey,
+      createOptions,
+      signal: params.signal,
+      keepWarmingOnCallerAbort: keepWarming,
+    });
+    activeSession = acquired.activeSession;
+    shouldDestroyActive = acquired.shouldDestroyActive;
 
+    const promptStart = Date.now();
     const text = await activeSession.prompt(lmMessages, { signal: params.signal });
-    return { ok: true, text: typeof text === 'string' ? text : String(text ?? '') };
+    return {
+      ok: true,
+      text: typeof text === 'string' ? text : String(text ?? ''),
+      promptLatencyMs: Date.now() - promptStart,
+      wasWarm,
+    };
   } catch (err) {
-    // If prompt failed (e.g. session invalidated), evict cached base session cleanly
     if (!shouldDestroyActive) {
       evictBaseSession(cacheKey);
     }
     throw err;
   } finally {
+    if (shouldDestroyActive && activeSession && typeof activeSession.destroy === 'function') {
+      try {
+        activeSession.destroy();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+}
+
+/**
+ * Streams a multi-turn or single-turn reply directly via Chrome's Prompt API (`LanguageModel`),
+ * enforcing `firstChunkTimeoutMs` ONLY until the first token arrives so slow-but-steady
+ * local generation is never cut off mid-sentence.
+ */
+export async function runOnDeviceLanguageModelStream(params: {
+  contents: Content[];
+  systemInstruction?: string;
+  outputLanguage?: OnDeviceOutputLanguage;
+  temperature?: number;
+  topK?: number;
+  firstChunkTimeoutMs?: number;
+  totalTimeoutMs?: number;
+  signal?: AbortSignal;
+  keepWarmingOnCallerAbort?: boolean;
+  onChunk?: (delta: string, accumulated: string) => void;
+}): Promise<DirectOnDeviceResult> {
+  const { api, apiSource } = getPromptApiProvider();
+  if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
+    return { ok: false, reason: 'unavailable', status: 'unavailable' };
+  }
+
+  const lmMessages = convertContentsToLanguageModelMessages(params.contents);
+  if (!lmMessages) {
+    return { ok: false, reason: 'unsupported' };
+  }
+
+  const createOptions = buildCreateOptions({
+    outputLanguage: params.outputLanguage,
+    systemInstruction: params.systemInstruction,
+    temperature: params.temperature,
+    topK: params.topK,
+  });
+
+  const controller = new AbortController();
+  let timedOutReason: 'first_chunk' | 'total' | null = null;
+  const onExternalAbort = () => controller.abort();
+  params.signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  let firstChunkTimer: ReturnType<typeof setTimeout> | undefined;
+  let totalTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearFirstChunkTimer = () => {
+    if (firstChunkTimer !== undefined) {
+      clearTimeout(firstChunkTimer);
+      firstChunkTimer = undefined;
+    }
+  };
+
+  if (params.firstChunkTimeoutMs && params.firstChunkTimeoutMs > 0) {
+    firstChunkTimer = setTimeout(() => {
+      timedOutReason = 'first_chunk';
+      controller.abort();
+    }, params.firstChunkTimeoutMs);
+  }
+  if (params.totalTimeoutMs && params.totalTimeoutMs > 0) {
+    totalTimer = setTimeout(() => {
+      timedOutReason = 'total';
+      controller.abort();
+    }, params.totalTimeoutMs);
+  }
+
+  let activeSession: any = null;
+  let shouldDestroyActive = false;
+  const cacheKey = buildBaseSessionCacheKey({
+    outputLanguage: params.outputLanguage,
+    systemInstruction: params.systemInstruction,
+    temperature: params.temperature,
+    topK: params.topK,
+  });
+
+  try {
+    if (params.signal?.aborted) {
+      const abortErr = new Error('Generation aborted by user');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+
+    const availabilityRaw = await raceWithAbort(
+      api.availability(createOptions),
+      controller.signal
+    );
+    const status = normalizeAvailability(availabilityRaw);
+    if (status !== 'available') {
+      return { ok: false, reason: 'unavailable', status };
+    }
+
+    const wasWarm = cachedBaseSessions.has(cacheKey);
+    const acquired = await acquireActiveSession({
+      api,
+      cacheKey,
+      createOptions,
+      signal: controller.signal,
+      keepWarmingOnCallerAbort: params.keepWarmingOnCallerAbort ?? true,
+    });
+    activeSession = acquired.activeSession;
+    shouldDestroyActive = acquired.shouldDestroyActive;
+
+    const promptStart = Date.now();
+    let accumulated = '';
+
+    if (typeof activeSession.promptStreaming === 'function') {
+      const stream = activeSession.promptStreaming(lmMessages, { signal: controller.signal });
+      const reader =
+        typeof stream?.getReader === 'function'
+          ? stream.getReader()
+          : null;
+
+      if (reader) {
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const delta = typeof value === 'string' ? value : String(value ?? '');
+            if (delta) {
+              clearFirstChunkTimer();
+              accumulated += delta;
+              params.onChunk?.(delta, accumulated);
+            }
+          }
+        } finally {
+          reader.releaseLock?.();
+        }
+      } else if (stream && typeof stream[Symbol.asyncIterator] === 'function') {
+        for await (const chunk of stream) {
+          const delta = typeof chunk === 'string' ? chunk : String(chunk ?? '');
+          if (delta) {
+            clearFirstChunkTimer();
+            accumulated += delta;
+            params.onChunk?.(delta, accumulated);
+          }
+        }
+      }
+    } else {
+      const text = await activeSession.prompt(lmMessages, { signal: controller.signal });
+      clearFirstChunkTimer();
+      accumulated = typeof text === 'string' ? text : String(text ?? '');
+      if (accumulated) {
+        params.onChunk?.(accumulated, accumulated);
+      }
+    }
+
+    return {
+      ok: true,
+      text: accumulated,
+      promptLatencyMs: Date.now() - promptStart,
+      wasWarm,
+    };
+  } catch (err) {
+    if (timedOutReason && !params.signal?.aborted) {
+      const timeoutErr = new Error(
+        timedOutReason === 'first_chunk'
+          ? `On-device stream first token timed out after ${params.firstChunkTimeoutMs}ms`
+          : `On-device stream timed out after ${params.totalTimeoutMs}ms`
+      );
+      timeoutErr.name = 'TimeoutError';
+      throw timeoutErr;
+    }
+    if (!shouldDestroyActive) {
+      evictBaseSession(cacheKey);
+    }
+    throw err;
+  } finally {
+    clearFirstChunkTimer();
+    if (totalTimer !== undefined) clearTimeout(totalTimer);
+    params.signal?.removeEventListener('abort', onExternalAbort);
     if (shouldDestroyActive && activeSession && typeof activeSession.destroy === 'function') {
       try {
         activeSession.destroy();

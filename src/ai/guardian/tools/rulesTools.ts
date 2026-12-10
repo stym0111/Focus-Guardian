@@ -1,6 +1,6 @@
 import { Schema } from 'firebase/ai';
 import type { GuardianToolSpec } from '../types';
-import { coerceInt, extractDomainFromInput } from './utils';
+import { coerceInt, extractDomainFromInput, resolveEnvRules } from './utils';
 
 const VALID_OPERATIONS = new Set(['block', 'unblock', 'set_daily_limit', 'remove_daily_limit']);
 
@@ -19,7 +19,7 @@ export const rulesTools: GuardianToolSpec[] = [
     },
     validateArgs: () => ({ ok: true, args: {} }),
     execute: async (_args, env) => {
-      const rules = env.rules || [];
+      const rules = await resolveEnvRules(env);
       const todayIdx = new Date(env.now ? env.now() : Date.now()).getDay();
       const compact = rules.map((r) => {
         const limitSec = r.methods?.dailyLimits?.[todayIdx];

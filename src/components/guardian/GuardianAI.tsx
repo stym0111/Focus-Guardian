@@ -15,6 +15,7 @@ export const GuardianAI: React.FC = () => {
   const {
     threads,
     activeThread,
+    liveSessionInfo,
     isGenerating,
     sendMessage,
     stopGenerating,
@@ -23,6 +24,9 @@ export const GuardianAI: React.FC = () => {
     deleteThread,
     setMode,
     setPinnedGoal,
+    extendActiveSession,
+    updateActiveGoal,
+    endActiveSession,
     updateActionCardStatus,
     setMessageFeedback,
     regenerateLastReply,
@@ -116,11 +120,15 @@ export const GuardianAI: React.FC = () => {
       <ChatHeader
         mode={activeThread.mode}
         pinnedGoal={activeThread.pinnedGoal}
+        liveSessionInfo={liveSessionInfo}
         threadCount={threads.length}
         onOpenDrawer={() => setDrawerOpen(true)}
         onNewChat={createNewThread}
         onChangeMode={setMode}
         onClearGoal={() => setPinnedGoal(undefined)}
+        onExtendSession={() => void extendActiveSession(10)}
+        onUpdateGoal={(goal) => void updateActiveGoal(goal)}
+        onEndSession={() => void endActiveSession()}
       />
 
       {/* Slide-over History Drawer */}
@@ -186,7 +194,7 @@ export const GuardianAI: React.FC = () => {
       <ChatComposer
         isGenerating={isGenerating}
         topSiteSummary={topSiteSummary}
-        activeGoal={activeThread.pinnedGoal}
+        activeGoal={liveSessionInfo?.goal || activeThread.pinnedGoal}
         onSend={sendMessage}
         onStop={stopGenerating}
       />

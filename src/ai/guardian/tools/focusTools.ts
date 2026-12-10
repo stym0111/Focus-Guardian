@@ -1,5 +1,6 @@
 import { Schema } from 'firebase/ai';
 import type { GuardianToolEnv, GuardianToolSpec } from '../types';
+import { resolveEnvFocusHistory } from './utils';
 
 function resolveNow(env: GuardianToolEnv): number {
   return env.now ? env.now() : Date.now();
@@ -146,7 +147,8 @@ export const focusTools: GuardianToolSpec[] = [
           ? todayStart.getTime() - 6 * 86_400_000
           : 0;
 
-      const filtered = [...(env.focusHistory || [])]
+      const focusHistory = await resolveEnvFocusHistory(env);
+      const filtered = [...focusHistory]
         .filter((h) => (h.startTime || 0) >= cutoff)
         .sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
 

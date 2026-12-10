@@ -1,4 +1,5 @@
 import { guardianToolRegistry } from './toolRegistry';
+import { resolveEnvRules } from './tools/utils';
 import type { GuardianToolEnv, GuardianToolExecutionResult } from './types';
 
 export interface ExecuteToolOptions {
@@ -42,6 +43,10 @@ export const guardianToolExecutor = {
     }
 
     if (!options?.confirmed && spec.requiresConfirmation) {
+      // Ensure lazy-loaded rules are hydrated before synchronous confirmation checks
+      if (spec.categories.includes('rules') && (!env.rules || env.rules.length === 0) && env.getRules) {
+        await resolveEnvRules(env).catch(() => []);
+      }
       const confirmationAction = spec.requiresConfirmation(validation.args, env);
       if (confirmationAction) {
         return {

@@ -1,4 +1,46 @@
 import { getDomainFromUrl, normalizeDomain } from '../../../lib/utils';
+import type { GuardianToolEnv } from '../types';
+import type { FocusHistory, TrackedSite, UsageHistory, UsageRule } from '../../../types';
+
+export async function resolveEnvSites(env: GuardianToolEnv): Promise<TrackedSite[]> {
+  if (env.sites && env.sites.length > 0) return env.sites;
+  if (env.getSites) {
+    const loaded = await env.getSites();
+    env.sites = loaded;
+    return loaded;
+  }
+  return env.sites || [];
+}
+
+export async function resolveEnvHistory(env: GuardianToolEnv): Promise<UsageHistory[]> {
+  if (env.history && env.history.length > 0) return env.history;
+  if (env.getHistory) {
+    const loaded = await env.getHistory();
+    env.history = loaded;
+    return loaded;
+  }
+  return env.history || [];
+}
+
+export async function resolveEnvFocusHistory(env: GuardianToolEnv): Promise<FocusHistory[]> {
+  if (env.focusHistory && env.focusHistory.length > 0) return env.focusHistory;
+  if (env.getFocusHistory) {
+    const loaded = await env.getFocusHistory();
+    env.focusHistory = loaded;
+    return loaded;
+  }
+  return env.focusHistory || [];
+}
+
+export async function resolveEnvRules(env: GuardianToolEnv): Promise<UsageRule[]> {
+  if (env.rules && env.rules.length > 0) return env.rules;
+  if (env.getRules) {
+    const loaded = await env.getRules();
+    env.rules = loaded;
+    return loaded;
+  }
+  return env.rules || [];
+}
 
 export function coerceBoolean(raw: unknown): boolean | undefined {
   if (typeof raw === 'boolean') return raw;

@@ -23,7 +23,7 @@ interface MessageBubbleProps {
   onRegenerate: () => void;
   onFeedback: (messageId: string, feedback: 'up' | 'down') => void;
   onEditResend: (messageId: string, newText: string) => void;
-  onActionCardDecision: (messageId: string, status: ActionCardStatus) => void;
+  onActionCardDecision: (messageId: string, status: ActionCardStatus) => void | Promise<void>;
 }
 
 function formatMessageTime(ts: number): string {
@@ -121,14 +121,26 @@ function FormattedProse({ content }: { content: string }) {
 
 const ActionCardBlock: React.FC<{
   card: GuardianActionCard;
-  onDecision: (status: ActionCardStatus) => void;
+  onDecision: (status: ActionCardStatus) => void | Promise<void>;
 }> = ({ card, onDecision }) => {
+  const [isApplying, setIsApplying] = useState(false);
+
   const Icon =
     card.kind === 'goal'
       ? Target
       : card.kind === 'exception'
       ? Clock
       : SlidersHorizontal;
+
+  const handleConfirm = async () => {
+    if (isApplying) return;
+    setIsApplying(true);
+    try {
+      await onDecision('applied');
+    } finally {
+      setIsApplying(false);
+    }
+  };
 
   return (
     <div className="mt-3 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/85 dark:border-zinc-800 p-3.5 transition-colors">
@@ -153,6 +165,11 @@ const ActionCardBlock: React.FC<{
               ))}
             </div>
           )}
+          {card.status === 'failed' && card.errorMessage && (
+            <p className="mt-2 text-[11.5px] font-medium text-rose-600 dark:text-rose-400">
+              {card.errorMessage}
+            </p>
+          )}
         </div>
       </div>
 
@@ -162,20 +179,41 @@ const ActionCardBlock: React.FC<{
           <>
             <button
               type="button"
-              onClick={() => onDecision('applied')}
-              className="flex-1 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              disabled={isApplying}
+              onClick={() => void handleConfirm()}
+              className="flex-1 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              {card.primaryLabel}
+              {isApplying ? 'Applying…' : card.primaryLabel}
             </button>
             {card.secondaryLabel && (
               <button
                 type="button"
-                onClick={() => onDecision('dismissed')}
-                className="h-8 px-3 rounded-xl text-[12px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
+                disabled={isApplying}
+                onClick={() => void onDecision('dismissed')}
+                className="h-8 px-3 rounded-xl text-[12px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
               >
                 {card.secondaryLabel}
               </button>
             )}
+          </>
+        ) : card.status === 'failed' ? (
+          <>
+            <button
+              type="button"
+              disabled={isApplying}
+              onClick={() => void handleConfirm()}
+              className="flex-1 h-8 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {isApplying ? 'Retrying…' : 'Retry'}
+            </button>
+            <button
+              type="button"
+              disabled={isApplying}
+              onClick={() => void onDecision('dismissed')}
+              className="h-8 px-3 rounded-xl text-[12px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Dismiss
+            </button>
           </>
         ) : card.status === 'applied' ? (
           <div className="w-full flex items-center justify-between text-[12px]">
@@ -186,7 +224,7 @@ const ActionCardBlock: React.FC<{
             {!card.pendingTool && (
               <button
                 type="button"
-                onClick={() => onDecision('pending')}
+                onClick={() => void onDecision('pending')}
                 className="text-[11.5px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
               >
                 Undo
@@ -198,7 +236,7 @@ const ActionCardBlock: React.FC<{
             <span className="text-slate-400 dark:text-zinc-500">Dismissed</span>
             <button
               type="button"
-              onClick={() => onDecision('pending')}
+              onClick={() => void onDecision('pending')}
               className="text-[11.5px] font-medium text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors cursor-pointer"
             >
               Restore
@@ -342,6 +380,23 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <span className="text-slate-400 dark:text-zinc-500 tabular-nums">
             {formatMessageTime(message.timestamp)}
           </span>
+          {message.status !== 'streaming' && message.source && (
+            <span
+              className={cn(
+                'px-1.5 py-[1px] rounded-md text-[10px] font-medium',
+                message.source === 'on_device'
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+              )}
+              title={
+                message.source === 'on_device'
+                  ? 'Generated locally with Gemini Nano'
+                  : 'Generated with Cloud Gemini'
+              }
+            >
+              {message.source === 'on_device' ? 'Nano' : 'Cloud'}
+            </span>
+          )}
           {message.status === 'stopped' && (
             <>
               <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">
@@ -352,12 +407,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           )}
         </div>
 
-        {/* Message body or thinking state */}
+        {/* Message body or live tool/thinking state */}
         {isThinking ? (
-          <div className="py-1.5 flex items-center gap-1.5" aria-label="Guardian is thinking">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:0ms]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:140ms]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:280ms]" />
+          <div className="py-1.5 flex items-center gap-2" aria-label="Guardian is thinking">
+            <div className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:0ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:140ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-zinc-500 animate-bounce [animation-delay:280ms]" />
+            </div>
+            {message.toolStatus && (
+              <span className="text-[12px] text-slate-500 dark:text-zinc-400">
+                {message.toolStatus}
+              </span>
+            )}
           </div>
         ) : message.error ? (
           <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[13px] leading-relaxed text-rose-700 dark:text-rose-300 select-text">

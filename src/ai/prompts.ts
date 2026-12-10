@@ -5,7 +5,9 @@
 
 export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian, a strict-but-fair browsing focus classifier.
 Decide whether a webpage supports the user's current focus goal based on its domain, URL, title, and any headings/excerpt.
-Reply with ONLY a single digit: 0, 1, 2, or 3.
+Format:
+- For 0 or 1: reply with ONLY the single digit ("0" or "1").
+- For 2 or 3: reply with "2|<4-6 word reason>" or "3|<4-6 word reason>" (e.g. "3|Gaming stream unrelated to studying").
 
 0: ALLOW — Directly supports or relates to the user's goal, OR is an essential auth/login/2FA/SSO/browser-system page.
 1: WAIT — Neutral starting page with no topic yet (e.g., blank search engine homepage or blank workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
@@ -14,7 +16,9 @@ Reply with ONLY a single digit: 0, 1, 2, or 3.
 
 export const CLASSIFIER_STAGE1_SYSTEM_PROMPT = `You are Focus Guardian, a strict-but-fair browsing focus classifier.
 Decide whether a webpage supports the user's current focus goal using its domain, URL, and title.
-Reply with ONLY a single digit: 0, 1, 2, 3, or 4.
+Format:
+- For 0, 1, or 4: reply with ONLY the single digit ("0", "1", or "4").
+- For 2 or 3: reply with "2|<4-6 word reason>" or "3|<4-6 word reason>".
 
 0: ALLOW — Clearly supports or relates to the user's goal, OR is an essential auth/login/2FA/SSO/browser-system page.
 1: WAIT — Neutral starting page with no topic yet (e.g., blank Google Search homepage or empty workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
@@ -65,7 +69,9 @@ export function buildClassifierUserPrompt(input: PageContextInput, allowMoreInfo
   if (compactSnippet) {
     prompt += `\nExcerpt: ${compactSnippet}`;
   }
-  prompt += allowMoreInfo ? `\nReply with ONLY one digit (0, 1, 2, 3, or 4):` : `\nReply with ONLY one digit (0, 1, 2, or 3):`;
+  prompt += allowMoreInfo
+    ? `\nReply with "0", "1", "4", "2|<short reason>", or "3|<short reason>":`
+    : `\nReply with "0", "1", "2|<short reason>", or "3|<short reason>":`;
   return prompt;
 }
 

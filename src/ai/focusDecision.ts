@@ -7,7 +7,13 @@ import {
   type PageContextInput,
 } from './prompts';
 import { aiService } from './service';
-import { isEligibleWebUrl, normalizeGuardianUrl } from '../lib/urlUtils';
+import {
+  DEFAULT_SHORT_VIDEO_PATTERNS,
+  isDomainMatch,
+  isEligibleWebUrl,
+  matchUrlAgainstPattern,
+  normalizeGuardianUrl,
+} from '../lib/urlUtils';
 import type { AICloudModel, AIGenerateRequest, AIGenerateResult, AIInferencePreference } from './types';
 import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
@@ -28,17 +34,240 @@ export interface FocusDecisionResult {
 
 const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
   0: 'Page aligns with your active focus goal or is a neutral utility.',
-  1: 'Mixed-intent page — allowing briefly before re-checking.',
+  1: 'Neutral starting page — allowing briefly before re-checking.',
   2: 'This page looks like a detour from your current focus goal. Explain if needed.',
   3: 'This page appears unrelated to your current focus goal.',
 };
+
+const AUTH_DOMAIN_EXACT = new Set([
+  'accounts.google.com',
+  'login.microsoftonline.com',
+  'login.live.com',
+  'appleid.apple.com',
+  'auth0.com',
+  'okta.com',
+  'duosecurity.com',
+  'duo.com',
+  'login.yahoo.com',
+  'signin.aws.amazon.com',
+]);
+
+const AUTH_SUBDOMAIN_PREFIXES = ['accounts.', 'auth.', 'login.', 'sso.', 'oauth.', 'id.'];
+const AUTH_PATH_RE =
+  /^\/(?:oauth2?|authorize|signin|sign-in|login|log-in|sso|saml|2fa|mfa|verify-email|forgot-password|reset-password)(?:\/|$)/i;
+
+const SEARCH_ENGINE_DOMAINS = new Set([
+  'google.com',
+  'bing.com',
+  'duckduckgo.com',
+  'search.brave.com',
+  'ecosia.org',
+  'kagi.com',
+  'startpage.com',
+]);
+
+const BARE_FEED_PATHS = new Set([
+  '/',
+  '/home',
+  '/feed',
+  '/explore',
+  '/trending',
+  '/reels',
+  '/shorts',
+  '/popular',
+  '/all',
+  '/discover',
+  '/for-you',
+  '/following',
+]);
+
+const BARE_DISTRACTION_FEED_DOMAINS = new Set([
+  'youtube.com',
+  'm.youtube.com',
+  'instagram.com',
+  'tiktok.com',
+  'facebook.com',
+  'm.facebook.com',
+  'x.com',
+  'twitter.com',
+  'reddit.com',
+  'old.reddit.com',
+  'netflix.com',
+  'twitch.tv',
+  'threads.net',
+  'snapchat.com',
+  'pinterest.com',
+]);
+
+// Categories in website-categories.json:
+// 0 Social, 1 Video, 2 Short Video, 3 Gaming, 6 Entertainment, 10 Adult, 11 Gambling, 12 Dating
+const HARD_DISTRACTION_CATEGORIES = new Set([10, 11, 12]);
+const FEED_DISTRACTION_CATEGORIES = new Set([0, 1, 2, 3, 6]);
+
+export interface LocalFastPathInput {
+  goal: string;
+  url: string;
+  domain: string;
+  categoryIndex?: number;
+  isBlockAllExceptEnabled?: boolean;
+  focusAllowedSites?: string[];
+  hasManualBlockRule?: boolean;
+}
+
+export interface LocalFastPathResult {
+  verdict: GuardianVerdictCode;
+  reason: string;
+}
+
+function goalMentionsAny(goalLower: string, keywords: string[]): boolean {
+  return keywords.some((kw) => kw && goalLower.includes(kw));
+}
+
+/**
+ * Instant 0ms local pre-filter before calling AI1.
+ * Handles unmistakable utilities (auth/blank search/active allowlist) and
+ * unmistakable distractions (short-form video feeds, bare distraction homepages,
+ * hard adult/gambling categories, or active manual block rules).
+ */
+export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathResult | null {
+  const domain = (input.domain || '').toLowerCase().replace(/^www\./, '');
+  const goalLower = (input.goal || '').toLowerCase();
+  if (!domain) return null;
+
+  let pathname = '/';
+  let hasSearchQuery = false;
+  try {
+    const parsed = new URL(input.url);
+    pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/';
+    hasSearchQuery = Boolean(
+      parsed.searchParams.get('q') ||
+        parsed.searchParams.get('query') ||
+        parsed.searchParams.get('p') ||
+        parsed.searchParams.get('s') ||
+        parsed.searchParams.get('search_query')
+    );
+  } catch {
+    pathname = '/';
+  }
+
+  // 1. Essential auth / SSO / 2FA pages -> instant ALLOW
+  if (
+    AUTH_DOMAIN_EXACT.has(domain) ||
+    AUTH_SUBDOMAIN_PREFIXES.some((prefix) => domain.startsWith(prefix)) ||
+    AUTH_PATH_RE.test(pathname)
+  ) {
+    return { verdict: 0, reason: 'Essential sign-in or authentication page.' };
+  }
+
+  // 2. Blank search engine homepages (no search query yet) -> instant ALLOW
+  const isSearchDomain =
+    SEARCH_ENGINE_DOMAINS.has(domain) || domain.startsWith('google.');
+  if (isSearchDomain && (pathname === '/' || pathname === '/webhp') && !hasSearchQuery) {
+    return { verdict: 0, reason: 'Blank search page — waiting for your search query.' };
+  }
+
+  // 3. Explicit Deep Work allowlist (only when "Block All Except Allowlist" is enabled)
+  if (
+    input.isBlockAllExceptEnabled &&
+    Array.isArray(input.focusAllowedSites) &&
+    input.focusAllowedSites.some((allowed) => isDomainMatch(allowed, domain))
+  ) {
+    return { verdict: 0, reason: 'Domain is on your active Deep Work allowlist.' };
+  }
+
+  const domainBase = domain.split('.')[0] || domain;
+
+  // 4. Short-form video feeds (Shorts, Reels, TikTok) -> instant BLOCK unless goal asks for them
+  const isShortVideo = DEFAULT_SHORT_VIDEO_PATTERNS.some(
+    (pattern) => matchUrlAgainstPattern(input.url, pattern).matches
+  );
+  if (
+    isShortVideo &&
+    !goalMentionsAny(goalLower, ['short', 'shorts', 'reel', 'reels', 'tiktok', 'video edit', 'social media'])
+  ) {
+    return { verdict: 3, reason: 'Short-form video feed paused during focus.' };
+  }
+
+  // 5. Hard non-work categories (Adult / Gambling / Dating) -> instant BLOCK
+  if (
+    input.categoryIndex !== undefined &&
+    HARD_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
+    !goalMentionsAny(goalLower, [domain, domainBase])
+  ) {
+    return { verdict: 3, reason: 'Distracting site category paused during focus.' };
+  }
+
+  // 6. Active manual block rule -> instant BLOCK (no need to ask AI)
+  if (input.hasManualBlockRule) {
+    return { verdict: 3, reason: 'Blocked by your active focus rules.' };
+  }
+
+  // 7. Bare distraction homepages/feeds (never block specific videos/threads here — let AI1 decide)
+  const isBareFeedPath = BARE_FEED_PATHS.has(pathname.toLowerCase());
+  const isWatchWithoutVideo =
+    domain.includes('youtube.com') && pathname.toLowerCase() === '/watch' && !input.url.includes('v=');
+
+  if (isBareFeedPath || isWatchWithoutVideo) {
+    const isFeedDomain =
+      BARE_DISTRACTION_FEED_DOMAINS.has(domain) ||
+      (input.categoryIndex !== undefined &&
+        FEED_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
+        domain !== 'linkedin.com');
+
+    if (
+      isFeedDomain &&
+      !goalMentionsAny(goalLower, [
+        domain,
+        domainBase,
+        'social media',
+        'entertainment',
+        'streaming',
+        'gaming',
+        'youtube',
+        'reddit',
+      ])
+    ) {
+      return { verdict: 3, reason: 'Distraction feed homepage paused during focus.' };
+    }
+  }
+
+  return null;
+}
+
+function fnv1aHash(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fp_${(hash >>> 0).toString(16)}`;
+}
+
+function normalizeTitleForFingerprint(title?: string): string {
+  return (title || '')
+    .replace(/^\(\d+\+?\)\s*/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+/**
+ * Computes a deterministic FNV-1a fingerprint over the normalized page title
+ * (ignoring unread notification count prefixes like "(3) ") for fast tab-switch cache hits.
+ */
+export function computeTitleFingerprint(title?: string): string {
+  const normTitle = normalizeTitleForFingerprint(title);
+  if (!normTitle) return '';
+  return fnv1aHash(normTitle);
+}
 
 /**
  * Computes a deterministic FNV-1a fingerprint over normalized title & text excerpt
  * so meaningful content changes on the same URL trigger a fresh AI1 evaluation.
  */
 export function computeContentFingerprint(title?: string, snippet?: string): string {
-  const normTitle = (title || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 120);
+  const normTitle = normalizeTitleForFingerprint(title);
   const normSnippet = (snippet || '')
     .toLowerCase()
     .replace(/\s+/g, ' ')
@@ -49,22 +278,30 @@ export function computeContentFingerprint(title?: string, snippet?: string): str
     .join(' ')
     .slice(0, 400);
 
-  const combined = `${normTitle}|${normSnippet}`;
-  if (combined === '|') return '';
+  if (!normSnippet) return '';
+  return fnv1aHash(`${normTitle}|${normSnippet}`);
+}
 
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < combined.length; i++) {
-    hash ^= combined.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
+function cleanExtractedReason(rawReason?: string): string | undefined {
+  if (!rawReason) return undefined;
+  const cleaned = rawReason
+    .replace(/^[\s|:\-–—*`"']+/, '')
+    .replace(/[\s*`"']+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 96);
+  if (cleaned.length < 4) return undefined;
+  if (/^(?:ALLOW|WAIT|ASK|BLOCK|NEED_MORE_INFO|MORE_INFO)$/i.test(cleaned)) {
+    return undefined;
   }
-  return `fp_${(hash >>> 0).toString(16)}`;
+  return cleaned;
 }
 
 /**
- * Parses AI1's verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`.
- * Tolerates trailing rationale, punctuation, markdown, or keyword labels
+ * Parses AI1's verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`,
+ * plus optional `|<short reason>` rationale for 2 (ASK) and 3 (BLOCK).
+ * Tolerates single-digit responses, trailing rationale, punctuation, markdown, or keyword labels
  * so valid BLOCK (3) / ASK (2) verdicts are never silently discarded.
- * Fails safe to 0 (allow) only on empty or genuinely unparseable output.
  */
 export function parseDecisionVerdict(
   rawText: string,
@@ -73,6 +310,7 @@ export function parseDecisionVerdict(
   verdict: GuardianVerdictCode;
   needsMoreInfo: boolean;
   valid: boolean;
+  reason?: string;
 } {
   const cleaned = (rawText || '').trim();
   if (!cleaned) {
@@ -94,10 +332,28 @@ export function parseDecisionVerdict(
     return { verdict: Number(cleaned) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
+  // Pipe-delimited format: "3|Gaming stream unrelated to studying"
+  const pipeMatch = cleaned.match(/^[`"'*(\s]*([0-3])\s*\|\s*(.+)$/);
+  if (pipeMatch) {
+    const verdict = Number(pipeMatch[1]) as GuardianVerdictCode;
+    return {
+      verdict,
+      needsMoreInfo: false,
+      valid: true,
+      reason: verdict === 2 || verdict === 3 ? cleanExtractedReason(pipeMatch[2]) : undefined,
+    };
+  }
+
   // Leading digit with optional markdown/punctuation/rationale (e.g. "3 - Unrelated", "**3**", "3\nReason...")
-  const leadingMatch = cleaned.match(/^[`"'*(\s]*([0-3])(?:\b|[^0-9])/);
+  const leadingMatch = cleaned.match(/^[`"'*(\s]*([0-3])(?:\b|[^0-9])([\s\S]*)$/);
   if (leadingMatch) {
-    return { verdict: Number(leadingMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
+    const verdict = Number(leadingMatch[1]) as GuardianVerdictCode;
+    return {
+      verdict,
+      needsMoreInfo: false,
+      valid: true,
+      reason: verdict === 2 || verdict === 3 ? cleanExtractedReason(leadingMatch[2]) : undefined,
+    };
   }
 
   // Labeled digit anywhere (e.g. "Decision: 3", "Verdict: 2 (ASK)")
@@ -124,6 +380,21 @@ export function parseDecisionVerdict(
 }
 
 export type AIGenerateFn = (request: AIGenerateRequest) => Promise<AIGenerateResult>;
+
+/**
+ * Quietly pre-warms AI1's primary 1-pass on-device session when a focus session starts
+ * (only if on-device inference is enabled and the local model is already available).
+ */
+export function prewarmFocusDecisionModel(
+  inferenceMode: AIInferencePreference = 'prefer_on_device'
+): void {
+  if (inferenceMode !== 'prefer_on_device' && inferenceMode !== 'only_on_device') {
+    return;
+  }
+  void aiService
+    .prewarmRole('focus-decision', CLASSIFIER_SYSTEM_PROMPT)
+    .catch(() => {});
+}
 
 /**
  * AI1 Contextual Focus Decision Engine.
@@ -155,7 +426,7 @@ export async function evaluateFocusDecision(
       inferenceMode,
       cloudModel,
       generationConfig: {
-        maxOutputTokens: 24,
+        maxOutputTokens: 32,
         temperature: 0.1,
         thinkingConfig: { thinkingBudget: 0 },
       },
@@ -198,7 +469,7 @@ export async function evaluateFocusDecision(
       valid: true,
       needsMoreInfo: false,
       fallbackSafety: false,
-      reason: DEFAULT_VERDICT_REASONS[parsed.verdict],
+      reason: parsed.reason || DEFAULT_VERDICT_REASONS[parsed.verdict],
     };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -248,9 +519,54 @@ function parseGoalValidationResponse(
   return null;
 }
 
+const EXPLICIT_REFUSAL_RE =
+  /^(?:nothing|no\s*goal|none|idk|i\s*don'?t\s*know|bored|just\s*browsing|anything|whatever|n\/?a)$/i;
+const KEYBOARD_MASH_RE = /(?:asdf|qwer|zxcv|hjkl|uiop|jklm|(.)\1{3,}|[bcdfghjklmnpqrstvwxyz]{5,})/i;
+
 /**
- * Validates a user's focus goal using AI to catch clear gibberish or non-goals
- * while usually allowing whatever real task the user enters.
+ * Checks clearly valid or clearly invalid goals locally in 0ms so real tasks
+ * start without waiting on an AI round-trip, reserving AI only for ambiguous single tokens.
+ */
+function checkGoalLocally(trimmed: string): GoalValidationResult | null {
+  if (trimmed.length < 2 || !/[a-zA-Z0-9\p{L}]/u.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Please enter a short task or goal (e.g. "Review project PRs").',
+    };
+  }
+  if (/^\d+$/.test(trimmed) || /^(.)\1{3,}$/.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Please enter a real focus task (e.g. "Study chapter 4" or "Fix auth bug").',
+    };
+  }
+  if (EXPLICIT_REFUSAL_RE.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Pick even a quick goal so Guardian knows what to allow (e.g. "Research React docs").',
+    };
+  }
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  const hasNonAsciiLetters = /[^\x00-\x7F]/.test(trimmed) && /\p{L}/u.test(trimmed);
+
+  // Instant-allow non-ASCII multi-word goals without English keyboard-mash heuristics
+  if (hasNonAsciiLetters && words.length >= 2) {
+    return { valid: true };
+  }
+
+  // Instant-allow clearly real multi-word tasks (2+ letter-bearing words without keyboard mash)
+  const realWords = words.filter((w) => /[a-zA-Z\p{L}]{2,}/u.test(w));
+  if (realWords.length >= 2 && !KEYBOARD_MASH_RE.test(trimmed)) {
+    return { valid: true };
+  }
+
+  return null;
+}
+
+/**
+ * Validates a user's focus goal: resolves obvious tasks & obvious gibberish/refusals in 0ms,
+ * and calls AI only for ambiguous single-word or suspicious inputs.
  * Fails open gracefully if AI is unavailable, offline, or times out.
  */
 export async function validateFocusGoal(
@@ -262,11 +578,9 @@ export async function validateFocusGoal(
   }
 ): Promise<GoalValidationResult> {
   const trimmed = (goal || '').replace(/\s+/g, ' ').trim();
-  if (trimmed.length < 2 || !/[a-zA-Z0-9\p{L}]/u.test(trimmed)) {
-    return {
-      valid: false,
-      reason: 'Please enter a short task or goal (e.g. "Review project PRs").',
-    };
+  const localCheck = checkGoalLocally(trimmed);
+  if (localCheck) {
+    return localCheck;
   }
 
   const inferenceMode = options?.inferenceMode || 'prefer_on_device';
@@ -281,7 +595,6 @@ export async function validateFocusGoal(
       responseMode: 'json',
       inferenceMode,
       cloudModel,
-      timeoutMs: 2000,
       generationConfig: {
         maxOutputTokens: 96,
         temperature: 0.1,

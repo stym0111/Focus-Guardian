@@ -1,6 +1,7 @@
 import { Schema } from 'firebase/ai';
 import { isDomainMatch, normalizeDomain } from '../../../lib/utils';
 import type { GuardianToolEnv, GuardianToolSpec } from '../types';
+import { resolveEnvFocusHistory, resolveEnvHistory, resolveEnvRules, resolveEnvSites } from './utils';
 
 const SYSTEM_INTERNAL_DOMAINS = new Set(['__media-playing__', '__idle-time__', '__short-videos__']);
 
@@ -138,9 +139,12 @@ export const usageStatsTools: GuardianToolSpec[] = [
       const todayStr = toLocalYYYYMMDD(now);
       const { dates, startTs, endTs } = buildDateRange(period, now, args.startDate, args.endDate);
 
-      const sites = env.sites || [];
-      const history = env.history || [];
-      const rules = env.rules || [];
+      const [sites, history, rules, focusHistory] = await Promise.all([
+        resolveEnvSites(env),
+        resolveEnvHistory(env),
+        resolveEnvRules(env),
+        resolveEnvFocusHistory(env),
+      ]);
       const domainSeconds = new Map<string, number>();
 
       let shortVideosToday = 0;
@@ -230,7 +234,7 @@ export const usageStatsTools: GuardianToolSpec[] = [
         }
       }
 
-      const focusMatches = (env.focusHistory || []).filter(
+      const focusMatches = focusHistory.filter(
         (h) => (h.startTime || 0) >= startTs && (h.startTime || 0) <= endTs
       );
       const focusMinutes = Math.round(

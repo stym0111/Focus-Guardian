@@ -2593,6 +2593,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         allow: Boolean(message.allow),
         durationMinutes: message.durationMinutes,
         reason: message.reason,
+        scope: message.scope === 'url' ? 'url' : 'domain',
       }).then((result) => {
         if (sendResponse) sendResponse(result);
       });

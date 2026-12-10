@@ -191,6 +191,7 @@ export interface GuardianDecisionRecord {
   decidedAt: number;
   expiresAt?: number;
   reason?: string;
+  titleFingerprint?: string;
   contentFingerprint?: string;
 }
 

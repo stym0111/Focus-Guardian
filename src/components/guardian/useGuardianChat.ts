@@ -95,7 +95,7 @@ export function useGuardianChat() {
 
   const initialData = useMemo(() => {
     const syncData = loadThreadsSync();
-    if (!hasInitializedSidepanelChatSession) {
+    if (!IS_EXTENSION && !hasInitializedSidepanelChatSession) {
       return activateFreshConversation(
         syncData.threads,
         settings?.strictMode ? 'strict' : 'balanced'
@@ -121,6 +121,16 @@ export function useGuardianChat() {
   const lastHandledAppealTsRef = useRef<number>(0);
   const hasHydratedRef = useRef<boolean>(false);
   const startingSessionViaChatRef = useRef<boolean>(false);
+  const skipNextAutoPersistRef = useRef<boolean>(false);
+
+  const clearGlobalPendingAppeal = useCallback(() => {
+    setPendingAppeal(null);
+    if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local
+        .set({ [STORAGE_KEYS.GUARDIAN_PENDING_APPEAL]: null })
+        .catch(() => {});
+    }
+  }, []);
 
   const injectPendingAppealPrompt = useCallback((appeal: GuardianAppealContext | null) => {
     if (!appeal) return;
@@ -251,6 +261,9 @@ export function useGuardianChat() {
         setThreads(fresh.threads);
         setActiveThreadId(fresh.activeThreadId);
       } else {
+        if (IS_EXTENSION) {
+          skipNextAutoPersistRef.current = true;
+        }
         setThreads(loaded);
         setActiveThreadId(activeBgTurn?.threadId || loadedActiveId);
       }
@@ -321,6 +334,7 @@ export function useGuardianChat() {
           return;
         }
         if (msg?.type === 'GUARDIAN_CHAT_STREAM_UPDATE' && msg.threadId && msg.messageId) {
+          skipNextAutoPersistRef.current = true;
           setThreads((prev) =>
             prev.map((thread) =>
               thread.id !== msg.threadId
@@ -330,7 +344,12 @@ export function useGuardianChat() {
                     updatedAt: Date.now(),
                     messages: thread.messages.map((m) =>
                       m.id === msg.messageId
-                        ? { ...m, content: msg.content || '', status: 'streaming' }
+                        ? {
+                            ...m,
+                            content: msg.content || '',
+                            status: 'streaming',
+                            toolStatus: msg.content ? undefined : msg.toolStatus ?? m.toolStatus,
+                          }
                         : m
                     ),
                   }
@@ -339,6 +358,7 @@ export function useGuardianChat() {
           return;
         }
         if (msg?.type === 'GUARDIAN_CHAT_TURN_FINISHED' && msg.threadId && msg.messageId) {
+          skipNextAutoPersistRef.current = true;
           setThreads((prev) =>
             prev.map((thread) =>
               thread.id !== msg.threadId
@@ -354,6 +374,7 @@ export function useGuardianChat() {
                             ...m,
                             content: msg.content ?? m.content,
                             status: msg.status || 'complete',
+                            toolStatus: undefined,
                             source: msg.source ?? m.source,
                             actionCard: msg.actionCard ?? m.actionCard,
                             error: Boolean(msg.error),
@@ -370,6 +391,7 @@ export function useGuardianChat() {
           return;
         }
         if (msg?.type === 'GUARDIAN_CHAT_ACTION_CONFIRMED' && msg.threadId && msg.messageId) {
+          skipNextAutoPersistRef.current = true;
           setThreads((prev) =>
             prev.map((thread) => {
               if (thread.id !== msg.threadId) return thread;
@@ -386,7 +408,10 @@ export function useGuardianChat() {
                           ...m,
                           actionCard: {
                             ...m.actionCard,
-                            status: msg.ok ? ('applied' as const) : ('dismissed' as const),
+                            status: msg.ok ? ('applied' as const) : ('failed' as const),
+                            errorMessage: msg.ok
+                              ? undefined
+                              : msg.error || 'Could not apply that change.',
                           },
                         }
                       : m
@@ -414,10 +439,14 @@ export function useGuardianChat() {
     };
   }, [injectPendingAppealPrompt]);
 
-  // Persist thread changes cleanly (background owns storage while streaming in extension mode)
+  // Persist thread changes cleanly (background owns storage during/after turns in extension mode)
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     if (IS_EXTENSION && isGenerating) return;
+    if (IS_EXTENSION && skipNextAutoPersistRef.current) {
+      skipNextAutoPersistRef.current = false;
+      return;
+    }
     const delay = isGenerating ? 450 : 60;
     const timer = window.setTimeout(() => {
       void savePersistedThreads(threads, activeThreadId);
@@ -637,8 +666,11 @@ export function useGuardianChat() {
   );
 
   const stopGenerating = useCallback(() => {
+    const current = activeGenerationRef.current;
     if (IS_EXTENSION) {
-      const current = activeGenerationRef.current;
+      if (current) {
+        skipNextAutoPersistRef.current = true;
+      }
       void sendRuntimeMessageSafe({
         type: 'GUARDIAN_CHAT_STOP_TURN',
         threadId: current?.threadId,
@@ -648,7 +680,6 @@ export function useGuardianChat() {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    const current = activeGenerationRef.current;
     if (current) {
       setThreads((prev) =>
         prev.map((thread) =>
@@ -746,6 +777,23 @@ export function useGuardianChat() {
           inferenceMode: settings?.aiInferenceMode,
           cloudModel: settings?.aiCloudModel,
           signal: controller.signal,
+          onToolStatus: (statusText) => {
+            if (controller.signal.aborted) return;
+            setThreads((prev) =>
+              prev.map((thread) =>
+                thread.id !== threadId
+                  ? thread
+                  : {
+                      ...thread,
+                      messages: thread.messages.map((m) =>
+                        m.id === assistantId && !m.content
+                          ? { ...m, toolStatus: statusText }
+                          : m
+                      ),
+                    }
+              )
+            );
+          },
           onTextUpdate: (visibleText) => {
             if (controller.signal.aborted) return;
             setThreads((prev) =>
@@ -757,7 +805,7 @@ export function useGuardianChat() {
                       updatedAt: Date.now(),
                       messages: thread.messages.map((m) =>
                         m.id === assistantId
-                          ? { ...m, content: visibleText, status: 'streaming' }
+                          ? { ...m, content: visibleText, status: 'streaming', toolStatus: undefined }
                           : m
                       ),
                     }
@@ -892,7 +940,10 @@ export function useGuardianChat() {
 
   const createNewThread = useCallback(() => {
     stopGenerating();
-    const existingEmpty = threads.find((t) => t.messages.length === 0);
+    if (activeThread?.pendingAppeal || pendingAppeal) {
+      clearGlobalPendingAppeal();
+    }
+    const existingEmpty = threads.find((t) => t.messages.length === 0 && !t.pendingAppeal);
     if (existingEmpty) {
       setActiveThreadId(existingEmpty.id);
       return;
@@ -904,7 +955,7 @@ export function useGuardianChat() {
     };
     setThreads((prev) => [nextThread, ...prev]);
     setActiveThreadId(nextThread.id);
-  }, [activeThread?.mode, stopGenerating, threads]);
+  }, [activeThread?.mode, activeThread?.pendingAppeal, clearGlobalPendingAppeal, pendingAppeal, stopGenerating, threads]);
 
   const selectThread = useCallback(
     (threadId: string) => {
@@ -920,6 +971,10 @@ export function useGuardianChat() {
       if (activeThread?.id === threadId) {
         stopGenerating();
       }
+      const deletedThread = threadsRef.current.find((t) => t.id === threadId);
+      if (deletedThread?.pendingAppeal) {
+        clearGlobalPendingAppeal();
+      }
       setThreads((prev) => {
         const remaining = prev.filter((t) => t.id !== threadId);
         if (remaining.length === 0) {
@@ -933,7 +988,7 @@ export function useGuardianChat() {
         return remaining;
       });
     },
-    [activeThread?.id, activeThreadId, stopGenerating]
+    [activeThread?.id, activeThreadId, clearGlobalPendingAppeal, stopGenerating]
   );
 
   const setMode = useCallback(
@@ -983,6 +1038,7 @@ export function useGuardianChat() {
             },
           });
           if (res) {
+            skipNextAutoPersistRef.current = true;
             const followUpMsg: ChatMessage = res.followUpMessage || {
               id: createChatId(),
               role: 'assistant',
@@ -1007,7 +1063,10 @@ export function useGuardianChat() {
                             ...m,
                             actionCard: {
                               ...m.actionCard,
-                              status: res.ok ? ('applied' as const) : ('dismissed' as const),
+                              status: res.ok ? ('applied' as const) : ('failed' as const),
+                              errorMessage: res.ok
+                                ? undefined
+                                : res.error || 'Could not apply that change.',
                             },
                           }
                         : m
@@ -1048,7 +1107,10 @@ export function useGuardianChat() {
                         ...m,
                         actionCard: {
                           ...m.actionCard,
-                          status: execResult.ok ? ('applied' as const) : ('dismissed' as const),
+                          status: execResult.ok ? ('applied' as const) : ('failed' as const),
+                          errorMessage: execResult.ok
+                            ? undefined
+                            : execResult.error || 'Could not apply that change.',
                         },
                       }
                     : m
@@ -1183,22 +1245,106 @@ export function useGuardianChat() {
     [activeThread, isGenerating, streamAssistantReply]
   );
 
-  // Reflect live focus session goal into header strip if thread doesn't pin a custom one
-  const effectiveActiveThread = useMemo(() => {
-    if (!activeThread) return activeThread;
-    const liveGoal =
-      (guardianSession?.isActive && guardianSession.endsAt > Date.now() && guardianSession.goal) ||
-      (focusSession?.isActive && !focusSession?.isBreak && focusSession.task) ||
-      undefined;
-    if (!activeThread.pinnedGoal && liveGoal) {
-      return { ...activeThread, pinnedGoal: liveGoal };
+  const liveSessionInfo = useMemo(() => {
+    const now = Date.now();
+    const isBreak = Boolean(
+      (guardianSession?.breakUntil && guardianSession.breakUntil > now) ||
+        (focusSession?.isActive &&
+          focusSession?.isBreak &&
+          (!focusSession.endTime || focusSession.endTime > now))
+    );
+    if (isBreak) return null;
+
+    if (guardianSession?.isActive && guardianSession.endsAt > now) {
+      return {
+        isActive: true,
+        goal: guardianSession.goal,
+        endsAt: guardianSession.endsAt,
+        strictMode: Boolean(guardianSession.strictMode ?? settings?.strictMode),
+      };
     }
-    return activeThread;
-  }, [activeThread, focusSession, guardianSession]);
+
+    if (
+      focusSession?.isActive &&
+      !focusSession?.isBreak &&
+      (!focusSession.endTime || focusSession.endTime > now)
+    ) {
+      const endsAt =
+        focusSession.endTime || now + Math.max(0, focusSession.remainingTime || 0) * 1000;
+      return {
+        isActive: true,
+        goal: (focusSession.task || '').trim() || 'Deep Work Focus',
+        endsAt,
+        strictMode: Boolean(focusSession.strictMode ?? settings?.strictMode),
+      };
+    }
+
+    return null;
+  }, [focusSession, guardianSession, settings?.strictMode]);
+
+  const extendActiveSession = useCallback(async (minutes: number = 10) => {
+    if (IS_EXTENSION) {
+      const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+        type: 'EXTEND_GUARDIAN_SESSION',
+        minutes,
+      });
+      if (res?.session) {
+        setGuardianSession(res.session);
+      }
+    } else {
+      const addMs = minutes * 60_000;
+      setGuardianSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              endsAt: Math.max(Date.now(), prev.endsAt) + addMs,
+              durationMinutes: prev.durationMinutes + minutes,
+            }
+          : null
+      );
+    }
+  }, []);
+
+  const updateActiveGoal = useCallback(
+    async (newGoal: string) => {
+      const cleaned = newGoal.trim().slice(0, 200);
+      if (!cleaned) return;
+      if (IS_EXTENSION) {
+        const res = await sendRuntimeMessageSafe<{ session?: GuardianGoalSession }>({
+          type: 'UPDATE_GUARDIAN_GOAL',
+          goal: cleaned,
+        });
+        if (res?.session) {
+          setGuardianSession(res.session);
+        }
+      } else {
+        setGuardianSession((prev) => (prev ? { ...prev, goal: cleaned } : null));
+        setFocusSession?.((prev: FocusSession) => ({ ...prev, task: cleaned }));
+      }
+    },
+    [setFocusSession]
+  );
+
+  const endActiveSession = useCallback(async () => {
+    if (liveSessionInfo?.strictMode) {
+      sendMessage('I need to end my focus session early.');
+      return;
+    }
+    if (IS_EXTENSION) {
+      await sendRuntimeMessageSafe({ type: 'END_GUARDIAN_SESSION' });
+    }
+    setGuardianSession((prev) =>
+      prev ? { ...prev, isActive: false, breakUntil: null } : null
+    );
+    if (focusSession?.isActive) {
+      await resetSession?.();
+    }
+  }, [focusSession?.isActive, liveSessionInfo?.strictMode, resetSession, sendMessage]);
 
   return {
     threads,
-    activeThread: effectiveActiveThread,
+    activeThread,
+    liveSessionInfo,
     isGenerating,
     sendMessage,
     stopGenerating,
@@ -1207,6 +1353,9 @@ export function useGuardianChat() {
     deleteThread,
     setMode,
     setPinnedGoal,
+    extendActiveSession,
+    updateActiveGoal,
+    endActiveSession,
     updateActionCardStatus,
     setMessageFeedback,
     regenerateLastReply,

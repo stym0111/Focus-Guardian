@@ -144,10 +144,10 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
       defaultCloudModel: 'gemini-2.5-flash-lite',
       defaultGenerationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 16,
+        maxOutputTokens: 32,
       },
-      defaultTimeoutMs: 12_000,
-      defaultOnDeviceTimeoutMs: 8_000,
+      defaultTimeoutMs: 8_000,
+      defaultOnDeviceTimeoutMs: 3_200,
       onDeviceTemperature: 0.1,
       onDeviceTopK: 3,
     },
@@ -162,8 +162,8 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
         temperature: 0.1,
         maxOutputTokens: 96,
       },
-      defaultTimeoutMs: 2_000,
-      defaultOnDeviceTimeoutMs: 2_000,
+      defaultTimeoutMs: 2_500,
+      defaultOnDeviceTimeoutMs: 2_200,
       onDeviceTemperature: 0.1,
       onDeviceTopK: 5,
     },
@@ -178,11 +178,91 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
         temperature: 0.4,
       },
       defaultTimeoutMs: 45_000,
+      defaultOnDeviceTimeoutMs: 5_200,
       onDeviceTemperature: 0.4,
       onDeviceTopK: 16,
     },
   ],
 ]);
+
+export type DevicePerformanceTier = 'fast' | 'standard' | 'low';
+
+/**
+ * Estimates the device's compute tier from standard browser hardware hints
+ * (`hardwareConcurrency` and `deviceMemory`) so on-device Nano timeouts
+ * scale smoothly between fast desktops and lower-end laptops.
+ */
+export function detectDevicePerformanceTier(): DevicePerformanceTier {
+  try {
+    const nav = typeof navigator !== 'undefined' ? (navigator as any) : undefined;
+    const cores = typeof nav?.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 0;
+    const memoryGb = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : 0;
+
+    if ((cores > 0 && cores <= 4) || (memoryGb > 0 && memoryGb <= 4)) {
+      return 'low';
+    }
+    if (cores >= 10 || memoryGb >= 16) {
+      return 'fast';
+    }
+  } catch {
+    // Ignore restricted navigator access
+  }
+  return 'standard';
+}
+
+function clampMs(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+/**
+ * Computes an adaptive on-device timeout for `prefer_on_device` mode using:
+ * 1. Measured warm prompt latency EMA (if available),
+ * 2. Cold vs. warm base-session state, and
+ * 3. Device hardware tier fallback.
+ */
+export function computeAdaptiveOnDeviceTimeoutMs(
+  role: AIRoleName,
+  options: {
+    isWarm: boolean;
+    emaLatencyMs?: number;
+    tier?: DevicePerformanceTier;
+  }
+): number {
+  const tier = options.tier ?? detectDevicePerformanceTier();
+
+  if (role === 'focus-decision') {
+    if (!options.isWarm) {
+      return tier === 'fast' ? 3_500 : tier === 'low' ? 6_500 : 4_800;
+    }
+    if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
+      return clampMs(options.emaLatencyMs * 2.2 + 800, 2_000, 6_000);
+    }
+    return tier === 'fast' ? 2_200 : tier === 'low' ? 4_200 : 3_000;
+  }
+
+  if (role === 'goal-validation') {
+    if (!options.isWarm) {
+      return tier === 'fast' ? 2_200 : tier === 'low' ? 3_500 : 2_800;
+    }
+    if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
+      return clampMs(options.emaLatencyMs * 2.0 + 600, 1_800, 3_500);
+    }
+    return tier === 'fast' ? 1_800 : tier === 'low' ? 2_800 : 2_200;
+  }
+
+  if (role === 'guardian-chat') {
+    if (!options.isWarm) {
+      return tier === 'fast' ? 4_500 : tier === 'low' ? 8_000 : 6_000;
+    }
+    if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
+      return clampMs(options.emaLatencyMs * 2.2 + 1_200, 3_500, 9_000);
+    }
+    return tier === 'fast' ? 4_000 : tier === 'low' ? 7_000 : 5_200;
+  }
+
+  const fallbackCfg = getAIRoleConfig(role);
+  return fallbackCfg.defaultOnDeviceTimeoutMs ?? fallbackCfg.defaultTimeoutMs;
+}
 
 export function registerAIRole(config: AIRoleConfig): void {
   roleRegistry.set(config.role, config);

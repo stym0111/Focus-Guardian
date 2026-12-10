@@ -1,5 +1,7 @@
 import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { dbService } from '../services/db';
+import { isDomainMatch } from '../lib/utils';
+import type { GuardianAppealContext, Settings, UsageRule } from '../types';
 import {
   createChatId,
   guardianAIService,
@@ -25,7 +27,6 @@ import type {
   ContextAttachment,
   GuardianMode,
 } from '../components/guardian/types';
-import type { GuardianAppealContext, Settings } from '../types';
 
 export interface GuardianChatTurnPayload {
   threadsSnapshot: ChatThread[];
@@ -119,14 +120,33 @@ async function buildBackgroundToolEnv(
   env: GuardianToolEnv;
   settings: Settings | null;
 }> {
-  const [sites, history, focusHistory, rules, dbSettings, guardianState] = await Promise.all([
-    dbService.getSites().catch(() => []),
-    dbService.getHistory().catch(() => []),
-    dbService.getFocusHistory().catch(() => []),
-    dbService.getRules().catch(() => []),
+  const [dbSettings, guardianState] = await Promise.all([
     dbService.getSettings().catch(() => null),
     getGuardianStorageState(),
   ]);
+
+  // Memoized lazy database loaders so casual/simple messages start instantly without scanning IDB
+  let sitesPromise: Promise<any[]> | null = null;
+  let historyPromise: Promise<any[]> | null = null;
+  let focusHistoryPromise: Promise<any[]> | null = null;
+  let rulesPromise: Promise<UsageRule[]> | null = null;
+
+  const getSitesLazy = () => {
+    if (!sitesPromise) sitesPromise = dbService.getSites().catch(() => []);
+    return sitesPromise;
+  };
+  const getHistoryLazy = () => {
+    if (!historyPromise) historyPromise = dbService.getHistory().catch(() => []);
+    return historyPromise;
+  };
+  const getFocusHistoryLazy = () => {
+    if (!focusHistoryPromise) focusHistoryPromise = dbService.getFocusHistory().catch(() => []);
+    return focusHistoryPromise;
+  };
+  const getRulesLazy = () => {
+    if (!rulesPromise) rulesPromise = dbService.getRules().catch(() => []);
+    return rulesPromise;
+  };
 
   const mergedSettings = (
     dbSettings || guardianState.settings
@@ -145,10 +165,14 @@ async function buildBackgroundToolEnv(
 
   const env: GuardianToolEnv = {
     mode,
-    sites,
-    history,
-    focusHistory,
-    rules,
+    sites: [],
+    history: [],
+    focusHistory: [],
+    rules: [],
+    getSites: getSitesLazy,
+    getHistory: getHistoryLazy,
+    getFocusHistory: getFocusHistoryLazy,
+    getRules: getRulesLazy,
     settings: mergedSettings,
     focusSession: guardianState.focusSession,
     guardianSession: activeSession ?? guardianState.session,
@@ -199,6 +223,141 @@ async function buildBackgroundToolEnv(
       if (res && res.ok === false) {
         throw new Error(res.error || 'Could not apply site override.');
       }
+    },
+    onManageSiteRule: async ({ operation, target, dailyLimitMinutes }) => {
+      const rules = await dbService.getRules().catch(() => []);
+      const sites = await dbService.getSites().catch(() => []);
+      const normalizedTarget = target.toLowerCase();
+
+      if (operation === 'block') {
+        let quickBlocks = rules.find((r) => r.id === 'quick-blocks');
+        if (!quickBlocks) {
+          quickBlocks = {
+            id: 'quick-blocks',
+            name: 'Quick Blocks',
+            isEnabled: true,
+            websites: [],
+            isSystem: true,
+            methods: { blockNow: true },
+            behavior: { showOverlay: true },
+            sharedPool: false,
+          };
+        }
+        const alreadyListed = quickBlocks.websites.some((w) => isDomainMatch(w, normalizedTarget));
+        const nextWebsites = alreadyListed
+          ? quickBlocks.websites
+          : [...quickBlocks.websites, normalizedTarget];
+        await dbService.saveRule({
+          ...quickBlocks,
+          isEnabled: true,
+          methods: { ...(quickBlocks.methods || {}), blockNow: true },
+          websites: nextWebsites,
+        });
+        rulesPromise = null;
+        return { ok: true, message: `Added ${normalizedTarget} to permanent blocklist.` };
+      }
+
+      if (operation === 'unblock') {
+        let changed = false;
+        for (const r of rules) {
+          if (!r.isEnabled || !r.methods?.blockNow) continue;
+          const remaining = r.websites.filter(
+            (w) => !isDomainMatch(w, normalizedTarget) && !isDomainMatch(normalizedTarget, w)
+          );
+          if (remaining.length !== r.websites.length) {
+            changed = true;
+            if (remaining.length === 0 && !r.isSystem) {
+              await dbService.deleteRule(r.id);
+            } else {
+              await dbService.saveRule({ ...r, websites: remaining });
+            }
+          }
+        }
+        const sitePatches = sites
+          .filter((s) => s.isPermanentlyBlocked && isDomainMatch(normalizedTarget, s.domain))
+          .map((s) => ({ id: s.id, patches: { isPermanentlyBlocked: false } }));
+        if (sitePatches.length > 0) {
+          changed = true;
+          await dbService.patchSites(sitePatches);
+        }
+        rulesPromise = null;
+        sitesPromise = null;
+        return {
+          ok: true,
+          message: changed
+            ? `Removed permanent block for ${normalizedTarget}.`
+            : `${normalizedTarget} had no permanent block rule.`,
+        };
+      }
+
+      if (operation === 'set_daily_limit') {
+        const limitSec = Math.max(60, Math.round((dailyLimitMinutes || 30) * 60));
+        const ruleId = `guardian-limit-${normalizedTarget}`;
+        const existing = rules.find((r) => r.id === ruleId);
+        const dailyLimits: { [key: number]: number | null } = {
+          0: limitSec,
+          1: limitSec,
+          2: limitSec,
+          3: limitSec,
+          4: limitSec,
+          5: limitSec,
+          6: limitSec,
+        };
+        const nextRule: UsageRule = existing
+          ? {
+              ...existing,
+              isEnabled: true,
+              websites: [normalizedTarget],
+              methods: { ...(existing.methods || {}), dailyLimits },
+            }
+          : {
+              id: ruleId,
+              name: `Daily Limit: ${normalizedTarget}`,
+              isEnabled: true,
+              websites: [normalizedTarget],
+              methods: { dailyLimits },
+              behavior: { showOverlay: true },
+              sharedPool: false,
+            };
+        await dbService.saveRule(nextRule);
+        rulesPromise = null;
+        return {
+          ok: true,
+          message: `Set daily limit of ${dailyLimitMinutes} minutes for ${normalizedTarget}.`,
+        };
+      }
+
+      // remove_daily_limit
+      let removed = false;
+      for (const r of rules) {
+        if (!r.methods?.dailyLimits) continue;
+        const remaining = r.websites.filter(
+          (w) => !isDomainMatch(w, normalizedTarget) && !isDomainMatch(normalizedTarget, w)
+        );
+        if (remaining.length !== r.websites.length) {
+          removed = true;
+          if (remaining.length === 0 && !r.isSystem) {
+            await dbService.deleteRule(r.id);
+          } else {
+            await dbService.saveRule({ ...r, websites: remaining });
+          }
+        }
+      }
+      const limitSitePatches = sites
+        .filter((s) => s.dailyLimit !== null && isDomainMatch(normalizedTarget, s.domain))
+        .map((s) => ({ id: s.id, patches: { dailyLimit: null } }));
+      if (limitSitePatches.length > 0) {
+        removed = true;
+        await dbService.patchSites(limitSitePatches);
+      }
+      rulesPromise = null;
+      sitesPromise = null;
+      return {
+        ok: true,
+        message: removed
+          ? `Removed daily limit for ${normalizedTarget}.`
+          : `${normalizedTarget} had no daily limit set.`,
+      };
     },
     onResolveAppeal: async () => {
       if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -271,6 +430,16 @@ export async function startGuardianChatTurnInBackground(
       inferenceMode: settings?.aiInferenceMode,
       cloudModel: settings?.aiCloudModel,
       signal: controller.signal,
+      onToolStatus: (statusText) => {
+        if (controller.signal.aborted) return;
+        emitChatEventSafe({
+          type: 'GUARDIAN_CHAT_STREAM_UPDATE',
+          threadId,
+          messageId: assistantMessageId,
+          content: latestStreamedText,
+          toolStatus: statusText,
+        });
+      },
       onTextUpdate: (visibleText) => {
         if (controller.signal.aborted) return;
         latestStreamedText = visibleText;
@@ -459,7 +628,10 @@ export async function confirmGuardianActionInBackground(payload: {
               ...m,
               actionCard: {
                 ...m.actionCard,
-                status: execResult.ok ? ('applied' as const) : ('dismissed' as const),
+                status: execResult.ok ? ('applied' as const) : ('failed' as const),
+                errorMessage: execResult.ok
+                  ? undefined
+                  : execResult.error || 'Could not apply that change.',
               },
             }
           : m
@@ -474,6 +646,7 @@ export async function confirmGuardianActionInBackground(payload: {
     threadId: payload.threadId,
     messageId: payload.messageId,
     ok: execResult.ok,
+    error: execResult.error,
     followUpMessage,
   });
 

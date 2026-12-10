@@ -4,6 +4,7 @@ import { usageStatsTools } from './tools/usageStatsTools';
 import { settingsTools } from './tools/settingsTools';
 import { appealTools } from './tools/appealTools';
 import { tabTools } from './tools/tabTools';
+import { rulesTools } from './tools/rulesTools';
 import type { GuardianIntentCategory, GuardianToolSpec } from './types';
 
 const ALL_GUARDIAN_TOOLS: GuardianToolSpec[] = [
@@ -12,6 +13,7 @@ const ALL_GUARDIAN_TOOLS: GuardianToolSpec[] = [
   ...settingsTools,
   ...appealTools,
   ...tabTools,
+  ...rulesTools,
 ];
 
 const TOOL_MAP = new Map<string, GuardianToolSpec>(
