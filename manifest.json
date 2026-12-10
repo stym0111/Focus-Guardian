@@ -5,6 +5,7 @@
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "incognito": "spanning",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzRTMjNq3XQaGX+GGiHvFeuyyZyNHtzPl99hOztwTqSD7Blk5vm1tLbpUrV924bxVP6yQMrt8RBYDu+R2b4+0VKtPIU5gmaDr3lUG0BnSWgkmAkS5GoZEZVp/usWyVVCxeo1h8d5tiF09cNhT53LRmRtfNNalPkT3kPM/BOudcGdFsDLqk+wF8gAMYyU8J7XnQ8nqd23pQ4RVU5vvCes4JubFkmQyp1SLtzWM3STFD82AaQOIQtAJL4VyHclFRR720/ZUo0uXvx1RwcFJ6xho8oG1czDxk0Gft4vp0nGqykrBjoxYGHfs1QyT9HcbR/eOL4+hpwuzuZ+oxa7qr0hnQIDAQAB",
   "permissions": [
     "sidePanel",
     "storage",
@@ -40,8 +41,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start"
     }
   ],
@@ -52,8 +57,12 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["icons/icon128.png"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "icons/icon128.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }
