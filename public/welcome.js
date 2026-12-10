@@ -3,14 +3,31 @@
 
   const step1 = document.getElementById('step-1');
   const step2 = document.getElementById('step-2');
+  const step3 = document.getElementById('step-3');
   const stepComplete = document.getElementById('step-complete');
 
   const backBtn = document.getElementById('back-btn');
   const stepSeg1 = document.getElementById('step-seg-1');
   const stepSeg2 = document.getElementById('step-seg-2');
+  const stepSeg3 = document.getElementById('step-seg-3');
   const stepCounter = document.getElementById('step-counter');
 
   const armBtn = document.getElementById('arm-btn');
+  const safeguardsContinueBtn = document.getElementById('safeguards-continue-btn');
+
+  // Step 2: Safeguards controls
+  const grayscaleCard = document.getElementById('grayscale-card');
+  const grayscaleToggle = document.getElementById('grayscale-mode-toggle');
+  const askEveryTimeCard = document.getElementById('ask-everytime-card');
+  const askEveryTimeToggle = document.getElementById('ask-everytime-toggle');
+  const incognitoCard = document.getElementById('incognito-card');
+  const incognitoToggle = document.getElementById('incognito-mode-toggle');
+  const incognitoStatusPill = document.getElementById('incognito-status-pill');
+  const uninstallCard = document.getElementById('uninstall-card');
+  const uninstallToggle = document.getElementById('uninstall-protection-toggle');
+  const uninstallStatusPill = document.getElementById('uninstall-status-pill');
+
+  // Step 3: Commitment form
   const form = document.getElementById('commitment-form');
   const goalInput = document.getElementById('goal-input');
   const textareaShell = document.getElementById('textarea-shell');
@@ -36,6 +53,10 @@
 
   const state = {
     currentStep: 1,
+    grayscaleMode: false,
+    askEveryTime: true,
+    isIncognitoAllowed: false,
+    isAdminInstalled: false,
     durationMode: '45',
     customMinutes: 90,
     strictMode: false,
@@ -50,6 +71,127 @@
       if (wrapper) wrapper.classList.add('has-fallback');
     });
   });
+
+  function sendRuntimeMessage(payload) {
+    return new Promise((resolve) => {
+      if (
+        typeof chrome === 'undefined' ||
+        !chrome.runtime ||
+        typeof chrome.runtime.sendMessage !== 'function'
+      ) {
+        resolve({ ok: true, previewOnly: true });
+        return;
+      }
+      try {
+        chrome.runtime.sendMessage(payload, (response) => {
+          if (chrome.runtime?.lastError) {
+            resolve(null);
+            return;
+          }
+          resolve(response || null);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  function updateSafeguardsUI() {
+    if (grayscaleToggle && grayscaleCard) {
+      grayscaleToggle.setAttribute('aria-checked', String(state.grayscaleMode));
+      grayscaleCard.classList.toggle('is-enabled', state.grayscaleMode);
+    }
+
+    if (askEveryTimeToggle && askEveryTimeCard) {
+      askEveryTimeToggle.setAttribute('aria-checked', String(state.askEveryTime));
+      askEveryTimeCard.classList.toggle('is-enabled', state.askEveryTime);
+    }
+
+    if (incognitoToggle && incognitoCard) {
+      incognitoToggle.setAttribute('aria-checked', String(state.isIncognitoAllowed));
+      incognitoCard.classList.toggle('is-enabled', state.isIncognitoAllowed);
+    }
+    if (incognitoStatusPill) {
+      incognitoStatusPill.textContent = state.isIncognitoAllowed ? 'Allowed' : 'Off';
+    }
+
+    if (uninstallToggle && uninstallCard) {
+      uninstallToggle.setAttribute('aria-checked', String(state.isAdminInstalled));
+      uninstallCard.classList.toggle('is-enabled', state.isAdminInstalled);
+    }
+    if (uninstallStatusPill) {
+      uninstallStatusPill.textContent = state.isAdminInstalled ? 'Active' : 'Off';
+    }
+  }
+
+  function persistSafeguardSettings() {
+    return sendRuntimeMessage({
+      type: 'UPDATE_WELCOME_SETTINGS',
+      patches: {
+        grayscaleMode: state.grayscaleMode,
+        askEveryTime: state.askEveryTime,
+      },
+    });
+  }
+
+  function refreshExternalSafeguardStates() {
+    if (typeof chrome !== 'undefined' && chrome.extension?.isAllowedIncognitoAccess) {
+      chrome.extension.isAllowedIncognitoAccess((allowed) => {
+        state.isIncognitoAllowed = Boolean(allowed);
+        updateSafeguardsUI();
+      });
+    }
+    if (typeof chrome !== 'undefined' && chrome.management?.getSelf) {
+      chrome.management.getSelf((info) => {
+        state.isAdminInstalled = Boolean(info && info.installType === 'admin');
+        updateSafeguardsUI();
+      });
+    }
+  }
+
+  async function hydrateSavedSafeguards() {
+    const res = await sendRuntimeMessage({ type: 'GET_WELCOME_SETTINGS' });
+    if (res && res.settings) {
+      if (typeof res.settings.grayscaleMode === 'boolean') {
+        state.grayscaleMode = res.settings.grayscaleMode;
+      }
+      if (typeof res.settings.askEveryTime === 'boolean') {
+        state.askEveryTime = res.settings.askEveryTime;
+      }
+      updateSafeguardsUI();
+    }
+    refreshExternalSafeguardStates();
+  }
+
+  function handleIncognitoToggle() {
+    const next = !state.isIncognitoAllowed;
+    const extensionId = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined;
+    if (!extensionId || typeof chrome === 'undefined' || !chrome.tabs?.create) {
+      window.alert('Incognito permissions can only be configured inside the Chrome extension.');
+      return;
+    }
+
+    const url = `chrome://extensions/?id=${extensionId}`;
+    const guidance = next
+      ? 'On the next page, find "Allow in Incognito" option and enable it.'
+      : 'On the next page, find "Allow in Incognito" option and disable it.';
+
+    window.alert(guidance);
+    chrome.tabs.create({ url });
+  }
+
+  function openUninstallProtection() {
+    const url =
+      typeof chrome !== 'undefined' && chrome.runtime?.getURL
+        ? chrome.runtime.getURL('uninstall-protection.html')
+        : '/uninstall-protection.html';
+
+    if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+      chrome.tabs.create({ url });
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
 
   function getSelectedMinutes() {
     if (state.durationMode === 'custom') {
@@ -97,10 +239,12 @@
     const panels = [
       { id: 1, el: step1 },
       { id: 2, el: step2 },
-      { id: 3, el: stepComplete },
+      { id: 3, el: step3 },
+      { id: 4, el: stepComplete },
     ];
 
     panels.forEach(({ id, el }) => {
+      if (!el) return;
       if (id === targetStep) {
         el.hidden = false;
         requestAnimationFrame(() => {
@@ -112,23 +256,34 @@
       }
     });
 
-    // Update top header indicator
-    backBtn.classList.toggle('is-hidden', targetStep !== 2);
+    backBtn.classList.toggle('is-hidden', targetStep !== 2 && targetStep !== 3);
 
     if (targetStep === 1) {
+      backBtn.setAttribute('aria-label', 'Go back');
       stepSeg1.className = 'step-segment is-active';
       stepSeg2.className = 'step-segment';
-      stepCounter.textContent = 'Step 1 of 2';
+      stepSeg3.className = 'step-segment';
+      stepCounter.textContent = 'Step 1 of 3';
     } else if (targetStep === 2) {
+      backBtn.setAttribute('aria-label', 'Go back to introduction');
       stepSeg1.className = 'step-segment is-done';
       stepSeg2.className = 'step-segment is-active';
-      stepCounter.textContent = 'Step 2 of 2';
+      stepSeg3.className = 'step-segment';
+      stepCounter.textContent = 'Step 2 of 3';
+      refreshExternalSafeguardStates();
+    } else if (targetStep === 3) {
+      backBtn.setAttribute('aria-label', 'Go back to safeguards');
+      stepSeg1.className = 'step-segment is-done';
+      stepSeg2.className = 'step-segment is-done';
+      stepSeg3.className = 'step-segment is-active';
+      stepCounter.textContent = 'Step 3 of 3';
       window.setTimeout(() => {
         goalInput.focus();
       }, 120);
     } else {
       stepSeg1.className = 'step-segment is-done';
       stepSeg2.className = 'step-segment is-done';
+      stepSeg3.className = 'step-segment is-done';
       stepCounter.textContent = 'Ready';
     }
   }
@@ -139,15 +294,63 @@
     goalInput.style.height = `${Math.min(Math.max(goalInput.scrollHeight, 76), 180)}px`;
   }
 
-  // Event listeners
+  // Step 1 -> Step 2
   armBtn.addEventListener('click', () => {
     setStep(2);
   });
 
+  // Back button navigation
   backBtn.addEventListener('click', () => {
-    setStep(1);
+    if (state.currentStep === 3) {
+      setStep(2);
+    } else if (state.currentStep === 2) {
+      setStep(1);
+    }
   });
 
+  // Step 2: Safeguard toggles
+  function bindToggleCard(card, toggle, handler) {
+    if (!card || !toggle) return;
+    toggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      handler();
+    });
+    card.addEventListener('click', (event) => {
+      if (event.target === toggle || toggle.contains(event.target)) return;
+      handler();
+    });
+  }
+
+  bindToggleCard(grayscaleCard, grayscaleToggle, () => {
+    state.grayscaleMode = !state.grayscaleMode;
+    updateSafeguardsUI();
+    void persistSafeguardSettings();
+  });
+
+  bindToggleCard(askEveryTimeCard, askEveryTimeToggle, () => {
+    state.askEveryTime = !state.askEveryTime;
+    updateSafeguardsUI();
+    void persistSafeguardSettings();
+  });
+
+  bindToggleCard(incognitoCard, incognitoToggle, handleIncognitoToggle);
+  bindToggleCard(uninstallCard, uninstallToggle, openUninstallProtection);
+
+  window.addEventListener('focus', refreshExternalSafeguardStates);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      refreshExternalSafeguardStates();
+    }
+  });
+
+  if (safeguardsContinueBtn) {
+    safeguardsContinueBtn.addEventListener('click', async () => {
+      await persistSafeguardSettings();
+      setStep(3);
+    });
+  }
+
+  // Step 3: Goal & Focus Session
   goalInput.addEventListener('input', () => {
     resizeGoalInput();
     if (goalInput.value.trim().length > 0) {
@@ -311,7 +514,7 @@
         ? 'Strict Mode enabled'
         : 'Balanced protection';
 
-      setStep(3);
+      setStep(4);
     } catch (err) {
       goalError.textContent =
         err instanceof Error && err.message
@@ -330,10 +533,12 @@
 
   editCommitmentBtn.addEventListener('click', () => {
     setSubmitting(false);
-    setStep(2);
+    setStep(3);
   });
 
   // Initial sync
+  updateSafeguardsUI();
   updateDurationUI();
   updateStrictUI();
+  void hydrateSavedSafeguards();
 })();

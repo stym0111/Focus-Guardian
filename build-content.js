@@ -30,6 +30,7 @@ async function buildContentScripts() {
     celebration: path.resolve('src/content/entries/celebrationEntry.ts'),
     blockscreen: path.resolve('src/content/entries/blockscreenEntry.ts'),
     manualRules: path.resolve('src/content/entries/manualRulesEntry.ts'),
+    askEveryTime: path.resolve('src/content/entries/askEveryTimeEntry.ts'),
   };
 
   await esbuild.build({

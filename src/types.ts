@@ -164,6 +164,8 @@ export interface Settings {
   autoStartFocus?: boolean;
   voiceVolume?: number;
   stayInControl?: boolean;
+  grayscaleMode?: boolean;
+  askEveryTime?: boolean;
   aiInferenceMode?: 'prefer_on_device' | 'only_on_device' | 'prefer_in_cloud' | 'only_in_cloud';
   aiCloudModel?: 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
 }

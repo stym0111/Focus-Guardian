@@ -8,7 +8,8 @@ export type OverlayBundleName =
   | 'completionCard'
   | 'celebration'
   | 'blockscreen'
-  | 'manualRules';
+  | 'manualRules'
+  | 'askEveryTime';
 
 export interface ShadowBridge {
   getShadowRoot: () => ShadowRoot;
@@ -58,6 +59,11 @@ export interface OverlaysBridge {
     options?: { defaultStrictMode?: boolean }
   ) => void;
   hideCelebrationOverlay?: () => void;
+  showAskEveryTimeOverlay?: (options: {
+    domain: string;
+    onCommitted?: (result: { unlimited?: boolean; expiresAt?: number | null }) => void;
+  }) => void;
+  hideAskEveryTimeOverlay?: () => void;
 }
 
 export interface ContentRuntimeHooks {

@@ -61,6 +61,7 @@ const OVERLAY_BUNDLE_FILES: Record<OverlayBundleName, string> = {
   celebration: 'overlays/celebration.js',
   blockscreen: 'overlays/blockscreen.js',
   manualRules: 'overlays/manualRules.js',
+  askEveryTime: 'overlays/askEveryTime.js',
 };
 
 function nextTabSeq(tabId: number, urlKey: string): number {

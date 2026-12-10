@@ -3,8 +3,9 @@ import { TrackedSite, TimelineSegment } from './types';
 import { submitAnonymousDailyUsage, auth, db, FIREBASE_ENABLED } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { DOMAINS, ALARMS, STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
+import { DOMAINS, ALARMS, STORAGE_KEYS, SESSION_STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
 import { isDomainMatch, getDomainFromUrl, isScheduleActiveNow, DEFAULT_SHORT_VIDEO_PATTERNS, matchUrlAgainstPattern, normalizeRedirectUrl } from './lib/utils';
+import { isCommonlyDistractingSite } from './lib/distractingSites';
 import { isTargetHostUnlocked } from './lib/password';
 import { isUrlMatch } from './lib/matcher';
 import { generatePremiumSignature, generateSyncChecksum } from './lib/premiumSecurity';
@@ -42,7 +43,127 @@ import {
   stopGuardianChatTurnInBackground,
 } from './background/guardianChatRunner';
 import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
-import type { GuardianGoalSession } from './types';
+import type { GuardianGoalSession, Settings } from './types';
+
+const ASK_EVERYTIME_CLOSE_PREFIX = 'ask-everytime-close::';
+
+interface AskEveryTimeTabRecord {
+  domain: string;
+  expiresAt: number | null;
+  unlimited: boolean;
+}
+
+let fallbackAskEveryTimeTabs: Record<string, AskEveryTimeTabRecord> = {};
+
+async function getAskEveryTimeTabsMap(): Promise<Record<string, AskEveryTimeTabRecord>> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.session?.get) {
+    try {
+      const res = await chrome.storage.session.get([SESSION_STORAGE_KEYS.ASK_EVERYTIME_TABS]);
+      const stored = res?.[SESSION_STORAGE_KEYS.ASK_EVERYTIME_TABS];
+      if (stored && typeof stored === 'object') {
+        fallbackAskEveryTimeTabs = stored as Record<string, AskEveryTimeTabRecord>;
+        return fallbackAskEveryTimeTabs;
+      }
+    } catch {
+      // Ignore session storage errors
+    }
+  }
+  return fallbackAskEveryTimeTabs;
+}
+
+async function saveAskEveryTimeTabsMap(map: Record<string, AskEveryTimeTabRecord>): Promise<void> {
+  fallbackAskEveryTimeTabs = map;
+  if (typeof chrome !== 'undefined' && chrome.storage?.session?.set) {
+    try {
+      await chrome.storage.session.set({
+        [SESSION_STORAGE_KEYS.ASK_EVERYTIME_TABS]: map,
+      });
+    } catch {
+      // Ignore session storage errors
+    }
+  }
+}
+
+async function clearAskEveryTimeForTab(tabId: number): Promise<void> {
+  const key = String(tabId);
+  const map = await getAskEveryTimeTabsMap();
+  if (map[key]) {
+    const next = { ...map };
+    delete next[key];
+    await saveAskEveryTimeTabsMap(next);
+  }
+  if (typeof chrome !== 'undefined' && chrome.alarms?.clear) {
+    await chrome.alarms.clear(`${ASK_EVERYTIME_CLOSE_PREFIX}${tabId}`).catch(() => {});
+  }
+}
+
+async function isDomainBlockedByActiveRulesOrFocus(domain: string, url: string, tabId?: number): Promise<boolean> {
+  try {
+    const [storageRes, rules, sites] = await Promise.all([
+      chrome.storage.local.get([
+        STORAGE_KEYS.BLOCKED_BY_OVERLAY,
+        STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED,
+        STORAGE_KEYS.FOCUS_ALLOWED_SITES,
+        STORAGE_KEYS.FOCUS_SESSION,
+        STORAGE_KEYS.GUARDIAN_SESSION,
+        STORAGE_KEYS.TEMPORARY_UNBLOCKS,
+        'isFocusModeActive',
+        'tabUnlockedHosts',
+      ]),
+      getCachedRules(),
+      getCachedSites(),
+    ]);
+
+    const isFocusActive = Boolean(
+      storageRes.isFocusModeActive ||
+        (storageRes[STORAGE_KEYS.FOCUS_SESSION] as any)?.isActive ||
+        (storageRes[STORAGE_KEYS.GUARDIAN_SESSION] as any)?.isActive
+    );
+    const isStrictFocus = Boolean(storageRes[STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED]);
+    const allowedSites = (storageRes[STORAGE_KEYS.FOCUS_ALLOWED_SITES] as string[]) || [];
+    if (isFocusActive && isStrictFocus && !allowedSites.some((s) => isDomainMatch(s, domain))) {
+      return true;
+    }
+
+    if (tabId !== undefined) {
+      const tabUnlockedHosts = (storageRes.tabUnlockedHosts as Record<string, string[]>) || {};
+      const hosts = tabUnlockedHosts[tabId] || [];
+      if (hosts.some((h) => isTargetHostUnlocked(h, domain))) {
+        return false;
+      }
+    }
+
+    const blockedByOverlay = (storageRes[STORAGE_KEYS.BLOCKED_BY_OVERLAY] as string[]) || [];
+    if (blockedByOverlay.some((d) => isDomainMatch(d, domain))) {
+      return true;
+    }
+
+    const activeRulesForDomain = (rules || []).filter(
+      (r: any) => r.isEnabled && Array.isArray(r.websites) && r.websites.some((w: string) => isDomainMatch(w, domain))
+    );
+    if (activeRulesForDomain.some((r: any) => r.methods?.blockNow || r.methods?.challengeGate || r.methods?.manualSessionTimer)) {
+      const isUrlExcepted = activeRulesForDomain.some((r: any) =>
+        r.exceptions &&
+        Object.keys(r.exceptions).some((domainKey) =>
+          isDomainMatch(domainKey, domain) &&
+          r.exceptions[domainKey].some((e: string) => {
+            const match = e.match(/^(.*?)\s*\((.*?)\)$/);
+            return isUrlMatch(match ? match[1].trim() : e, url);
+          })
+        )
+      );
+      if (!isUrlExcepted) return true;
+    }
+
+    const matchingSite = (sites || []).find((s: any) => isDomainMatch(s.domain, domain));
+    if (matchingSite?.isPermanentlyBlocked) {
+      return true;
+    }
+  } catch {
+    // Ignore evaluation errors
+  }
+  return false;
+}
 
 // Listen for notification button clicks
 if (typeof chrome !== 'undefined' && chrome.notifications) {
@@ -326,6 +447,14 @@ async function initializeExtension() {
 
     await checkDayChange();
     await updateBlockingRules();
+
+    try {
+      const initialSettings = await dbService.getSettings();
+      cachedSettings = initialSettings;
+      await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: initialSettings });
+    } catch {
+      // Ignore settings sync errors on startup
+    }
 
     // Load liveUsageMap with the database values
     await loadLiveUsageMap();
@@ -988,6 +1117,12 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
     const currentUrl = changeInfo.url || tab.url;
     if (changeInfo.url) {
       handleTabNavigatedForGuardian(tabId, changeInfo.url);
+      const nextDomain = getDomainFromUrl(changeInfo.url);
+      const askMap = await getAskEveryTimeTabsMap();
+      const existingRecord = askMap[String(tabId)];
+      if (existingRecord && (!nextDomain || !isDomainMatch(existingRecord.domain, nextDomain))) {
+        await clearAskEveryTimeForTab(tabId);
+      }
       chrome.tabs.sendMessage(tabId, { type: 'URL_CHANGED', url: changeInfo.url }).catch(() => { });
     }
     if (currentUrl) {
@@ -1027,6 +1162,7 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
 
   chrome.tabs.onRemoved.addListener(async (tabId) => {
     handleTabClosedForGuardian(tabId);
+    await clearAskEveryTimeForTab(tabId);
     if (chrome.storage) {
       try {
         chrome.storage.local.get(['tabUnlockedHosts'], (result) => {
@@ -1212,6 +1348,28 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
           }
         } catch (e) {
           // ignore
+        }
+      }
+    }
+
+    if (alarm.name.startsWith(ASK_EVERYTIME_CLOSE_PREFIX)) {
+      const targetTabId = parseInt(alarm.name.slice(ASK_EVERYTIME_CLOSE_PREFIX.length), 10);
+      if (!isNaN(targetTabId)) {
+        const askMap = await getAskEveryTimeTabsMap();
+        const record = askMap[String(targetTabId)];
+        if (record && !record.unlimited && record.expiresAt && Date.now() >= record.expiresAt - 1000) {
+          try {
+            const tab = await chrome.tabs.get(targetTabId);
+            const currentDomain = tab?.url ? getDomainFromUrl(tab.url) : null;
+            if (currentDomain && (isDomainMatch(record.domain, currentDomain) || isDomainMatch(currentDomain, record.domain))) {
+              await clearAskEveryTimeForTab(targetTabId);
+              await chrome.tabs.remove(targetTabId).catch(() => {});
+            } else {
+              await clearAskEveryTimeForTab(targetTabId);
+            }
+          } catch {
+            await clearAskEveryTimeForTab(targetTabId);
+          }
         }
       }
     }
@@ -2406,6 +2564,183 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
 // --- Message Handling ---
 if (typeof chrome !== 'undefined' && chrome.runtime) {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === 'GET_WELCOME_SETTINGS') {
+      dbService
+        .getSettings()
+        .then((settings) => {
+          cachedSettings = settings;
+          if (sendResponse) sendResponse({ ok: true, settings });
+        })
+        .catch(() => {
+          if (sendResponse) sendResponse({ ok: false });
+        });
+      return true;
+    }
+
+    if (message.type === 'UPDATE_WELCOME_SETTINGS' && message.patches) {
+      dbService
+        .getSettings()
+        .then(async (current) => {
+          const next: Settings = { ...current, ...(message.patches as Partial<Settings>) };
+          await dbService.saveSettings(next);
+          cachedSettings = next;
+          if (chrome.storage?.local) {
+            await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: next });
+          }
+          if (sendResponse) sendResponse({ ok: true, settings: next });
+        })
+        .catch(() => {
+          if (sendResponse) sendResponse({ ok: false });
+        });
+      return true;
+    }
+
+    if (message.type === 'CHECK_SITE_POLICIES' && message.url) {
+      const tabId = sender?.tab?.id;
+      const domain = String(message.domain || getDomainFromUrl(message.url) || '');
+      (async () => {
+        if (!domain || !isEligibleWebUrl(message.url)) {
+          return {
+            ok: true,
+            isDistracting: false,
+            grayscale: false,
+            shouldAskEveryTime: false,
+            activeAllowance: null,
+          };
+        }
+
+        const [categoryIndex, settings, askMap, blockedByRule] = await Promise.all([
+          dbService.getCategory(domain).catch(() => undefined),
+          dbService.getSettings(),
+          getAskEveryTimeTabsMap(),
+          isDomainBlockedByActiveRulesOrFocus(domain, message.url, tabId),
+        ]);
+        cachedSettings = settings;
+
+        const isDistracting = isCommonlyDistractingSite(domain, categoryIndex, message.url);
+        const grayscale = isDistracting && Boolean(settings.grayscaleMode);
+        const askEveryTimeEnabled = settings.askEveryTime !== false;
+
+        let shouldAskEveryTime = false;
+        let activeAllowance: AskEveryTimeTabRecord | null = null;
+
+        if (isDistracting && askEveryTimeEnabled && !blockedByRule && tabId !== undefined) {
+          const existing = askMap[String(tabId)];
+          const sameDomain =
+            existing &&
+            (isDomainMatch(existing.domain, domain) || isDomainMatch(domain, existing.domain));
+
+          if (sameDomain && existing.unlimited) {
+            activeAllowance = existing;
+            shouldAskEveryTime = false;
+          } else if (sameDomain && existing.expiresAt && existing.expiresAt > Date.now()) {
+            activeAllowance = existing;
+            shouldAskEveryTime = false;
+          } else {
+            if (existing) {
+              await clearAskEveryTimeForTab(tabId);
+            }
+            shouldAskEveryTime = true;
+          }
+        }
+
+        return {
+          ok: true,
+          isDistracting,
+          grayscale,
+          shouldAskEveryTime,
+          activeAllowance,
+        };
+      })()
+        .then((res) => {
+          if (sendResponse) sendResponse(res);
+        })
+        .catch(() => {
+          if (sendResponse) {
+            sendResponse({
+              ok: false,
+              isDistracting: false,
+              grayscale: false,
+              shouldAskEveryTime: false,
+              activeAllowance: null,
+            });
+          }
+        });
+      return true;
+    }
+
+    if (message.type === 'ASK_EVERYTIME_SET_LIMIT' && message.domain) {
+      const tabId = sender?.tab?.id;
+      const domain = String(message.domain);
+      const unlimited = Boolean(message.unlimited);
+      (async () => {
+        if (tabId === undefined) {
+          return { ok: true, unlimited, expiresAt: null };
+        }
+        const map = await getAskEveryTimeTabsMap();
+        if (unlimited) {
+          const record: AskEveryTimeTabRecord = { domain, unlimited: true, expiresAt: null };
+          await saveAskEveryTimeTabsMap({ ...map, [String(tabId)]: record });
+          if (chrome.alarms?.clear) {
+            await chrome.alarms.clear(`${ASK_EVERYTIME_CLOSE_PREFIX}${tabId}`).catch(() => {});
+          }
+          return { ok: true, unlimited: true, expiresAt: null };
+        }
+
+        const rawSec = Number(message.durationSeconds) || 300;
+        const clampedSec = Math.max(10, Math.min(8 * 3600, Math.round(rawSec)));
+        const expiresAt = Date.now() + clampedSec * 1000;
+        const record: AskEveryTimeTabRecord = { domain, unlimited: false, expiresAt };
+        await saveAskEveryTimeTabsMap({ ...map, [String(tabId)]: record });
+        if (chrome.alarms?.create) {
+          await chrome.alarms.clear(`${ASK_EVERYTIME_CLOSE_PREFIX}${tabId}`).catch(() => {});
+          chrome.alarms.create(`${ASK_EVERYTIME_CLOSE_PREFIX}${tabId}`, { when: expiresAt });
+        }
+        return { ok: true, unlimited: false, expiresAt };
+      })().then((res) => {
+        if (sendResponse) sendResponse(res);
+      });
+      return true;
+    }
+
+    if (message.type === 'ASK_EVERYTIME_TIMER_EXPIRED') {
+      const tabId = sender?.tab?.id;
+      (async () => {
+        if (tabId === undefined) return;
+        const askMap = await getAskEveryTimeTabsMap();
+        const record = askMap[String(tabId)];
+        if (!record || record.unlimited || !record.expiresAt || Date.now() < record.expiresAt - 1000) {
+          return;
+        }
+        try {
+          const tab = await chrome.tabs.get(tabId);
+          const currentDomain = tab?.url ? getDomainFromUrl(tab.url) : null;
+          if (currentDomain && (isDomainMatch(record.domain, currentDomain) || isDomainMatch(currentDomain, record.domain))) {
+            await clearAskEveryTimeForTab(tabId);
+            await chrome.tabs.remove(tabId).catch(() => {});
+          }
+        } catch {
+          await clearAskEveryTimeForTab(tabId);
+        }
+      })().then(() => {
+        if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
+    }
+
+    if (message.type === 'ASK_EVERYTIME_CLOSE_TAB') {
+      const tabId = sender?.tab?.id;
+      (async () => {
+        if (tabId !== undefined) {
+          await clearAskEveryTimeForTab(tabId);
+          await chrome.tabs.remove(tabId).catch(() => {});
+        }
+      })().then(() => {
+        if (sendResponse) sendResponse({ ok: true });
+      });
+      return true;
+    }
+
     if (message.type === 'INJECT_OVERLAY_MODULES') {
       const tabId = sender?.tab?.id;
       const bundles = Array.isArray(message.bundles) ? message.bundles : [];

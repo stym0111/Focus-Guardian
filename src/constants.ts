@@ -58,6 +58,7 @@ export const SESSION_STORAGE_KEYS = {
   GUARDIAN_ACTIVE_CARD_TAB_ID: 'guardianActiveCardTabId',
   GUARDIAN_CHAT_ACTIVE_TURN: 'guardianChatActiveTurn',
   GUARDIAN_CHAT_LAST_BG_ACTIVITY_AT: 'guardianChatLastBgActivityAt',
+  ASK_EVERYTIME_TABS: 'askEveryTimeTabs',
 };
 
 export const INITIAL_SITES = [

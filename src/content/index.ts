@@ -40,6 +40,130 @@ let lastObservedTitle = typeof document !== 'undefined' ? normalizeTitleForCompa
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSpaNav = false;
 let isAIBlockedOnPage = false;
+let isGrayscaleActive = false;
+let askEveryTimeExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+const GRAYSCALE_LAYER_ID = 'fg-grayscale-layer';
+
+function setGrayscaleLayer(enabled: boolean) {
+  isGrayscaleActive = enabled;
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById(GRAYSCALE_LAYER_ID);
+  if (!enabled) {
+    existing?.remove();
+    return;
+  }
+  const rootEl = document.documentElement;
+  if (!rootEl) return;
+  if (!existing) {
+    const layer = document.createElement('div');
+    layer.id = GRAYSCALE_LAYER_ID;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText =
+      'position:fixed !important;inset:0 !important;width:100vw !important;height:100vh !important;' +
+      'pointer-events:none !important;user-select:none !important;z-index:2147483645 !important;' +
+      'background:transparent !important;backdrop-filter:grayscale(100%) !important;' +
+      '-webkit-backdrop-filter:grayscale(100%) !important;display:block !important;';
+    rootEl.appendChild(layer);
+  }
+}
+
+function dismissAskEveryTimeForBlock() {
+  const existing = hasExistingShadowRoot()?.getElementById('focus-ask-everytime-overlay');
+  if (existing instanceof HTMLElement) {
+    existing.dataset.suppressMediaRestore = 'true';
+  }
+  removeOverlayById('focus-ask-everytime-overlay');
+}
+
+function clearAskEveryTimeExpiry() {
+  if (askEveryTimeExpiryTimer) {
+    clearTimeout(askEveryTimeExpiryTimer);
+    askEveryTimeExpiryTimer = null;
+  }
+}
+
+function scheduleAskEveryTimeExpiry(domain: string, expiresAt: number) {
+  clearAskEveryTimeExpiry();
+  const delayMs = Math.max(250, expiresAt - Date.now());
+  askEveryTimeExpiryTimer = setTimeout(() => {
+    askEveryTimeExpiryTimer = null;
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage(
+        { type: 'ASK_EVERYTIME_TIMER_EXPIRED', domain },
+        () => {
+          void chrome.runtime?.lastError;
+        }
+      );
+    }
+  }, delayMs);
+}
+
+function evaluateSitePolicies() {
+  if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+  if (typeof window !== 'undefined' && window.top !== window.self) return;
+  const href = window.location.href;
+  if (!isEligibleWebUrl(href)) {
+    setGrayscaleLayer(false);
+    clearAskEveryTimeExpiry();
+    removeOverlayById('focus-ask-everytime-overlay');
+    return;
+  }
+
+  const domain = getDomain();
+  const requestUrl = href;
+
+  chrome.runtime.sendMessage(
+    {
+      type: 'CHECK_SITE_POLICIES',
+      url: requestUrl,
+      domain,
+    },
+    (res) => {
+      if (chrome.runtime?.lastError || !res) return;
+      if (window.location.href !== requestUrl) return;
+
+      setGrayscaleLayer(Boolean(res.grayscale));
+
+      if (res.activeAllowance && !res.activeAllowance.unlimited && res.activeAllowance.expiresAt) {
+        scheduleAskEveryTimeExpiry(domain, res.activeAllowance.expiresAt);
+      } else {
+        clearAskEveryTimeExpiry();
+      }
+
+      const existingRoot = hasExistingShadowRoot();
+      const hasHigherPriorityOverlay =
+        isAIBlockedOnPage ||
+        Boolean(existingRoot?.getElementById('focus-blockscreen-overlay')) ||
+        Boolean(existingRoot?.getElementById('focus-challenge-gate')) ||
+        Boolean(existingRoot?.getElementById('focus-session-timer'));
+
+      if (res.shouldAskEveryTime && !hasHigherPriorityOverlay) {
+        void ensureOverlayLoaded('askEveryTime', () => Boolean(getOverlaysBridge().showAskEveryTimeOverlay)).then((ok) => {
+          if (!ok || window.location.href !== requestUrl || isAIBlockedOnPage) return;
+          const rootNow = hasExistingShadowRoot();
+          if (
+            rootNow?.getElementById('focus-blockscreen-overlay') ||
+            rootNow?.getElementById('focus-challenge-gate') ||
+            rootNow?.getElementById('focus-session-timer')
+          ) {
+            return;
+          }
+          getOverlaysBridge().showAskEveryTimeOverlay?.({
+            domain,
+            onCommitted: (result) => {
+              if (!result.unlimited && result.expiresAt) {
+                scheduleAskEveryTimeExpiry(domain, result.expiresAt);
+              }
+            },
+          });
+        });
+      } else {
+        removeOverlayById('focus-ask-everytime-overlay');
+      }
+    }
+  );
+}
 
 export function getDomain(): string {
   return getDomainFromUrl(window.location.href) || window.location.hostname.replace('www.', '');
@@ -450,6 +574,7 @@ export async function checkBlocking() {
               () => Boolean(getOverlaysBridge().showChallengeGate && getOverlaysBridge().showManualSessionTimer)
             );
             if (loaded) {
+              dismissAskEveryTimeForBlock();
               if (needsChallengeGate) {
                 getOverlaysBridge().showChallengeGate?.(domain);
               } else if (needsManualSessionTimer) {
@@ -470,6 +595,7 @@ export async function checkBlocking() {
               () => Boolean(getOverlaysBridge().showBlockscreenOverlay)
             );
             if (loaded) {
+              dismissAskEveryTimeForBlock();
               const passwordRule = activeRulesForDomain.find(
                 (r) => r.behavior?.password === true && r.behavior?.passwordValue
               );
@@ -531,8 +657,16 @@ if (IS_EXTENSION) {
   };
 
   void checkBlocking();
+  evaluateSitePolicies();
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => scheduleGuardianEvaluation(200), { once: true });
+    document.addEventListener(
+      'DOMContentLoaded',
+      () => {
+        if (isGrayscaleActive) setGrayscaleLayer(true);
+        scheduleGuardianEvaluation(200);
+      },
+      { once: true }
+    );
   } else {
     scheduleGuardianEvaluation(200);
   }
@@ -556,6 +690,7 @@ if (IS_EXTENSION) {
         isAIBlockedOnPage = false;
         pendingSpaNav = true;
         void checkBlocking();
+        evaluateSitePolicies();
         scheduleGuardianEvaluation(350);
       } else {
         void checkBlocking();
@@ -622,6 +757,7 @@ if (IS_EXTENSION) {
 
       hideTransientCards();
       removeOverlayById('focus-goal-prompt-overlay');
+      dismissAskEveryTimeForBlock();
       isAIBlockedOnPage = true;
       const blockedDomain = getDomain();
       const blockedUrl = window.location.href;
@@ -705,6 +841,7 @@ if (IS_EXTENSION) {
       isAIBlockedOnPage = false;
       pendingSpaNav = true;
       void checkBlocking();
+      evaluateSitePolicies();
       scheduleGuardianEvaluation(350);
     }
   };
@@ -805,6 +942,7 @@ if (IS_EXTENSION) {
       }
     }
     if (
+      changes.settings ||
       changes.blockedByOverlay ||
       changes.blockedByGentleNudge ||
       changes.rules ||
@@ -816,6 +954,7 @@ if (IS_EXTENSION) {
       changes.focusSession
     ) {
       void checkBlocking();
+      evaluateSitePolicies();
     }
   });
 }

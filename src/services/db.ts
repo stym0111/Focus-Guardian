@@ -36,6 +36,8 @@ const DEFAULT_SETTINGS: Settings = {
   autoStartFocus: false,
   voiceVolume: 0.8,
   stayInControl: false,
+  grayscaleMode: false,
+  askEveryTime: true,
   aiInferenceMode: 'prefer_on_device',
   aiCloudModel: 'gemini-2.5-flash-lite',
 };

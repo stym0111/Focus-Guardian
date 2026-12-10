@@ -4,6 +4,7 @@ import { getContentRuntimeHooks } from './bridge';
 let shadowHost: HTMLElement | null = null;
 let shadowRoot: ShadowRoot | null = null;
 let originalOverflow = '';
+let originalDocOverflow = '';
 let isScrollLocked = false;
 let guardsInitialized = false;
 let persistenceObserverStarted = false;
@@ -43,6 +44,7 @@ const FULL_OVERLAY_IDS = [
   'focus-interrupt-overlay',
   'focus-goal-prompt-overlay',
   'focus-celebration-overlay',
+  'focus-ask-everytime-overlay',
 ];
 
 function isFullOverlayActive(): boolean {
@@ -279,18 +281,27 @@ export function checkAndHideHost() {
 }
 
 export function lockScroll() {
-  if (!isScrollLocked && document.body) {
+  if (isScrollLocked) return;
+  if (document.body) {
     originalOverflow = document.body.style.overflow;
     document.body.style.setProperty('overflow', 'hidden', 'important');
+    isScrollLocked = true;
+  } else if (document.documentElement) {
+    originalDocOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.setProperty('overflow', 'hidden', 'important');
     isScrollLocked = true;
   }
 }
 
 export function unlockScroll() {
-  if (isScrollLocked && document.body) {
+  if (!isScrollLocked) return;
+  if (document.body) {
     document.body.style.overflow = originalOverflow;
-    isScrollLocked = false;
   }
+  if (document.documentElement) {
+    document.documentElement.style.overflow = originalDocOverflow;
+  }
+  isScrollLocked = false;
 }
 
 export function getShadowHostElement(): HTMLElement | null {

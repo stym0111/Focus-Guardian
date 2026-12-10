@@ -749,6 +749,60 @@ export const SettingsPage: React.FC = () => {
         ),
       },
       {
+        id: 'grayscale-mode',
+        category: 'protection',
+        title: 'Grayscale Mode',
+        description:
+          'Automatically display commonly distracting websites in black and white to reduce visual temptation.',
+        keywords: [
+          'grayscale',
+          'greyscale',
+          'monochrome',
+          'black and white',
+          'color',
+          'desaturate',
+          'distracting',
+          'temptation',
+        ],
+        render: () => (
+          <ToggleSwitch
+            checked={Boolean(settings?.grayscaleMode)}
+            ariaLabel="Toggle Grayscale Mode"
+            onChange={(next) => {
+              updateSettings({ grayscaleMode: next });
+              flashSaved();
+            }}
+          />
+        ),
+      },
+      {
+        id: 'ask-everytime',
+        category: 'protection',
+        title: 'Ask Every Time',
+        description:
+          'Before entering a distracting site, ask how long you intend to stay for this session and automatically close the tab when time runs out.',
+        keywords: [
+          'ask',
+          'every time',
+          'everytime',
+          'intention',
+          'timer',
+          'distracting',
+          'close tab',
+          'session',
+        ],
+        render: () => (
+          <ToggleSwitch
+            checked={settings?.askEveryTime !== false}
+            ariaLabel="Toggle Ask Every Time"
+            onChange={(next) => {
+              updateSettings({ askEveryTime: next });
+              flashSaved();
+            }}
+          />
+        ),
+      },
+      {
         id: 'allow-incognito',
         category: 'protection',
         title: 'Allow in Incognito Mode',
