@@ -176,8 +176,9 @@ export function buildGuardianContextBlock(snapshot: GuardianLiveContextSnapshot)
 export function buildGuardianSystemPrompt(params: {
   intents: Set<GuardianIntentCategory>;
   selectedTools: GuardianToolSpec[];
-  snapshot: GuardianLiveContextSnapshot;
+  snapshot?: GuardianLiveContextSnapshot;
   includeLocalToolDirectiveSyntax: boolean;
+  includeLiveSnapshot?: boolean;
 }): string {
   const sections: string[] = [CORE_SYSTEM_PROMPT];
 
@@ -204,7 +205,9 @@ export function buildGuardianSystemPrompt(params: {
     );
   }
 
-  sections.push(buildGuardianContextBlock(params.snapshot));
+  if (params.includeLiveSnapshot && params.snapshot) {
+    sections.push(buildGuardianContextBlock(params.snapshot));
+  }
   return sections.join('\n\n');
 }
 

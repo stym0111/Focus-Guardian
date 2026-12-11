@@ -12,10 +12,17 @@ if (fs.existsSync(manifestPath)) {
     const manifest = JSON.parse(manifestContent);
 
     const isDev = process.argv.includes('--dev');
+    const isWebstore = process.argv.includes('--webstore');
     const oauthClientId = "223375201892-ghmerceer0500u09p0romaqjmtls6d3u.apps.googleusercontent.com";
 
     if (manifest.oauth2) {
       manifest.oauth2.client_id = oauthClientId;
+    }
+
+    // Chrome Web Store rejects packages containing manifest.key, whereas local unpacked
+    // builds keep manifest.key so all developers and judges share the same Extension ID.
+    if (isWebstore && manifest.key) {
+      delete manifest.key;
     }
 
     fs.writeFileSync(
@@ -23,7 +30,11 @@ if (fs.existsSync(manifestPath)) {
       JSON.stringify(manifest, null, 2),
       'utf8'
     );
-    console.log(`Configured and copied manifest.json successfully for ${isDev ? 'Development' : 'Production'} (Client ID: ${oauthClientId})`);
+    console.log(
+      `Configured and copied manifest.json successfully for ${
+        isWebstore ? 'Chrome Web Store' : isDev ? 'Development (unpacked)' : 'Production (unpacked)'
+      } (Client ID: ${oauthClientId})`
+    );
   } catch (error) {
     console.error('Error processing manifest.json during build:', error);
     process.exit(1);

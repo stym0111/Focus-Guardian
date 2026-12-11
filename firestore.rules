@@ -6,7 +6,8 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
     
     function isOwner(userId) {
@@ -30,6 +31,13 @@ service cloud.firestore {
              (!('sharingPreferences' in data) || (data.sharingPreferences is map));
     }
 
+    function isValidInviteCode(data) {
+      return data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100 &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+             data.expiresAt is number;
+    }
+
     function isValidFriend(data) {
       return data.status in ['pending', 'active', 'blocked', 'restricted'] &&
              (!('addedAt' in data) || data.addedAt is timestamp);
@@ -44,6 +52,17 @@ service cloud.firestore {
              (!('friendCount' in data) || (data.friendCount is number && data.friendCount >= 0)) &&
              (!('topSite' in data) || (data.topSite is string && data.topSite.size() <= 200)) &&
              (!('expiresAt' in data) || data.expiresAt is timestamp);
+    }
+
+    function isActiveFriendOf(targetUid) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(targetUid)/friends/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(targetUid)/friends/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isAnyFriendOf(targetUid) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(targetUid)/friends/$(request.auth.uid));
     }
 
     // ===============================================================
@@ -64,49 +83,65 @@ service cloud.firestore {
 
     match /stats/{docId} {
       allow read: if true;
-      allow create, update: if isAdmin() || docId.startsWith('global_');
+      allow create, update, delete: if isAdmin();
     }
 
     match /users/{userId} {
-      allow read: if isAuthenticated();
+      allow get: if isOwner(userId) || isAnyFriendOf(userId);
+      allow list: if false;
       allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().keys().hasAll(['displayName']);
       allow update: if isOwner(userId) && isValidUser(incoming()) && 
                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'timezone', 'sharingPreferences', 'inviteCode', 'inviteCodeExpiresAt']);
     }
 
+    match /inviteCodes/{code} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, update: if isAuthenticated() && isValidInviteCode(incoming()) &&
+                              code.size() >= 5 && code.size() <= 24;
+      allow delete: if isAuthenticated() && isOwner(existing().uid);
+    }
+
     match /users/{userId}/friends/{friendUid} {
       allow read: if isOwner(userId) || isOwner(friendUid);
-      allow create: if (isOwner(userId) || isOwner(friendUid)) && isValidFriend(incoming()) && incoming().keys().hasAll(['status', 'addedAt']);
-      allow update: if (isOwner(userId) || isOwner(friendUid)) && isValidFriend(incoming()) && 
-                      incoming().diff(existing()).affectedKeys().hasOnly(['status']);
-      allow delete: if isOwner(userId) || isOwner(friendUid);
+      allow create: if isValidFriend(incoming()) && incoming().keys().hasAll(['status', 'addedAt']) &&
+                      (isOwner(userId) || (isOwner(friendUid) && incoming().status == 'active'));
+      allow update: if isValidFriend(incoming()) && 
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+                      (isOwner(userId) || (isOwner(friendUid) && existing().status != 'blocked' && incoming().status in ['active', 'restricted']));
+      allow delete: if isOwner(userId) || (isOwner(friendUid) && existing().status != 'blocked');
     }
 
     match /customers/{userId} {
       allow read: if isOwner(userId);
-      allow create, update: if (request.resource.data.workerSecret == "fs_sec_9af3830c_e18d_4bfd_97b9_773f1c82f0af") ||
-                               (exists(/databases/$(database)/documents/customers/$(userId)/subscriptions/primary_verification) &&
-                                get(/databases/$(database)/documents/customers/$(userId)/subscriptions/primary_verification).data.workerSecret == "fs_sec_9af3830c_e18d_4bfd_97b9_773f1c82f0af");
+      allow create, update, delete: if false;
 
       match /subscriptions/{subscriptionId} {
         allow read: if isOwner(userId) && subscriptionId != 'primary_verification';
-        allow create, update: if (subscriptionId == 'primary_verification' && 
-                                  request.resource.data.workerSecret == "fs_sec_9af3830c_e18d_4bfd_97b9_773f1c82f0af") ||
-                                 (subscriptionId == 'primary' && 
-                                  exists(/databases/$(database)/documents/customers/$(userId)/subscriptions/primary_verification) &&
-                                  get(/databases/$(database)/documents/customers/$(userId)/subscriptions/primary_verification).data.workerSecret == "fs_sec_9af3830c_e18d_4bfd_97b9_773f1c82f0af");
+        allow create, update, delete: if false;
       }
     }
 
     match /dailyStats/{statId} {
       // statId is format: {uid}_{dateUTC}
-      allow read: if isAuthenticated();
-      allow create: if isOwner(incoming().uid) && isValidDailyStats(incoming()) && incoming().keys().hasAll(['uid', 'dateUTC', 'dateLocal', 'totalFocusTime']);
-      allow update: if isOwner(existing().uid) && isValidDailyStats(incoming()) && 
+      allow get: if isAuthenticated() && (
+        resource == null ||
+        isOwner(existing().uid) ||
+        isActiveFriendOf(existing().uid)
+      );
+      allow list: if false;
+      allow create: if isOwner(incoming().uid) &&
+                      statId == request.auth.uid + '_' + incoming().dateUTC &&
+                      isValidDailyStats(incoming()) &&
+                      incoming().keys().hasAll(['uid', 'dateUTC', 'dateLocal', 'totalFocusTime']);
+      allow update: if isOwner(existing().uid) &&
+                      statId == request.auth.uid + '_' + existing().dateUTC &&
+                      isValidDailyStats(incoming()) && 
                       incoming().uid == existing().uid && 
                       incoming().dateUTC == existing().dateUTC &&
                       incoming().dateLocal == existing().dateLocal &&
                       incoming().diff(existing()).affectedKeys().hasOnly(['totalFocusTime', 'topSite', 'expiresAt', 'deepWorkMinutes', 'friendCount']);
+      allow delete: if isOwner(existing().uid);
     }
   }
 }

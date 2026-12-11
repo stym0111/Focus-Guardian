@@ -4,7 +4,7 @@ import {
   indexedDBLocalPersistence, 
   browserLocalPersistence, 
   signInWithCredential, 
-  signInAnonymously, 
+  signInWithPopup,
   GoogleAuthProvider, 
   User 
 } from 'firebase/auth';
@@ -14,6 +14,7 @@ import {
   getDoc, 
   setDoc, 
   updateDoc,
+  deleteDoc,
   collection,
   serverTimestamp,
   getDocs,
@@ -21,9 +22,6 @@ import {
   where,
   runTransaction,
   writeBatch,
-  addDoc,
-  increment,
-  limit,
   deleteField
 } from 'firebase/firestore';
 import { ADULT_DOMAINS, IS_EXTENSION } from './constants';
@@ -37,66 +35,80 @@ export const auth = initializeAuth(app, {
 });
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)');
 
-export const signIn = () => {
-  if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.identity) {
-    return new Promise((resolve, reject) => {
-      chrome.identity.getAuthToken({ interactive: true }, async function(token: any) {
-        if (chrome.runtime.lastError || !token) {
-          console.error("Auth Token Error:", chrome.runtime.lastError);
-          reject(chrome.runtime.lastError || new Error("Failed to get auth token"));
-          return;
-        }
-        try {
-          // Use the access token to authenticate with Firebase
-          const credential = GoogleAuthProvider.credential(null, token as string);
-          const result = await signInWithCredential(auth, credential);
-          resolve(result);
-        } catch (err) {
-          console.error("Firebase Auth Error:", err);
-          // Expired or revoked cached tokens trigger credential failures.
-          // Immediately remove the bad token from Chrome's cache to prevent lockouts.
-          if (typeof chrome !== 'undefined' && chrome.identity && chrome.identity.removeCachedAuthToken) {
-            chrome.identity.removeCachedAuthToken({ token: token as string }, () => {
-              if (chrome.runtime.lastError) {
-                console.error("Error clearing cached token:", chrome.runtime.lastError);
-              } else {
-                console.log("Stale cached OAuth token cleared successfully.");
-              }
-            });
-          }
-          reject(err);
-        }
-      });
+function getChromeAuthToken(interactive: boolean): Promise<string> {
+  return new Promise((resolve, reject) => {
+    chrome.identity.getAuthToken({ interactive }, (tokenResult: any) => {
+      const token = typeof tokenResult === 'string' ? tokenResult : tokenResult?.token;
+      if (chrome.runtime.lastError || !token) {
+        reject(chrome.runtime.lastError || new Error('Failed to get auth token'));
+        return;
+      }
+      resolve(token);
     });
+  });
+}
+
+function removeChromeCachedAuthToken(token: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof chrome !== 'undefined' && chrome.identity?.removeCachedAuthToken) {
+      chrome.identity.removeCachedAuthToken({ token }, () => {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } else {
+      resolve();
+    }
+  });
+}
+
+async function invalidateLeaderboardCache(uid?: string) {
+  if (!uid || typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  try {
+    await chrome.storage.local.remove(`leaderboardCache_${uid}`);
+  } catch {
+    // Ignore storage cache clear errors
+  }
+}
+
+export const signIn = async () => {
+  if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.identity) {
+    const token = await getChromeAuthToken(true);
+    try {
+      const credential = GoogleAuthProvider.credential(null, token);
+      return await signInWithCredential(auth, credential);
+    } catch (err) {
+      console.warn('Firebase Auth credential error, clearing cached token and retrying once:', err);
+      await removeChromeCachedAuthToken(token);
+      const freshToken = await getChromeAuthToken(true);
+      const freshCredential = GoogleAuthProvider.credential(null, freshToken);
+      return await signInWithCredential(auth, freshCredential);
+    }
   } else {
-    // Web context fallback for development/preview on AI Studio
-    return signInAnonymously(auth);
+    const provider = new GoogleAuthProvider();
+    return signInWithPopup(auth, provider);
   }
 };
 
 export const signOut = async () => {
+  const uid = auth.currentUser?.uid;
   if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.identity) {
-    return new Promise<void>((resolve, reject) => {
-      chrome.identity.getAuthToken({ interactive: false }, async function(token: any) {
-        try {
-          if (token) {
-            await new Promise<void>(res => chrome.runtime.sendMessage({ type: 'REVOKE_TOKEN', token: token as string }, () => res()));
-            await new Promise<void>(res => chrome.identity.removeCachedAuthToken({ token: token as string }, () => res()));
-          }
-        } catch(e) {
-          console.error("Error revoking token", e);
-        }
-        try {
-          await auth.signOut();
-          resolve();
-        } catch(e) {
-          reject(e);
-        }
-      });
-    });
-  } else {
-    return auth.signOut();
+    try {
+      const token = await getChromeAuthToken(false).catch(() => null);
+      if (token) {
+        await new Promise<void>((res) =>
+          chrome.runtime.sendMessage({ type: 'REVOKE_TOKEN', token }, () => {
+            void chrome.runtime.lastError;
+            res();
+          })
+        );
+        await removeChromeCachedAuthToken(token);
+      }
+    } catch (e) {
+      console.error('Error revoking token', e);
+    }
   }
+  await invalidateLeaderboardCache(uid);
+  return auth.signOut();
 };
 
 export enum OperationType {
@@ -114,7 +126,6 @@ export interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId: string | undefined;
-    email: string | null | undefined;
   }
 }
 
@@ -123,7 +134,6 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
     },
     operationType,
     path
@@ -168,34 +178,54 @@ export const syncUserProfile = async (user: User) => {
 
 export const generateInviteCode = async (durationInMs: number = 259200000) => { // 3 days default
   if (!FIREBASE_ENABLED || !auth.currentUser) return null;
-  const userRef = doc(db, 'users', auth.currentUser.uid);
+  const uid = auth.currentUser.uid;
+  const userRef = doc(db, 'users', uid);
   try {
+    const existingSnap = await getDoc(userRef);
+    const oldInviteCode = existingSnap.exists() ? existingSnap.data()?.inviteCode : null;
+
     let namePart = (auth.currentUser.displayName || 'USER').replace(/[^a-zA-Z]/g, '').substring(0, 5).toUpperCase();
     if (!namePart) namePart = 'USER';
     const randomPart = Math.random().toString(36).substring(2, 6).toUpperCase();
     const inviteCode = `${namePart}_${randomPart}`;
     const inviteCodeExpiresAt = Date.now() + durationInMs;
-    
+
+    await setDoc(doc(db, 'inviteCodes', inviteCode), {
+      uid,
+      displayName: auth.currentUser.displayName || 'Focus User',
+      photoURL: auth.currentUser.photoURL || '',
+      expiresAt: inviteCodeExpiresAt,
+    });
     await updateDoc(userRef, { inviteCode, inviteCodeExpiresAt });
+
+    if (oldInviteCode && oldInviteCode !== inviteCode) {
+      await deleteDoc(doc(db, 'inviteCodes', oldInviteCode)).catch(() => {});
+    }
     return { inviteCode, inviteCodeExpiresAt };
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${auth.currentUser.uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
     return null;
   }
 };
 
 export const revokeInviteCode = async () => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
-  const userRef = doc(db, 'users', auth.currentUser.uid);
+  const uid = auth.currentUser.uid;
+  const userRef = doc(db, 'users', uid);
   try {
+    const existingSnap = await getDoc(userRef);
+    const oldInviteCode = existingSnap.exists() ? existingSnap.data()?.inviteCode : null;
     await updateDoc(userRef, { inviteCode: deleteField(), inviteCodeExpiresAt: deleteField() });
+    if (oldInviteCode) {
+      await deleteDoc(doc(db, 'inviteCodes', oldInviteCode)).catch(() => {});
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${auth.currentUser.uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 };
 
 export const getUserProfile = async (uid: string) => {
-  if (!FIREBASE_ENABLED) return null;
+  if (!FIREBASE_ENABLED || !auth.currentUser) return null;
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     if (snap.exists()) return snap.data();
@@ -207,34 +237,43 @@ export const getUserProfile = async (uid: string) => {
 };
 
 export const getUserByInviteCode = async (inviteCode: string) => {
-  if (!FIREBASE_ENABLED) return null;
+  if (!FIREBASE_ENABLED || !auth.currentUser) return null;
+  const normalizedCode = inviteCode.trim().toUpperCase();
+  if (!normalizedCode) return null;
   try {
-    const q = query(collection(db, 'users'), where('inviteCode', '==', inviteCode), limit(1));
-    const querySnapshot = await getDocs(q);
-    if (!querySnapshot.empty) {
-      const doc = querySnapshot.docs[0];
-      const data = doc.data();
-      if (data.inviteCodeExpiresAt && Date.now() > data.inviteCodeExpiresAt) {
+    const codeSnap = await getDoc(doc(db, 'inviteCodes', normalizedCode));
+    if (codeSnap.exists()) {
+      const data = codeSnap.data();
+      if (data.expiresAt && Date.now() > data.expiresAt) {
         return null; // Expired
       }
-      return { ...data, uid: doc.id };
+      return { ...data, uid: data.uid };
     }
     return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `users/inviteCode/${inviteCode}`);
+    handleFirestoreError(error, OperationType.GET, `inviteCodes/${normalizedCode}`);
     return null;
   }
 };
 
 export const updateSharingPreferences = async (shareTopSite: boolean, isPublic: boolean) => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
-  const userRef = doc(db, 'users', auth.currentUser.uid);
+  const uid = auth.currentUser.uid;
+  const userRef = doc(db, 'users', uid);
   try {
     await updateDoc(userRef, {
       sharingPreferences: { shareTopSite, isPublic }
     });
+    if (!isPublic) {
+      const dateUTC = new Date().toISOString().split('T')[0];
+      await deleteDoc(doc(db, 'dailyStats', `${uid}_${dateUTC}`)).catch(() => {});
+    } else if (!shareTopSite) {
+      const dateUTC = new Date().toISOString().split('T')[0];
+      await updateDoc(doc(db, 'dailyStats', `${uid}_${dateUTC}`), { topSite: deleteField() }).catch(() => {});
+    }
+    await invalidateLeaderboardCache(uid);
   } catch(error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${auth.currentUser.uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }
 
@@ -252,16 +291,16 @@ export const acceptFriendInvite = async (friendUid: string, isPremiumVal: boolea
     const q = query(friendsRef, where("status", "in", ["active", "restricted", "blocked"]));
     const snap = await getDocs(q);
     const isAlreadyAdded = snap.docs.some(doc => doc.id === friendUid);
-    const limit = isPremiumVal ? 150 : 10;
-    if (!isAlreadyAdded && snap.size >= limit) {
-      throw new Error(`Friend limit of ${limit} reached.`);
+    const limitVal = isPremiumVal ? 150 : 10;
+    if (!isAlreadyAdded && snap.size >= limitVal) {
+      throw new Error(`Friend limit of ${limitVal} reached.`);
     }
 
     await runTransaction(db, async (transaction) => {
       const myFriendRef = doc(db, `users/${myUid}/friends/${friendUid}`);
       const theirFriendRef = doc(db, `users/${friendUid}/friends/${myUid}`);
 
-      const myFriendSnap = await transaction.get(myFriendRef);
+      await transaction.get(myFriendRef);
       const theirFriendSnap = await transaction.get(theirFriendRef);
       if (theirFriendSnap.exists() && theirFriendSnap.data()?.status === 'blocked') {
         throw new Error("You cannot add this user.");
@@ -270,6 +309,7 @@ export const acceptFriendInvite = async (friendUid: string, isPremiumVal: boolea
       transaction.set(myFriendRef, { status: 'active', addedAt: serverTimestamp() }, { merge: true });
       transaction.set(theirFriendRef, { status: 'active', addedAt: serverTimestamp() }, { merge: true });
     });
+    await invalidateLeaderboardCache(myUid);
   } catch (error) {
     if (error instanceof Error && (error.message.includes("limit of") || error.message === "You cannot add this user.")) {
       throw error;
@@ -282,10 +322,9 @@ export const removeFriend = async (friendUid: string) => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
   const myUid = auth.currentUser.uid;
   try {
-     const batch = writeBatch(db);
-     batch.delete(doc(db, `users/${myUid}/friends/${friendUid}`));
-     batch.delete(doc(db, `users/${friendUid}/friends/${myUid}`));
-     await batch.commit();
+     await deleteDoc(doc(db, `users/${myUid}/friends/${friendUid}`));
+     await deleteDoc(doc(db, `users/${friendUid}/friends/${myUid}`)).catch(() => {});
+     await invalidateLeaderboardCache(myUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${myUid}/friends/${friendUid}`);
   }
@@ -295,11 +334,10 @@ export const blockFriend = async (friendUid: string) => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
   const myUid = auth.currentUser.uid;
   try {
-     const batch = writeBatch(db);
-     batch.update(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'blocked' });
-     // remove from friend list of the blocked person so we become invisible
-     batch.delete(doc(db, `users/${friendUid}/friends/${myUid}`));
-     await batch.commit();
+     await setDoc(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'blocked', addedAt: serverTimestamp() }, { merge: true });
+     // Remove from the blocked person's list so we become invisible
+     await deleteDoc(doc(db, `users/${friendUid}/friends/${myUid}`)).catch(() => {});
+     await invalidateLeaderboardCache(myUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${myUid}/friends/${friendUid}`);
   }
@@ -309,11 +347,9 @@ export const restrictFriend = async (friendUid: string) => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
   const myUid = auth.currentUser.uid;
   try {
-     const batch = writeBatch(db);
-     batch.update(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'restricted' });
-     // restrict their access to us as well
-     batch.update(doc(db, `users/${friendUid}/friends/${myUid}`), { status: 'restricted' });
-     await batch.commit();
+     // One-sided restriction: friend can no longer read our dailyStats via Firestore rules
+     await updateDoc(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'restricted' });
+     await invalidateLeaderboardCache(myUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${myUid}/friends/${friendUid}`);
   }
@@ -323,10 +359,8 @@ export const unrestrictFriend = async (friendUid: string) => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return;
   const myUid = auth.currentUser.uid;
   try {
-     const batch = writeBatch(db);
-     batch.update(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'active' });
-     batch.update(doc(db, `users/${friendUid}/friends/${myUid}`), { status: 'active' });
-     await batch.commit();
+     await updateDoc(doc(db, `users/${myUid}/friends/${friendUid}`), { status: 'active' });
+     await invalidateLeaderboardCache(myUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${myUid}/friends/${friendUid}`);
   }
@@ -341,6 +375,7 @@ export const unblockFriend = async (friendUid: string) => {
      // Restore my presence on their side as active
      batch.set(doc(db, `users/${friendUid}/friends/${myUid}`), { status: 'active', addedAt: serverTimestamp() }, { merge: true });
      await batch.commit();
+     await invalidateLeaderboardCache(myUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${myUid}/friends/${friendUid}`);
   }
@@ -365,6 +400,11 @@ export const uploadDailySync = async (totalFocusTime: number, topSiteDomain: str
 
   const statsRef = doc(db, 'dailyStats', statId);
   try {
+    // Fetch preferences first to decide topSite
+    const userRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userRef);
+    const shareTopSite = Boolean(userSnap.exists() && userSnap.data()?.sharingPreferences?.shareTopSite);
+
     const data: any = {
       uid,
       dateUTC,
@@ -374,16 +414,12 @@ export const uploadDailySync = async (totalFocusTime: number, topSiteDomain: str
       friendCount,
       expiresAt
     };
-    
-    // Fetch preferences first to decide topSite
-    const userRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userRef);
-    if (userSnap.exists() && userSnap.data()?.sharingPreferences?.shareTopSite) {
-      if (topSiteDomain) {
-        // filter out adult domains for public sharing
-        const isAdult = ADULT_DOMAINS.some(d => topSiteDomain.toLowerCase().includes(d));
-        data.topSite = isAdult ? '[Hidden Area]' : topSiteDomain;
-      }
+
+    if (shareTopSite && topSiteDomain) {
+      const isAdult = ADULT_DOMAINS.some(d => topSiteDomain.toLowerCase().includes(d));
+      data.topSite = isAdult ? '[Hidden Area]' : topSiteDomain;
+    } else {
+      data.topSite = deleteField();
     }
 
     await setDoc(statsRef, data, { merge: true });
@@ -418,7 +454,10 @@ export const getFriends = async (): Promise<{uid: string, status: string}[]> => 
   }
 };
 
-export const fetchLeaderboard = async (friends: {uid: string, status: string}[]): Promise<LeaderboardEntry[]> => {
+export const fetchLeaderboard = async (
+  friends: {uid: string, status: string}[],
+  allowWhenPrivate: boolean = false
+): Promise<LeaderboardEntry[]> => {
   if (!FIREBASE_ENABLED || !auth.currentUser) return [];
   const myUid = auth.currentUser.uid;
 
@@ -436,7 +475,7 @@ export const fetchLeaderboard = async (friends: {uid: string, status: string}[])
   const userSnap = await getDoc(userRef);
   const isPublic = userSnap.exists() && userSnap.data()?.sharingPreferences?.isPublic;
 
-  if (!isPublic) return [];
+  if (!isPublic && !allowWhenPrivate) return [];
   
   const now = new Date();
   const dateUTC = now.toISOString().split('T')[0]; 
@@ -451,61 +490,32 @@ export const fetchLeaderboard = async (friends: {uid: string, status: string}[])
   const entries: LeaderboardEntry[] = [];
   
   try {
-    // Chunk UIDs into batches of 10 maximum due to Firestore `in` limitation
-    const statsBatches = [];
-    for (let i = 0; i < statsUids.length; i += 10) {
-      statsBatches.push(statsUids.slice(i, i + 10));
-    }
-    
-    const statsPromises = statsBatches.map(batchUids => {
-      const q = query(
-        collection(db, 'dailyStats'),
-        where('dateUTC', '==', dateUTC),
-        where('uid', 'in', batchUids)
-      );
-      return getDocs(q);
-    });
-
-    const profileBatches = [];
-    for (let i = 0; i < allUids.length; i += 10) {
-      profileBatches.push(allUids.slice(i, i + 10));
-    }
-
-    const profilesPromises = profileBatches.map(batchUids => {
-      const q = query(
-        collection(db, 'users'),
-        where('__name__', 'in', batchUids)
-      );
-      return getDocs(q);
-    });
-
-    const [statsResults, profilesResults] = await Promise.all([
-      Promise.all(statsPromises),
-      Promise.all(profilesPromises)
+    const [statsSnaps, profileSnaps] = await Promise.all([
+      Promise.all(statsUids.map(uid => getDoc(doc(db, 'dailyStats', `${uid}_${dateUTC}`)).catch(() => null))),
+      Promise.all(allUids.map(uid => getDoc(doc(db, 'users', uid)).catch(() => null))),
     ]);
 
-    // Map profiles
     const profilesMap = new Map<string, {name: string, photo: string}>();
-    profilesResults.forEach(snap => {
-      snap.docs.forEach(doc => {
-        profilesMap.set(doc.id, {
-          name: doc.data().displayName || 'Anonymous',
-          photo: doc.data().photoURL || ''
+    profileSnaps.forEach(snap => {
+      if (snap && snap.exists()) {
+        profilesMap.set(snap.id, {
+          name: snap.data().displayName || 'Anonymous',
+          photo: snap.data().photoURL || ''
         });
-      });
+      }
     });
 
-    // Match stats to profiles
-    const rawStats: any[] = [];
-    statsResults.forEach(snap => {
-      snap.docs.forEach(doc => {
-        rawStats.push(doc.data());
-      });
+    const statsMap = new Map<string, any>();
+    statsSnaps.forEach(snap => {
+      if (snap && snap.exists()) {
+        const data = snap.data();
+        if (data?.uid) statsMap.set(data.uid, data);
+      }
     });
 
     allUids.forEach(uid => {
       const p = profilesMap.get(uid);
-      const s = rawStats.find(r => r.uid === uid);
+      const s = statsMap.get(uid);
       const fStatus = uid === myUid ? 'active' : (friends.find(f => f.uid === uid)?.status || 'active');
       const isRestricted = fStatus === 'restricted';
       
@@ -524,7 +534,6 @@ export const fetchLeaderboard = async (friends: {uid: string, status: string}[])
       }
     });
 
-    // Sort descending
     const sortedEntries = entries.sort((a, b) => b.totalFocusTime - a.totalFocusTime);
     
     if (typeof chrome !== 'undefined' && chrome.storage) {

@@ -128,7 +128,7 @@ export const UsageStats = () => {
        // Fetch fresh data
        setIsFetchingFriends(true);
        getFriends().then(async (friendUids) => {
-          const board = await fetchLeaderboard(friendUids);
+          const board = await fetchLeaderboard(friendUids, Boolean(isPremium));
           setFriendsLeaderboard(board as Friend[]);
           // Cache to IndexedDB
           await dbService.saveFriends(board as Friend[]);

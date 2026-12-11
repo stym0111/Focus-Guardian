@@ -5,6 +5,7 @@ import type { GuardianActionCard } from '../../components/guardian/types';
 import { guardianToolRegistry } from './toolRegistry';
 import { guardianToolExecutor } from './toolExecutor';
 import {
+  buildGuardianContextBlock,
   buildGuardianSystemPrompt,
   createLiveSnapshotFromEnv,
   detectGuardianIntents,
@@ -205,6 +206,7 @@ function toActionCard(desc: GuardianConfirmationDescriptor): GuardianActionCard 
 function buildConversationContents(params: {
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   rollingSummary?: string;
+  liveContextBlock?: string;
   userMessage: string;
 }): Content[] {
   const contents: Content[] = [];
@@ -228,9 +230,13 @@ function buildConversationContents(params: {
     });
   }
 
+  const userTurnText = params.liveContextBlock
+    ? `${params.liveContextBlock}\n\nUser message: ${params.userMessage}`
+    : params.userMessage;
+
   contents.push({
     role: 'user',
-    parts: [{ text: params.userMessage }],
+    parts: [{ text: userTurnText }],
   });
 
   return contents;
@@ -269,13 +275,14 @@ export async function runGuardianOrchestratorTurn(
   const systemInstruction = buildGuardianSystemPrompt({
     intents,
     selectedTools,
-    snapshot,
     includeLocalToolDirectiveSyntax,
+    includeLiveSnapshot: false,
   });
 
   const contents = buildConversationContents({
     history: input.history,
     rollingSummary: input.rollingSummary,
+    liveContextBlock: buildGuardianContextBlock(snapshot),
     userMessage: input.userMessage,
   });
 

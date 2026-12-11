@@ -314,13 +314,22 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
   ) {
     return new AIServiceError('TIMEOUT', message, { role, cause: err });
   }
-  if (lower.includes('app check') || lower.includes('appcheck') || lower.includes('401') || lower.includes('403')) {
+  if (lower.includes('app check') || lower.includes('appcheck')) {
     return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err });
   }
   if (lower.includes('network') || lower.includes('failed to fetch') || lower.includes('offline')) {
     return new AIServiceError('NETWORK', message, { role, cause: err });
   }
-  if (lower.includes('unavailable') || lower.includes('api_not_enabled') || lower.includes('not available')) {
+  if (
+    lower.includes('unavailable') ||
+    lower.includes('api_not_enabled') ||
+    lower.includes('api-not-enabled') ||
+    lower.includes('not available') ||
+    lower.includes('permission_denied') ||
+    lower.includes('api key') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  ) {
     return new AIServiceError('UNAVAILABLE', message, { role, cause: err });
   }
   return new AIServiceError('UNKNOWN', message, { role, cause: err });
@@ -547,6 +556,8 @@ export const aiService = {
         if (directOnDeviceText === null) {
           // Local model is unavailable or request unsupported on-device -> route cleanly to cloud
           if (resolved.inferenceMode === 'prefer_on_device') {
+            fallbackUsed = true;
+            fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
             response = await runWithMode('only_in_cloud');
           } else {
             response = await runWithMode(resolved.inferenceMode);
@@ -662,8 +673,6 @@ export const aiService = {
     throwIfAborted(request.signal);
     const resolved = resolveRequestParams(request);
     const contents = buildContents(request);
-    const hasTools = Boolean(request.tools && request.tools.length > 0);
-    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
     const runDirectOnDeviceStream = async (
       firstChunkTimeoutMs?: number
@@ -718,35 +727,67 @@ export const aiService = {
         onDeviceTopK: resolved.roleCfg.onDeviceTopK,
       });
 
-      const streamResult = await runWithAbortableTimeout(
-        (signal) => model.generateContentStream({ contents }, { signal }),
-        resolved.timeoutMs,
-        `AI stream init (${request.role})`,
-        request.signal
-      );
+      const streamController = new AbortController();
+      let timedOut = false;
+      const onExternalAbort = () => streamController.abort();
+      request.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-      let accumulated = '';
-      for await (const chunk of streamResult.stream) {
+      const hasTimeout = Number.isFinite(resolved.timeoutMs) && resolved.timeoutMs > 0;
+      let streamTimer: ReturnType<typeof setTimeout> | undefined;
+      const armTimer = () => {
+        if (streamTimer !== undefined) clearTimeout(streamTimer);
+        if (!hasTimeout) return;
+        streamTimer = setTimeout(() => {
+          timedOut = true;
+          streamController.abort();
+        }, resolved.timeoutMs);
+      };
+
+      armTimer();
+      try {
+        const streamResult = await model.generateContentStream(
+          { contents },
+          { signal: streamController.signal }
+        );
+
+        let accumulated = '';
+        for await (const chunk of streamResult.stream) {
+          throwIfAborted(request.signal);
+          if (timedOut) {
+            throw new AIServiceError('TIMEOUT', `AI stream (${request.role}) timed out after ${resolved.timeoutMs}ms`);
+          }
+          armTimer();
+          let delta = '';
+          try {
+            delta = chunk.text() || '';
+          } catch {
+            delta = '';
+          }
+          if (delta) {
+            accumulated += delta;
+            callbacks?.onChunk?.(delta, accumulated);
+          }
+        }
+
         throwIfAborted(request.signal);
-        let delta = '';
-        try {
-          delta = chunk.text() || '';
-        } catch {
-          delta = '';
+        if (timedOut) {
+          throw new AIServiceError('TIMEOUT', `AI stream (${request.role}) timed out after ${resolved.timeoutMs}ms`);
         }
-        if (delta) {
-          accumulated += delta;
-          callbacks?.onChunk?.(delta, accumulated);
+        const aggregated = await withTimeout(
+          streamResult.response,
+          resolved.timeoutMs,
+          `AI stream response (${request.role})`
+        );
+        return { aggregated, accumulated };
+      } catch (err) {
+        if (timedOut && !request.signal?.aborted) {
+          throw new AIServiceError('TIMEOUT', `AI stream (${request.role}) timed out after ${resolved.timeoutMs}ms`);
         }
+        throw err;
+      } finally {
+        if (streamTimer !== undefined) clearTimeout(streamTimer);
+        request.signal?.removeEventListener('abort', onExternalAbort);
       }
-
-      throwIfAborted(request.signal);
-      const aggregated = await withTimeout(
-        streamResult.response,
-        resolved.timeoutMs,
-        `AI stream response (${request.role})`
-      );
-      return { aggregated, accumulated };
     };
 
     let aggregated: any = null;
@@ -758,46 +799,7 @@ export const aiService = {
     const bypassOnDeviceDueToCooldown =
       resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown(request.role);
 
-    // Chrome's Prompt API does not execute native Firebase `functionDeclarations`.
-    // When tools are present in `prefer_on_device` and we are online, prefer fast cloud
-    // for native tool calling, keeping on-device [[TOOL:...]] as an offline/cloud-failure fallback.
-    if (hasTools && resolved.inferenceMode === 'prefer_on_device' && !isOffline) {
-      try {
-        const res = await runStreamWithMode('only_in_cloud');
-        aggregated = res.aggregated;
-        accumulated = res.accumulated;
-      } catch (cloudErr) {
-        if (isAbortError(cloudErr) && request.signal?.aborted) throw cloudErr;
-        const cloudNormalized = normalizeError(cloudErr, request.role);
-        const canTryNanoFallback =
-          !accumulated &&
-          !isOnDeviceCoolingDown(request.role) &&
-          hasDirectLanguageModelApi() &&
-          (await checkOnDeviceAvailability(resolved.outputLanguage)) === 'available';
-
-        if (!canTryNanoFallback) {
-          throw cloudNormalized;
-        }
-
-        fallbackUsed = true;
-        fallbackReason = cloudNormalized.message;
-        callbacks?.onFallback?.(fallbackReason, 'on_device');
-        console.warn(
-          `[AI] Cloud tool stream failed for role "${request.role}", falling back to on-device Nano:`,
-          fallbackReason
-        );
-        try {
-          directOnDeviceText = await runDirectOnDeviceStream(undefined);
-          if (directOnDeviceText === null) {
-            throw cloudNormalized;
-          }
-          accumulated = directOnDeviceText;
-        } catch (fallbackErr) {
-          if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-          throw cloudNormalized;
-        }
-      }
-    } else if (bypassOnDeviceDueToCooldown) {
+    if (bypassOnDeviceDueToCooldown) {
       fallbackUsed = true;
       fallbackReason = 'On-device inference temporarily bypassed after recent failure';
       callbacks?.onFallback?.(fallbackReason, 'in_cloud');
@@ -818,6 +820,9 @@ export const aiService = {
         if (directOnDeviceText !== null) {
           accumulated = directOnDeviceText;
         } else if (resolved.inferenceMode === 'prefer_on_device') {
+          fallbackUsed = true;
+          fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
+          callbacks?.onFallback?.(fallbackReason, 'in_cloud');
           const res = await runStreamWithMode('only_in_cloud');
           aggregated = res.aggregated;
           accumulated = res.accumulated;

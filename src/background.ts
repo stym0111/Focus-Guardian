@@ -1536,61 +1536,9 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
     }
 
     if (alarm.name === ALARMS.SYNC_SERVER && currentUser) {
-      const state = await dbService.getSyncState();
-      const lastSyncStr = state.lastSyncTimestamp;
-      const lastSync = new Date(lastSyncStr || 0).getTime();
-      const now = Date.now();
-
-      // Global stats sync once every 24 hours
-      if (FIREBASE_ENABLED && (!lastSync || now - lastSync >= 24 * 60 * 60 * 1000)) {
-        const syncData = await dbService.getSyncData();
-
-        // Fetch remote config for latest adult domains blacklist
-        let remoteAdultDomains = ADULT_DOMAINS;
-        try {
-          const configSnap = await getDoc(doc(db, 'config', 'global'));
-          if (configSnap.exists()) {
-            const remoteList = configSnap.data().adultDomains;
-            if (Array.isArray(remoteList)) {
-              remoteAdultDomains = Array.from(new Set([...ADULT_DOMAINS, ...remoteList]));
-            }
-          }
-        } catch (e) {
-          console.warn('Failed to fetch remote config', e);
-        }
-
-        // Get top blocked sites
-        const topBlocked = Object.entries(blockEvents)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([domain, count]) => ({ domain, count }));
-
-        if (syncData.totalSpent > 0 || topBlocked.length > 0) {
-          try {
-            const allSites = await dbService.getSites();
-            const payload = allSites.map((s: TrackedSite) => ({ domain: s.domain, seconds: s.timeSpentToday }));
-
-            const todayStr = new Date().toISOString().split('T')[0];
-            const shouldIncrementUser = state.lastActiveUserSyncDate !== todayStr;
-
-            await submitAnonymousDailyUsage(payload, syncData.totalSpent, state.syncId || '', shouldIncrementUser, remoteAdultDomains);
-
-            // Note: Custom 'mostBlockedSites' sync is deprecated in favor of daily usage sync.
-            blockEvents = {}; // Clear local counts after sync
-            if (chrome.storage) {
-              chrome.storage.local.set({ [STORAGE_KEYS.BLOCK_EVENTS]: blockEvents });
-            }
-
-            await dbService.saveSyncState({
-              ...state,
-              lastSyncTimestamp: new Date().toISOString(),
-              lastActiveUserSyncDate: todayStr
-            });
-          } catch (e) {
-            console.error('Sync failed', e);
-          }
-        }
-      }
+      // Global aggregate sync is disabled until Cloud Functions aggregation is implemented.
+      // Only fetch remote config updates when needed without wiping local blockEvents.
+      return;
     }
   });
 }
@@ -2956,7 +2904,12 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message.type === 'REVOKE_TOKEN' && message.token) {
-      fetch(`https://accounts.google.com/o/oauth2/revoke?token=${message.token}`)
+      fetch('https://accounts.google.com/o/oauth2/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: String(message.token) }).toString(),
+      })
+        .catch(() => {})
         .finally(() => {
           if (sendResponse) sendResponse();
         });

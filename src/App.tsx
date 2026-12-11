@@ -606,9 +606,13 @@ export default function App() {
 
       setUser(u);
       if (u) {
-        await syncUserProfile(u);
-        const profile = await getUserProfile(u.uid);
-        setUserProfile(profile);
+        try {
+          await syncUserProfile(u);
+          const profile = await getUserProfile(u.uid);
+          setUserProfile(profile);
+        } catch (err) {
+          console.warn('[App] Failed to sync/load user profile:', err);
+        }
 
         // check if last verified was valid and signed
         if (!FEATURE_FLAGS.ENABLE_PREMIUM) {
@@ -687,7 +691,6 @@ export default function App() {
                 console.log('[App] Error in live listener, keeping cached premium status.');
                 setIsPremium(true);
               }
-              handleFirestoreError(err, OperationType.GET, `customers/${u.uid}/subscriptions`);
             });
           });
         } else {
@@ -717,7 +720,6 @@ export default function App() {
             }
           }, (err) => {
             console.error('[App] Failed to listen to subscriptions:', err);
-            handleFirestoreError(err, OperationType.GET, `customers/${u.uid}/subscriptions`);
           });
         }
       } else {

@@ -116,6 +116,19 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
     debugModeActive = false;
   }
 
+  const hasTokenSource = Boolean(
+    customTokenFetcher || envConfig.tokenEndpoint || debugModeActive
+  );
+  if (!hasTokenSource) {
+    if (!warnedMissingTokenSource) {
+      warnedMissingTokenSource = true;
+      console.info(
+        '[AI:AppCheck] Skipping App Check initialization (no CustomProvider endpoint or debug token configured).'
+      );
+    }
+    return null;
+  }
+
   const provider = new CustomProvider({
     getToken: async (): Promise<AppCheckToken> => {
       if (customTokenFetcher) {
@@ -131,13 +144,6 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
         return fetchTokenFromEndpoint(envConfig.tokenEndpoint);
       }
 
-      if (!warnedMissingTokenSource) {
-        warnedMissingTokenSource = true;
-        console.warn(
-          '[AI:AppCheck] No App Check CustomProvider token source configured yet. ' +
-            'Cloud calls work while App Check enforcement is off, or configure a dev debug token / production CustomProvider.'
-        );
-      }
       throw new Error('App Check token provider is not configured for this extension build.');
     },
   });
@@ -145,9 +151,7 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
   try {
     cachedAppCheck = initializeAppCheck(app, {
       provider,
-      isTokenAutoRefreshEnabled: Boolean(
-        customTokenFetcher || envConfig.tokenEndpoint || debugModeActive
-      ),
+      isTokenAutoRefreshEnabled: true,
     });
     lastInitError = undefined;
     return cachedAppCheck;

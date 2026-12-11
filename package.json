@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build --mode production && node build-content.js --prod && node build-extension.js --prod",
+    "build:webstore": "vite build --mode production && node build-content.js --prod && node build-extension.js --prod --webstore",
     "build:dev": "vite build --mode development && node build-content.js --dev && node build-extension.js --dev",
     "preview": "vite preview",
     "clean": "rm -rf dist",

@@ -436,6 +436,25 @@ export async function evaluateFocusDecision(
     const parsed = parseDecisionVerdict(rawText, allowMoreInfo);
 
     if (!parsed.valid) {
+      const rawResp = result.rawResponse as any;
+      const finishReason = rawResp?.candidates?.[0]?.finishReason;
+      const blockReason = rawResp?.promptFeedback?.blockReason;
+      if (finishReason === 'SAFETY' || Boolean(blockReason)) {
+        const safetyVerdict: GuardianVerdictCode = input.strictMode ? 3 : 2;
+        console.warn(
+          `[AI1] Cloud response blocked by safety filter (${blockReason || finishReason}); returning verdict ${safetyVerdict}.`
+        );
+        return {
+          verdict: safetyVerdict,
+          source: result.source,
+          rawText,
+          valid: true,
+          needsMoreInfo: false,
+          fallbackSafety: false,
+          reason: 'Page content triggered safety review — confirm if needed for your goal.',
+        };
+      }
+
       console.warn(
         `[AI1] Unparseable verdict "${rawText}" (${result.source}/${result.model}); failing safe to ALLOW.`
       );
