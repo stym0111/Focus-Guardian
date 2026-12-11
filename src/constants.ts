@@ -1,6 +1,17 @@
 export const IS_EXTENSION = typeof chrome !== 'undefined' && 
   (!!chrome.runtime?.id || window.location.protocol === 'chrome-extension:');
 
+/**
+ * Returns true only for Chrome Web Store production builds (not unpacked dev/local builds).
+ * Because manifest.json includes "key", dev builds share the production extension ID,
+ * so chrome.runtime.id alone cannot distinguish dev from production.
+ */
+export const isProductionExtension = (): boolean => {
+  const isDevBuild = typeof process !== 'undefined' && process.env.EXTENSION_DEV === 'true';
+  if (isDevBuild) return false;
+  return typeof chrome !== 'undefined' && Boolean(chrome.runtime?.getManifest?.()?.update_url);
+};
+
 export const FEATURE_FLAGS = {
   ENABLE_RATING_TILE: false,
   ENABLE_FRIENDS_INVITE_BANNER: false,

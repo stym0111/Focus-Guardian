@@ -5,30 +5,25 @@ const distDir = path.resolve('dist');
 const manifestPath = path.resolve('manifest.json');
 const iconsDir = path.resolve('icons');
 
-// Process and copy manifest.json with the correct Google OAuth Client ID based on environment
+// Process and copy manifest.json with the unified Google OAuth Client ID
 if (fs.existsSync(manifestPath)) {
   try {
     const manifestContent = fs.readFileSync(manifestPath, 'utf8');
     const manifest = JSON.parse(manifestContent);
-    
+
     const isDev = process.argv.includes('--dev');
-    
-    // Choose correct client ID
-    const prodClientId = "223375201892-ghmerceer0500u09p0romaqjmtls6d3u.apps.googleusercontent.com";
-    const devClientId = "223375201892-f92g8o0esjo5r755cblbjkor4kd958ag.apps.googleusercontent.com";
-    
-    const targetClientId = isDev ? devClientId : prodClientId;
-    
+    const oauthClientId = "223375201892-ghmerceer0500u09p0romaqjmtls6d3u.apps.googleusercontent.com";
+
     if (manifest.oauth2) {
-      manifest.oauth2.client_id = targetClientId;
+      manifest.oauth2.client_id = oauthClientId;
     }
-    
+
     fs.writeFileSync(
-      path.join(distDir, 'manifest.json'), 
-      JSON.stringify(manifest, null, 2), 
+      path.join(distDir, 'manifest.json'),
+      JSON.stringify(manifest, null, 2),
       'utf8'
     );
-    console.log(`Configured and copied manifest.json successfully for ${isDev ? 'Development' : 'Production'} (Client ID: ${targetClientId})`);
+    console.log(`Configured and copied manifest.json successfully for ${isDev ? 'Development' : 'Production'} (Client ID: ${oauthClientId})`);
   } catch (error) {
     console.error('Error processing manifest.json during build:', error);
     process.exit(1);

@@ -6,6 +6,7 @@ import { ChevronLeft, Zap, Check, Crown, Users, EyeOff, Layers, Music, ShieldAle
 import { motion, AnimatePresence } from 'motion/react';
 import { Button } from './ui';
 import { generatePremiumSignature, generateSyncChecksum } from '../lib/premiumSecurity';
+import { isProductionExtension } from '../constants';
 
 export const Premium = () => {
   const navigate = useNavigate();
@@ -99,7 +100,7 @@ export const Premium = () => {
 
       setFeedbackMessage('Loading...');
       const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
+      const isProduction = isProductionExtension();
 
       const response = await fetch(`${WORKER_URL}/create-checkout`, {
         method: 'POST',
@@ -244,7 +245,7 @@ export const Premium = () => {
       }
 
       const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
+      const isProduction = isProductionExtension();
       const response = await fetch(`${WORKER_URL}/customer-portal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -20,7 +20,7 @@
     "scripting"
   ],
   "oauth2": {
-    "client_id": "223375201892-f92g8o0esjo5r755cblbjkor4kd958ag.apps.googleusercontent.com",
+    "client_id": "223375201892-ghmerceer0500u09p0romaqjmtls6d3u.apps.googleusercontent.com",
     "scopes": [
       "https://www.googleapis.com/auth/userinfo.email",
       "https://www.googleapis.com/auth/userinfo.profile"

@@ -3,7 +3,7 @@ import { TrackedSite, TimelineSegment } from './types';
 import { submitAnonymousDailyUsage, auth, db, FIREBASE_ENABLED } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { DOMAINS, ALARMS, STORAGE_KEYS, SESSION_STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
+import { DOMAINS, ALARMS, STORAGE_KEYS, SESSION_STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS, isProductionExtension } from './constants';
 import { isDomainMatch, getDomainFromUrl, isScheduleActiveNow, DEFAULT_SHORT_VIDEO_PATTERNS, matchUrlAgainstPattern, normalizeRedirectUrl } from './lib/utils';
 import { isCommonlyDistractingSite } from './lib/distractingSites';
 import { isTargetHostUnlocked } from './lib/password';
@@ -289,7 +289,7 @@ async function handlePaymentRedirection(urlStr: string, tabId?: number) {
       console.log('[handlePaymentRedirection] Initiating secure backend payment verification for user:', paramUserId, 'checkoutId:', checkoutId, 'subscriptionId:', subscriptionId);
 
       const WORKER_URL = 'https://dodo-worker.vortexim.workers.dev';
-      const isProduction = typeof chrome !== 'undefined' && chrome.runtime && (chrome.runtime.id === 'ghgchnonkmhcpadhogbbbomeegialbgp' || !!chrome.runtime.getManifest()?.update_url);
+      const isProduction = isProductionExtension();
       const verifyRes = await fetch(`${WORKER_URL}/verify-payment`, {
         method: 'POST',
         headers: {
