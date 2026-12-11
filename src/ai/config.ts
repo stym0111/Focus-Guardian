@@ -15,7 +15,7 @@ export const DEFAULT_VERTEX_LOCATION = 'us-central1';
 // Public Cloudflare Worker URL for App Check CustomProvider (contains NO secrets).
 // After deploying `worker/`, paste your `https://focus-guardian-appcheck.<your-subdomain>.workers.dev/appcheck-token`
 // URL here (or set `VITE_APPCHECK_TOKEN_ENDPOINT` in `.env` to override locally).
-export const DEFAULT_APPCHECK_TOKEN_ENDPOINT = '';
+export const DEFAULT_APPCHECK_TOKEN_ENDPOINT = 'https://focus-guardian-appcheck.satyam-73210.workers.dev/appcheck-token';
 
 export function normalizeCloudModel(raw?: string | null): AICloudModel {
   switch (raw) {
