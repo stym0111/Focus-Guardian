@@ -1,449 +1,543 @@
-import { DodoPayments } from 'dodopayments';
-import { Router } from 'itty-router';
-
 export interface Env {
-  DODO_API_KEY_TEST: string;
-  DODO_WEBHOOK_SECRET_TEST: string;
-  DODO_API_KEY_LIVE: string;
-  DODO_WEBHOOK_SECRET_LIVE: string;
   FIREBASE_PROJECT_ID: string;
-  FIREBASE_API_KEY: string;
-  DODO_MODE: 'DODO_TEST' | 'DODO_PRODUCTION';
-  FIRESTORE_DATABASE_ID?: string;
-  WORKER_FIRESTORE_SECRET?: string;
+  FIREBASE_APP_ID: string;
+  FIREBASE_CLIENT_EMAIL: string;
+  FIREBASE_PRIVATE_KEY: string;
+  ALLOWED_EXTENSION_IDS?: string;
+  ALLOW_LOCALHOST?: string;
+  REQUIRE_FIREBASE_AUTH?: string;
+  APPCHECK_TTL_SECONDS?: string;
 }
 
-const router = Router();
+interface JwkWithKid extends JsonWebKey {
+  kid?: string;
+  use?: string;
+  alg?: string;
+}
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
+const APPCHECK_CUSTOM_TOKEN_AUDIENCE =
+  'https://firebaseappcheck.googleapis.com/google.firebase.appcheck.v1.TokenExchangeService';
+const GOOGLE_OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
+const FIREBASE_AUTH_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
-// Handle CORS preflight
-router.options('*', () => new Response(null, { headers: corsHeaders }));
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
-router.post('/create-checkout', async (request: Request, env: Env) => {
-  try {
-    const { userId, email, name, tier, isProduction } = await request.json() as any;
-    
-    if (!email) {
-      return new Response(JSON.stringify({ error: 'Missing email' }), { status: 400, headers: corsHeaders });
-    }
-    
-    if (!userId) {
-      return new Response(JSON.stringify({ error: 'Missing userId' }), { status: 400, headers: corsHeaders });
-    }
+let cachedSigningKey: { pemHash: string; key: CryptoKey } | null = null;
+let cachedOAuthToken: { clientEmail: string; accessToken: string; expiresAtMs: number } | null = null;
+let cachedAuthJwks: { keys: JwkWithKid[]; expiresAtMs: number } | null = null;
 
-    const isProdMode = isProduction === true || env.DODO_MODE === 'DODO_PRODUCTION';
-    const apiKey = isProdMode ? env.DODO_API_KEY_LIVE : env.DODO_API_KEY_TEST;
+const rateLimitBuckets = new Map<string, { count: number; resetAtMs: number }>();
+const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
+const AUTH_RATE_LIMIT_MAX = 30;
+const GUEST_RATE_LIMIT_MAX = 12;
 
-    const client = new DodoPayments({
-      bearerToken: apiKey,
-      environment: isProdMode ? 'live_mode' : 'test_mode',
-    });
-
-    let productId = '';
-    if (isProdMode) {
-      productId = tier === 'lifetime' ? 'pdt_0NgR87J932lUQUzk3cihF' : (tier === 'yearly' ? 'pdt_0NgR8ZED08oPUhtUMAhWm' : 'pdt_0NgFXBnsnzQc6PhCOFgya');
-    } else {
-      productId = tier === 'lifetime' ? 'pdt_0NgSnEU9toAzScyHbveYt' : (tier === 'yearly' ? 'pdt_0NgS0zGejWgmVX4g0KgCh' : 'pdt_0NgSnSWMaERf9qlgm6RqM');
-    }
-
-    const session = await client.checkoutSessions.create({
-      product_cart: [{ product_id: productId, quantity: 1 }],
-      customer: { email, name: name || 'Focus User' },
-      metadata: { userId, tier },
-      return_url: `https://focus-shield.pages.dev/?userId=${encodeURIComponent(userId)}&tier=${encodeURIComponent(tier)}`
-    });
-    
-    return new Response(JSON.stringify({ paymentLink: session.checkout_url }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-  } catch (err: any) {
-    console.error('[create-checkout] Error caught:', err.message, err.stack);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: corsHeaders });
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
-});
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
 
-router.post('/customer-portal', async (request: Request, env: Env) => {
-  try {
-    const { userId, email, customerId: inputCustomerId, isProduction } = await request.json() as any;
-    if (!userId) return new Response(JSON.stringify({ error: 'Missing userId' }), { status: 400, headers: corsHeaders });
+function base64UrlEncodeJson(value: unknown): string {
+  return base64UrlEncodeBytes(textEncoder.encode(JSON.stringify(value)));
+}
 
-    let customerId = inputCustomerId || '';
-
-    // 1. If not provided, try Firestore REST query to find any document under the subcollection
-    if (!customerId) {
-      try {
-        const databaseId = env.FIRESTORE_DATABASE_ID || 'ai-studio-9af3830c-e18d-4bfd-97b9-773f1c82f0af';
-        const docUrl = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/${databaseId}/documents/customers/${userId}/subscriptions?key=${env.FIREBASE_API_KEY}`;
-        const fbRes = await fetch(docUrl);
-        if (fbRes.ok) {
-          const fbData = await fbRes.json() as any;
-          if (fbData.documents && fbData.documents.length > 0) {
-            for (const docObj of fbData.documents) {
-              const cid = docObj.fields?.customerId?.stringValue;
-              if (cid) {
-                customerId = cid;
-                break;
-              }
-            }
-          }
-        }
-      } catch (fbErr: any) {
-        console.error('[customer-portal] Firestore REST list fallback error:', fbErr.message);
-      }
-    }
-
-    const isProdMode = isProduction === true || env.DODO_MODE === 'DODO_PRODUCTION';
-    const apiKey = isProdMode ? env.DODO_API_KEY_LIVE : env.DODO_API_KEY_TEST;
-    const client = new DodoPayments({
-      bearerToken: apiKey,
-      environment: isProdMode ? 'live_mode' : 'test_mode',
-    });
-
-    // 2. Fallback: Search DodoPayments customers by email
-    if (!customerId && email) {
-      try {
-        const customersList = await client.customers.list() as any;
-        const customers = customersList?.items || customersList?.data || (Array.isArray(customersList) ? customersList : []);
-        const matchedCust = customers.find((c: any) => c.email?.toLowerCase() === email.toLowerCase());
-        if (matchedCust) {
-          customerId = matchedCust.customer_id || matchedCust.id;
-        }
-      } catch (listErr: any) {
-        console.error('[customer-portal] Failed to list customers fallback:', listErr.message);
-      }
-    }
-
-    // 3. Fallback: Search DodoPayments subscriptions for matching userId metadata
-    if (!customerId) {
-      try {
-        const subList = await client.subscriptions.list() as any;
-        const subscriptions = subList?.items || subList?.data || (Array.isArray(subList) ? subList : []);
-        const matchedSub = subscriptions.find((s: any) => s.metadata?.userId === userId);
-        if (matchedSub) {
-          customerId = matchedSub.customer_id;
-        }
-      } catch (subListErr: any) {
-        console.error('[customer-portal] Failed to list subscriptions fallback:', subListErr.message);
-      }
-    }
-
-    if (!customerId) {
-      return new Response(JSON.stringify({ error: 'Customer ID not found for this account' }), { status: 404, headers: corsHeaders });
-    }
-
-    // 4. Lazy write/heals: if we found a customerId and the primary document wasn't set, write/repair it!
-    try {
-      await updateFirestoreSubscription(env, userId, 'premium', 'active', customerId);
-    } catch (saveErr: any) {
-      console.error('[customer-portal] Failed to lazy save/repair customerId:', saveErr.message);
-    }
-
-    const session = await client.customers.customerPortal.create(customerId, {
-       return_url: 'https://focus-shield.pages.dev'
-    });
-
-    return new Response(JSON.stringify({ portalLink: session.link }), { status: 200, headers: corsHeaders });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: corsHeaders });
+function base64UrlDecodeToBytes(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
   }
-});
+  return bytes;
+}
 
-router.post('/verify-payment', async (request: Request, env: Env) => {
-  try {
-    const { userId, checkoutId, subscriptionId, isProduction } = await request.json() as any;
-    
-    if (!userId) {
-      return new Response(JSON.stringify({ error: 'Missing userId' }), { status: 400, headers: corsHeaders });
-    }
+function normalizePem(rawPem: string): string {
+  return rawPem
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\n/g, '\n');
+}
 
-    const isProdMode = isProduction === true || env.DODO_MODE === 'DODO_PRODUCTION';
-    const apiKey = isProdMode ? env.DODO_API_KEY_LIVE : env.DODO_API_KEY_TEST;
-    const client = new DodoPayments({
-      bearerToken: apiKey,
-      environment: isProdMode ? 'live_mode' : 'test_mode',
-    });
+function pemToDerBytes(rawPem: string): Uint8Array {
+  const normalized = normalizePem(rawPem);
+  const base64Body = normalized
+    .replace(/-----BEGIN [A-Z0-9 ]+-----/g, '')
+    .replace(/-----END [A-Z0-9 ]+-----/g, '')
+    .replace(/\s+/g, '');
 
-    let verified = false;
-    let tier = 'premium';
-    let customerId = '';
-
-    // Function to retrieve and verify session or subscription
-    async function tryVerify(currentClient: DodoPayments) {
-      if (checkoutId) {
-        try {
-          const session = await currentClient.checkoutSessions.retrieve(checkoutId) as any;
-          if (session && (session.status === 'completed' || session.status === 'succeeded')) {
-            const sessionUserId = session.metadata?.userId;
-            if (sessionUserId === userId) {
-              verified = true;
-              tier = session.metadata?.tier || 'premium';
-              customerId = session.customer_id || '';
-              return true;
-            }
-          }
-        } catch (sessionErr: any) {
-          console.error('[verify-payment] Error retrieving checkout session in current mode:', sessionErr.message);
-        }
-      }
-      
-      if (subscriptionId) {
-        try {
-          const sub = await currentClient.subscriptions.retrieve(subscriptionId) as any;
-          if (sub && (sub.status === 'active' || sub.status === 'trialing')) {
-            const subUserId = sub.metadata?.userId;
-            if (subUserId === userId) {
-              verified = true;
-              tier = sub.metadata?.tier || 'premium';
-              customerId = sub.customer_id || '';
-              return true;
-            }
-          }
-        } catch (subErr: any) {
-          console.error('[verify-payment] Error retrieving subscription in current mode:', subErr.message);
-        }
-      }
-      return false;
-    }
-
-    // 1. Try with the primary configured client
-    await tryVerify(client);
-
-    // 2. If verification failed, try with fallback mode (Live vs Test) to prevent 404s due to environment mismatch
-    if (!verified) {
-      console.log('[verify-payment] Primary verification failed or returned 404, attempting fallback mode check...');
-      const altProdMode = !isProdMode;
-      const altApiKey = altProdMode ? env.DODO_API_KEY_LIVE : env.DODO_API_KEY_TEST;
-      const altClient = new DodoPayments({
-        bearerToken: altApiKey,
-        environment: altProdMode ? 'live_mode' : 'test_mode',
-      });
-      await tryVerify(altClient);
-    }
-
-    if (verified) {
-      await updateFirestoreSubscription(env, userId, tier, 'active', customerId);
-      return new Response(JSON.stringify({ success: true, tier }), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-
-    return new Response(JSON.stringify({ success: false, reason: 'Payment not verified or pending' }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-  } catch (err: any) {
-    console.error('[verify-payment] Error caught:', err.message, err.stack);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: corsHeaders });
-  }
-});
-
-router.post('/webhook', async (request: Request, env: Env) => {
-  const signature = request.headers.get('webhook-signature');
-  const payload = await request.text();
-  
-  if (!signature) {
-    return new Response(JSON.stringify({ error: 'Missing signature' }), { status: 400, headers: corsHeaders });
+  if (!base64Body) {
+    throw new Error('FIREBASE_PRIVATE_KEY is empty or invalid PEM.');
   }
 
-  let event: any = null;
-  let isProdMode = false;
-  let customerId = '';
+  const binary = atob(base64Body);
+  const der = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    der[i] = binary.charCodeAt(i);
+  }
+  return der;
+}
 
-  // Try Live mode webhook first
-  try {
-    const liveClient = new DodoPayments({
-      bearerToken: env.DODO_API_KEY_LIVE,
-      environment: 'live_mode',
-    });
-    
-    const headersRecord: Record<string, string> = {};
-    for (const [k, v] of request.headers.entries()) {
-      headersRecord[k] = v;
-    }
+async function hashShort(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(input));
+  return base64UrlEncodeBytes(new Uint8Array(digest).subarray(0, 12));
+}
 
-    event = liveClient.webhooks.unwrap(payload, {
-      headers: headersRecord,
-      key: env.DODO_WEBHOOK_SECRET_LIVE
-    }) as any;
-    isProdMode = true;
-    console.log('[Webhook] Successfully verified with Live secret.');
-  } catch (liveErr: any) {
-    console.log('[Webhook] Live verification failed / skipped, trying Test secret...', liveErr.message);
-    try {
-      const testClient = new DodoPayments({
-        bearerToken: env.DODO_API_KEY_TEST,
-        environment: 'test_mode',
-      });
-
-      const headersRecord: Record<string, string> = {};
-      for (const [k, v] of request.headers.entries()) {
-        headersRecord[k] = v;
-      }
-
-      event = testClient.webhooks.unwrap(payload, {
-        headers: headersRecord,
-        key: env.DODO_WEBHOOK_SECRET_TEST
-      }) as any;
-      isProdMode = false;
-      console.log('[Webhook] Successfully verified with Test secret.');
-    } catch (testErr: any) {
-      console.error('[Webhook] Verification failed for both Live and Test secrets:', testErr.message);
-      return new Response(JSON.stringify({ error: 'Webhook verification failed' }), { status: 400, headers: corsHeaders });
-    }
+async function getServiceAccountSigningKey(rawPem: string): Promise<CryptoKey> {
+  const pemHash = await hashShort(rawPem);
+  if (cachedSigningKey && cachedSigningKey.pemHash === pemHash) {
+    return cachedSigningKey.key;
   }
 
-  const apiKey = isProdMode ? env.DODO_API_KEY_LIVE : env.DODO_API_KEY_TEST;
-  const client = new DodoPayments({
-    bearerToken: apiKey,
-    environment: isProdMode ? 'live_mode' : 'test_mode',
+  const der = pemToDerBytes(rawPem);
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  cachedSigningKey = { pemHash, key };
+  return key;
+}
+
+async function signRs256Jwt(
+  payload: Record<string, unknown>,
+  signingKey: CryptoKey
+): Promise<string> {
+  const headerSegment = base64UrlEncodeJson({ alg: 'RS256', typ: 'JWT' });
+  const payloadSegment = base64UrlEncodeJson(payload);
+  const signingInput = `${headerSegment}.${payloadSegment}`;
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    signingKey,
+    textEncoder.encode(signingInput)
+  );
+  const signatureSegment = base64UrlEncodeBytes(new Uint8Array(signature));
+  return `${signingInput}.${signatureSegment}`;
+}
+
+async function getGoogleAccessToken(
+  clientEmail: string,
+  signingKey: CryptoKey
+): Promise<string> {
+  const nowMs = Date.now();
+  if (
+    cachedOAuthToken &&
+    cachedOAuthToken.clientEmail === clientEmail &&
+    cachedOAuthToken.expiresAtMs > nowMs + 60_000
+  ) {
+    return cachedOAuthToken.accessToken;
+  }
+
+  const iat = Math.floor(nowMs / 1000);
+  const assertion = await signRs256Jwt(
+    {
+      iss: clientEmail,
+      sub: clientEmail,
+      scope: GOOGLE_CLOUD_PLATFORM_SCOPE,
+      aud: GOOGLE_OAUTH_TOKEN_URL,
+      iat,
+      exp: iat + 3600,
+    },
+    signingKey
+  );
+
+  const body = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
   });
 
-  try {
-    customerId = event.data?.customer_id || event.data?.customer?.id;
-
-    if (
-      event.type === 'payment.succeeded' || 
-      event.type === 'subscription.renewed' ||
-      event.type === 'subscription.created' ||
-      event.type === 'subscription.updated'
-    ) {
-       const status = event.data?.status || event.data?.state;
-       const userId = event.data?.metadata?.userId;
-       const tier = event.data?.metadata?.tier;
-       
-       if (userId && tier) {
-          if (status === 'canceled' || status === 'cancelled') {
-             await updateFirestoreSubscription(env, userId, tier, 'canceled', customerId);
-          } else {
-             await updateFirestoreSubscription(env, userId, tier, 'active', customerId);
-          }
-       }
-    } else if (event.type === 'subscription.canceled') {
-       const userId = event.data.metadata?.userId;
-       const tier = event.data.metadata?.tier;
-       if (userId && tier) {
-          await updateFirestoreSubscription(env, userId, tier, 'canceled', customerId);
-       }
-    }
-
-    return new Response('OK', { status: 200, headers: corsHeaders });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 400, headers: corsHeaders });
-  }
-});
-
-router.all('*', () => new Response('Not Found', { status: 404, headers: corsHeaders }));
-
-// Helper to update Firestore using REST PATCH
-async function updateFirestoreSubscription(env: Env, userId: string, tier: string, status: string, customerId?: string) {
-  const databaseId = env.FIRESTORE_DATABASE_ID || 'ai-studio-9af3830c-e18d-4bfd-97b9-773f1c82f0af';
-  const secretToken = env.WORKER_FIRESTORE_SECRET;
-  
-  // 1. Write the verification document first
-  const verificationUrl = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/${databaseId}/documents/customers/${userId}/subscriptions/primary_verification?key=${env.FIREBASE_API_KEY}`;
-  const verificationPayload = {
-    fields: {
-      workerSecret: { stringValue: secretToken },
-      updatedAt: { timestampValue: new Date().toISOString() }
-    }
-  };
-
-  console.log(`[updateFirestoreSubscription] Writing verification for user ${userId}...`);
-  const vRes = await fetch(verificationUrl, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(verificationPayload)
+  const resp = await fetch(GOOGLE_OAUTH_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
   });
 
-  if (!vRes.ok) {
-    const errText = await vRes.text();
-    console.error(`[updateFirestoreSubscription] Failed to write verification doc: ${vRes.status} - ${errText}`);
-    throw new Error(`Firestore verification write failed: ${vRes.status} - ${errText}`);
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`Google OAuth2 token request failed (${resp.status}): ${errText}`);
   }
 
-  // 2. Write the primary subscription document second
-  const primaryUrl = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/${databaseId}/documents/customers/${userId}/subscriptions/primary?key=${env.FIREBASE_API_KEY}`;
-  
-  const primaryFields: any = {
-    status: { stringValue: status },
-    tier: { stringValue: tier },
-    updatedAt: { timestampValue: new Date().toISOString() },
-    entitlements: {
-       arrayValue: {
-          values: [
-            { stringValue: 'premium_rules' },
-            { stringValue: 'custom_sounds' },
-            { stringValue: 'unlimited_friends' }
-          ]
-       }
+  const data = (await resp.json()) as { access_token?: string; expires_in?: number };
+  if (!data.access_token) {
+    throw new Error('Google OAuth2 response did not include access_token.');
+  }
+
+  const ttlMs = (typeof data.expires_in === 'number' ? data.expires_in : 3600) * 1000;
+  cachedOAuthToken = {
+    clientEmail,
+    accessToken: data.access_token,
+    expiresAtMs: nowMs + ttlMs,
+  };
+  return data.access_token;
+}
+
+function parseTtlSeconds(raw?: string): number {
+  const parsed = Number(raw || '3600');
+  if (!Number.isFinite(parsed)) return 3600;
+  // Firebase App Check accepts custom token TTLs from 30 minutes (1800s) to 7 days (604800s)
+  return Math.max(1800, Math.min(604800, Math.floor(parsed)));
+}
+
+function parseDurationMillis(ttlString?: string, fallbackSeconds = 3600): number {
+  if (ttlString && ttlString.endsWith('s')) {
+    const seconds = Number(ttlString.slice(0, -1));
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.floor(seconds * 1000);
     }
-  };
+  }
+  return fallbackSeconds * 1000;
+}
 
-  if (customerId) {
-    primaryFields.customerId = { stringValue: customerId };
+async function mintFirebaseAppCheckToken(env: Env): Promise<{
+  token: string;
+  expireTimeMillis: number;
+  ttlMillis: number;
+}> {
+  const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
+  const appId = (env.FIREBASE_APP_ID || '').trim();
+  const clientEmail = (env.FIREBASE_CLIENT_EMAIL || '').trim();
+  const privateKey = env.FIREBASE_PRIVATE_KEY || '';
+
+  if (!projectId || !appId || !clientEmail || !privateKey) {
+    throw new Error(
+      'Worker is missing required Firebase configuration (FIREBASE_PROJECT_ID, FIREBASE_APP_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY).'
+    );
   }
 
-  const primaryPayload = {
-    fields: primaryFields
-  };
+  const signingKey = await getServiceAccountSigningKey(privateKey);
+  const accessToken = await getGoogleAccessToken(clientEmail, signingKey);
 
-  console.log(`[updateFirestoreSubscription] Writing primary subscription for user ${userId}...`);
-  const pRes = await fetch(primaryUrl, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(primaryPayload)
+  const ttlSeconds = parseTtlSeconds(env.APPCHECK_TTL_SECONDS);
+  const iat = Math.floor(Date.now() / 1000);
+  const customToken = await signRs256Jwt(
+    {
+      iss: clientEmail,
+      sub: clientEmail,
+      app_id: appId,
+      aud: APPCHECK_CUSTOM_TOKEN_AUDIENCE,
+      iat,
+      exp: iat + 300,
+      ttl: `${ttlSeconds}s`,
+    },
+    signingKey
+  );
+
+  const exchangeUrl = `https://firebaseappcheck.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/apps/${encodeURIComponent(appId)}:exchangeCustomToken`;
+
+  const exchangeResp = await fetch(exchangeUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ customToken }),
   });
 
-  if (!pRes.ok) {
-    const errText = await pRes.text();
-    console.error(`[updateFirestoreSubscription] Failed to write primary subscription doc: ${pRes.status} - ${errText}`);
-    throw new Error(`Firestore primary write failed: ${pRes.status} - ${errText}`);
+  if (!exchangeResp.ok) {
+    const errText = await exchangeResp.text().catch(() => '');
+    throw new Error(`Firebase App Check exchangeCustomToken failed (${exchangeResp.status}): ${errText}`);
   }
 
-  // 3. Write the parent customer document so it physically exists in Firestore
-  const customerUrl = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/${databaseId}/documents/customers/${userId}?key=${env.FIREBASE_API_KEY}`;
-  const customerFields: any = {
-    workerSecret: { stringValue: secretToken },
-    updatedAt: { timestampValue: new Date().toISOString() }
-  };
-  if (customerId) {
-    customerFields.customerId = { stringValue: customerId };
+  const exchangeData = (await exchangeResp.json()) as { token?: string; ttl?: string };
+  if (!exchangeData.token) {
+    throw new Error('Firebase App Check response missing token.');
   }
-  const customerPayload = {
-    fields: customerFields
+
+  const ttlMillis = parseDurationMillis(exchangeData.ttl, ttlSeconds);
+  return {
+    token: exchangeData.token,
+    expireTimeMillis: Date.now() + ttlMillis,
+    ttlMillis,
+  };
+}
+
+async function getFirebaseAuthJwks(): Promise<JwkWithKid[]> {
+  const nowMs = Date.now();
+  if (cachedAuthJwks && cachedAuthJwks.expiresAtMs > nowMs) {
+    return cachedAuthJwks.keys;
+  }
+
+  const resp = await fetch(FIREBASE_AUTH_JWKS_URL);
+  if (!resp.ok) {
+    throw new Error(`Failed to fetch Firebase Auth JWKS (${resp.status})`);
+  }
+
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  const json = (await resp.json()) as { keys?: JwkWithKid[] };
+  const keys = Array.isArray(json.keys) ? json.keys : [];
+
+  cachedAuthJwks = {
+    keys,
+    expiresAtMs: nowMs + Math.max(60, maxAgeSec) * 1000,
+  };
+  return keys;
+}
+
+async function verifyFirebaseIdToken(
+  idToken: string,
+  projectId: string
+): Promise<{ uid: string }> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed Firebase ID token.');
+  }
+
+  const [headerSeg, payloadSeg, sigSeg] = parts;
+  const header = JSON.parse(textDecoder.decode(base64UrlDecodeToBytes(headerSeg))) as {
+    alg?: string;
+    kid?: string;
+  };
+  const payload = JSON.parse(textDecoder.decode(base64UrlDecodeToBytes(payloadSeg))) as {
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    auth_time?: number;
   };
 
-  console.log(`[updateFirestoreSubscription] Writing parent customer doc for user ${userId}...`);
-  const cRes = await fetch(customerUrl, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(customerPayload)
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Invalid Firebase ID token algorithm or missing kid.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) {
+    throw new Error('Firebase ID token audience mismatch.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Firebase ID token issuer mismatch.');
+  }
+  if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.length > 128) {
+    throw new Error('Firebase ID token missing valid sub.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec - 30) {
+    throw new Error('Firebase ID token is expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('Firebase ID token issued in the future.');
+  }
+
+  const keys = await getFirebaseAuthJwks();
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    throw new Error('Firebase ID token signing key not found.');
+  }
+
+  const publicKey = await crypto.subtle.importKey(
+    'jwk',
+    jwk,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['verify']
+  );
+
+  const verified = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5',
+    publicKey,
+    base64UrlDecodeToBytes(sigSeg),
+    textEncoder.encode(`${headerSeg}.${payloadSeg}`)
+  );
+
+  if (!verified) {
+    throw new Error('Firebase ID token signature verification failed.');
+  }
+
+  return { uid: payload.sub };
+}
+
+function getAllowedOrigins(env: Env): Set<string> {
+  const allowed = new Set<string>();
+  const rawIds = env.ALLOWED_EXTENSION_IDS || 'ghgchnonkmhcpadhogbbbomeegialbgp';
+  for (const part of rawIds.split(',')) {
+    const id = part.trim();
+    if (id) {
+      allowed.add(`chrome-extension://${id}`);
+    }
+  }
+  if (env.ALLOW_LOCALHOST === 'true') {
+    allowed.add('http://localhost:3000');
+    allowed.add('http://127.0.0.1:3000');
+  }
+  return allowed;
+}
+
+function buildCorsHeaders(origin: string | null, allowedOrigins: Set<string>): Record<string, string> {
+  const allowOrigin =
+    origin && allowedOrigins.has(origin) ? origin : Array.from(allowedOrigins)[0] || '*';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+function checkRateLimit(bucketKey: string, maxRequests: number): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  // Keep in-isolate memory bounded under high traffic
+  if (rateLimitBuckets.size > 5000) {
+    for (const [key, entry] of rateLimitBuckets.entries()) {
+      if (entry.resetAtMs <= now) {
+        rateLimitBuckets.delete(key);
+      }
+    }
+  }
+
+  const existing = rateLimitBuckets.get(bucketKey);
+  if (!existing || existing.resetAtMs <= now) {
+    rateLimitBuckets.set(bucketKey, { count: 1, resetAtMs: now + RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (existing.count >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing.resetAtMs - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      ...extraHeaders,
+    },
   });
-
-  if (!cRes.ok) {
-    const errText = await cRes.text();
-    console.error(`[updateFirestoreSubscription] Failed to write parent customer doc: ${cRes.status} - ${errText}`);
-  }
-
-  console.log(`[updateFirestoreSubscription] Successfully updated subscription for user ${userId} to status ${status} tier ${tier}`);
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
-    try {
-      // itty-router v5 uses fetch() to process routes
-      const response = await router.fetch(request, env, ctx);
-      return response || new Response('Not Found', { status: 404, headers: corsHeaders });
-    } catch (e: any) {
-      console.error(`[Worker Error] Uncaught error: ${e.message}`, e.stack);
-      return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500, headers: corsHeaders });
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const origin = request.headers.get('Origin');
+    const allowedOrigins = getAllowedOrigins(env);
+    const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
+
+    if (request.method === 'OPTIONS') {
+      if (origin && !allowedOrigins.has(origin)) {
+        return new Response(null, { status: 403, headers: corsHeaders });
+      }
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
-  }
+
+    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
+      const configured = Boolean(
+        env.FIREBASE_PROJECT_ID &&
+          env.FIREBASE_APP_ID &&
+          env.FIREBASE_CLIENT_EMAIL &&
+          env.FIREBASE_PRIVATE_KEY
+      );
+      return jsonResponse(
+        {
+          ok: true,
+          service: 'focus-guardian-appcheck',
+          configured,
+          requireFirebaseAuth: env.REQUIRE_FIREBASE_AUTH === 'true',
+          allowedOriginsCount: allowedOrigins.size,
+        },
+        200,
+        corsHeaders
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/appcheck-token') {
+      // 1. Verify Origin matches our pinned Chrome Extension ID (or localhost if enabled)
+      if (!origin || !allowedOrigins.has(origin)) {
+        return jsonResponse(
+          { error: 'Forbidden: request origin is not an authorized Focus Guardian extension.' },
+          403,
+          corsHeaders
+        );
+      }
+
+      // 2. Verify Firebase Auth ID token if provided or required
+      const authHeader = request.headers.get('Authorization') || '';
+      const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+      const requireAuth = env.REQUIRE_FIREBASE_AUTH === 'true';
+
+      let verifiedUid: string | null = null;
+      if (bearerMatch?.[1]) {
+        try {
+          const authResult = await verifyFirebaseIdToken(
+            bearerMatch[1].trim(),
+            (env.FIREBASE_PROJECT_ID || '').trim()
+          );
+          verifiedUid = authResult.uid;
+        } catch (err: any) {
+          return jsonResponse(
+            { error: `Unauthorized: ${err?.message || 'Invalid Firebase ID token'}` },
+            401,
+            corsHeaders
+          );
+        }
+      } else if (requireAuth) {
+        return jsonResponse(
+          { error: 'Unauthorized: sign in with Google before requesting an App Check token.' },
+          401,
+          corsHeaders
+        );
+      }
+
+      // 3. Apply per-user (or per-IP for guest mode) rate limiting
+      const clientIp =
+        request.headers.get('CF-Connecting-IP') ||
+        request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+        'unknown';
+
+      const rateResult = verifiedUid
+        ? checkRateLimit(`uid:${verifiedUid}`, AUTH_RATE_LIMIT_MAX)
+        : checkRateLimit(`ip:${clientIp}`, GUEST_RATE_LIMIT_MAX);
+
+      if (!rateResult.allowed) {
+        return jsonResponse(
+          { error: 'Rate limit exceeded for App Check token requests.' },
+          429,
+          { ...corsHeaders, 'Retry-After': String(rateResult.retryAfterSec) }
+        );
+      }
+
+      // 4. Mint and return a Firebase App Check token via exchangeCustomToken
+      try {
+        const minted = await mintFirebaseAppCheckToken(env);
+        return jsonResponse(
+          {
+            token: minted.token,
+            expireTimeMillis: minted.expireTimeMillis,
+            ttlMillis: minted.ttlMillis,
+            authVerified: Boolean(verifiedUid),
+          },
+          200,
+          corsHeaders
+        );
+      } catch (err: any) {
+        console.error('[appcheck-worker] Token minting error:', err?.message || err);
+        return jsonResponse(
+          { error: 'Failed to mint Firebase App Check token.' },
+          502,
+          corsHeaders
+        );
+      }
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
+  },
 };

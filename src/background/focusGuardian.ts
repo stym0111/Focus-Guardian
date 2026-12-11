@@ -13,6 +13,7 @@ import {
   prewarmFocusDecisionModel,
   type AIGenerateFn,
 } from '../ai/focusDecision';
+import { normalizeCloudModel } from '../ai/config';
 import {
   lookupCachedDecision,
   storeCachedDecision,
@@ -718,7 +719,7 @@ export async function evaluateTabForGuardian(
 
   try {
     const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
-    const cloudModel = settings?.aiCloudModel || 'gemini-2.5-flash-lite';
+    const cloudModel = normalizeCloudModel(settings?.aiCloudModel);
     const hasDetailedContext = Boolean(finalHeadings || finalSnippet);
     const normTitleLower = finalTitle.toLowerCase();
     const isGenericOrEmptyTitle =

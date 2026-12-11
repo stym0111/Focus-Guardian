@@ -43,7 +43,7 @@ import { signIn, signOut, updateSharingPreferences, FIREBASE_ENABLED } from '../
 import { IS_EXTENSION } from '../constants';
 import { Modal } from './Modal';
 import { Button } from './ui';
-import { checkOnDeviceAvailability, type OnDeviceStatus } from '../ai';
+import { checkOnDeviceAvailability, normalizeCloudModel, type OnDeviceStatus } from '../ai';
 
 type CategoryId =
   | 'all'
@@ -514,15 +514,16 @@ export const SettingsPage: React.FC = () => {
           <div className="relative min-w-[230px]">
             <select
               aria-label="Cloud Gemini Model"
-              value={settings?.aiCloudModel || 'gemini-2.5-flash-lite'}
+              value={normalizeCloudModel(settings?.aiCloudModel)}
               onChange={(e) => {
                 updateSettings({ aiCloudModel: e.target.value as any });
                 flashSaved();
               }}
               className="w-full appearance-none rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3.5 py-2 pr-9 text-xs font-semibold text-slate-900 dark:text-zinc-100 outline-none focus:border-emerald-500 transition-colors cursor-pointer"
             >
-              <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Fastest)</option>
-              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Higher reasoning)</option>
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest)</option>
+              <option value="gemini-3.8-flash">Gemini 3.8 Flash (Higher reasoning)</option>
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Flagship efficiency)</option>
             </select>
             <ChevronDown
               size={14}

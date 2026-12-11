@@ -43,6 +43,7 @@ import {
   stopGuardianChatTurnInBackground,
 } from './background/guardianChatRunner';
 import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
+import { normalizeCloudModel } from './ai/config';
 import type { GuardianGoalSession, Settings } from './types';
 
 const ASK_EVERYTIME_CLOSE_PREFIX = 'ask-everytime-close::';
@@ -2742,7 +2743,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .then(({ settings }) =>
           validateFocusGoal(String(message.goal || ''), {
             inferenceMode: settings?.aiInferenceMode || 'prefer_on_device',
-            cloudModel: settings?.aiCloudModel || 'gemini-2.5-flash-lite',
+            cloudModel: normalizeCloudModel(settings?.aiCloudModel),
           })
         )
         .then((result) => {

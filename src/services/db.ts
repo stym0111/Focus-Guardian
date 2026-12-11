@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS: Settings = {
   grayscaleMode: false,
   askEveryTime: true,
   aiInferenceMode: 'prefer_on_device',
-  aiCloudModel: 'gemini-2.5-flash-lite',
+  aiCloudModel: 'gemini-3.5-flash-lite',
 };
 
 const DEFAULT_SYNC_STATE: SyncState = {

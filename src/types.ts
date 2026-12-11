@@ -1,3 +1,5 @@
+import type { AICloudModel } from './ai/types';
+
 export interface ScheduledBlock {
   id: string;
   startTime: string; // "HH:mm"
@@ -167,7 +169,7 @@ export interface Settings {
   grayscaleMode?: boolean;
   askEveryTime?: boolean;
   aiInferenceMode?: 'prefer_on_device' | 'only_on_device' | 'prefer_in_cloud' | 'only_in_cloud';
-  aiCloudModel?: 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
+  aiCloudModel?: AICloudModel;
 }
 
 export type GuardianVerdictCode = 0 | 1 | 2 | 3;

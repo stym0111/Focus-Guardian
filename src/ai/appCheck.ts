@@ -34,17 +34,18 @@ export function setAppCheckTokenFetcher(fetcher: AppCheckTokenFetcher | null): v
   customTokenFetcher = fetcher;
 }
 
-async function readStoredAppCheckToken(): Promise<AppCheckToken | null> {
+async function readStoredAppCheckToken(expectedEndpoint?: string): Promise<AppCheckToken | null> {
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     try {
       const res = await chrome.storage.local.get(APP_CHECK_STORAGE_KEY);
       const entry = res?.[APP_CHECK_STORAGE_KEY] as
-        | { token?: string; expireTimeMillis?: number }
+        | { token?: string; expireTimeMillis?: number; endpoint?: string }
         | undefined;
       if (
         entry?.token &&
         typeof entry.expireTimeMillis === 'number' &&
-        entry.expireTimeMillis > Date.now() + 30_000
+        entry.expireTimeMillis > Date.now() + 30_000 &&
+        (!expectedEndpoint || !entry.endpoint || entry.endpoint === expectedEndpoint)
       ) {
         return {
           token: entry.token,
@@ -58,13 +59,40 @@ async function readStoredAppCheckToken(): Promise<AppCheckToken | null> {
   return null;
 }
 
+async function getOptionalFirebaseIdToken(): Promise<string | null> {
+  try {
+    const { auth } = await import('../firebase');
+    if (auth?.currentUser) {
+      return await auth.currentUser.getIdToken();
+    }
+  } catch {
+    // Firebase Auth may be unavailable in isolated test contexts; proceed without bearer token
+  }
+  return null;
+}
+
 async function fetchTokenFromEndpoint(endpoint: string): Promise<AppCheckToken> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const idToken = await getOptionalFirebaseIdToken();
+  if (idToken) {
+    headers.Authorization = `Bearer ${idToken}`;
+  }
+
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
   });
   if (!response.ok) {
-    throw new Error(`App Check token endpoint returned HTTP ${response.status}`);
+    let errDetail = '';
+    try {
+      const errJson = (await response.json()) as { error?: string };
+      if (errJson?.error) errDetail = `: ${errJson.error}`;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(`App Check token endpoint returned HTTP ${response.status}${errDetail}`);
   }
   const json = (await response.json()) as {
     token?: string;
@@ -82,7 +110,7 @@ async function fetchTokenFromEndpoint(endpoint: string): Promise<AppCheckToken> 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     chrome.storage.local
       .set({
-        [APP_CHECK_STORAGE_KEY]: { token: json.token, expireTimeMillis },
+        [APP_CHECK_STORAGE_KEY]: { token: json.token, expireTimeMillis, endpoint },
       })
       .catch(() => {});
   }
@@ -135,7 +163,7 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
         return customTokenFetcher();
       }
 
-      const stored = await readStoredAppCheckToken();
+      const stored = await readStoredAppCheckToken(envConfig.tokenEndpoint);
       if (stored) {
         return stored;
       }

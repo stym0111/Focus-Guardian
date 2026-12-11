@@ -1,6 +1,7 @@
 import type { Content, Part } from 'firebase/ai';
 import type { AIGenerateRequest, AIGenerateResult, AIGenerateStreamCallbacks } from '../types';
 import { aiService } from '../service';
+import { normalizeCloudModel } from '../config';
 import type { GuardianActionCard } from '../../components/guardian/types';
 import { guardianToolRegistry } from './toolRegistry';
 import { guardianToolExecutor } from './toolExecutor';
@@ -255,8 +256,9 @@ export async function runGuardianOrchestratorTurn(
   const streamFn: AIStreamFn = deps?.streamFn || ((req, cb) => aiService.generateStream(req, cb));
   const inferenceMode =
     input.inferenceMode || input.env.settings?.aiInferenceMode || 'prefer_on_device';
-  const cloudModel =
-    input.cloudModel || input.env.settings?.aiCloudModel || 'gemini-2.5-flash-lite';
+  const cloudModel = normalizeCloudModel(
+    input.cloudModel || input.env.settings?.aiCloudModel
+  );
 
   const intents = detectGuardianIntents({
     userMessage: input.userMessage,

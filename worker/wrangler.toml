@@ -1,10 +1,27 @@
-name = "dodo-worker"
+name = "focus-guardian-appcheck"
 main = "index.ts"
-compatibility_date = "2024-02-08"
+compatibility_date = "2025-04-01"
 
 [vars]
-DODO_MODE = "DODO_TEST"
-# DODO_API_KEY_TEST = "..."
-# DODO_WEBHOOK_SECRET_TEST = "..."
-# DODO_API_KEY_LIVE = "..."
-# DODO_WEBHOOK_SECRET_LIVE = "..."
+# Public Firebase project & web app identifiers (matches firebase-applet-config.json)
+FIREBASE_PROJECT_ID = "infinite-cache-427918-i9"
+FIREBASE_APP_ID = "1:223375201892:web:ff88414fc05710fd91f171"
+
+# Comma-separated Extension IDs allowed to request App Check tokens.
+# Default matches manifest.json pinned public key (`ghgchnonkmhcpadhogbbbomeegialbgp`).
+# If you publish to Chrome Web Store, append your CWS Extension ID separated by a comma.
+ALLOWED_EXTENSION_IDS = "ghgchnonkmhcpadhogbbbomeegialbgp"
+
+# Set to "true" ONLY if you want to test from http://localhost:3000 during Vite web dev
+ALLOW_LOCALHOST = "false"
+
+# Set to "true" to require a signed-in Google/Firebase Auth user for cloud App Check tokens.
+# Keep "false" if guest/pre-login Focus Guardian sessions also need cloud AI fallback.
+REQUIRE_FIREBASE_AUTH = "false"
+
+# Minted App Check token lifetime in seconds (Firebase allows 1800..604800; 3600 = 1 hour)
+APPCHECK_TTL_SECONDS = "3600"
+
+# REQUIRED SECRETS (set via `npx wrangler secret put <NAME>`, NEVER commit here):
+# FIREBASE_CLIENT_EMAIL  -> `client_email` from your Firebase Service Account JSON
+# FIREBASE_PRIVATE_KEY   -> `private_key` from your Firebase Service Account JSON

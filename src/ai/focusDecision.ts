@@ -19,7 +19,7 @@ import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
 export { isEligibleWebUrl, normalizeGuardianUrl };
 
-const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
+const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-3.5-flash-lite';
 
 export interface FocusDecisionResult {
   verdict: GuardianVerdictCode;

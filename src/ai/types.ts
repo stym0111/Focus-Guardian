@@ -14,7 +14,10 @@ export type AIInferencePreference =
   | 'prefer_in_cloud'
   | 'only_in_cloud';
 
-export type AICloudModel = 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
+export type AICloudModel =
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-3.8-flash'
+  | 'gemini-4-hydrogen';
 
 export type AIBackendKind = 'google_ai' | 'vertex_ai';
 

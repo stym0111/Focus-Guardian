@@ -15,6 +15,7 @@ export {
   type LocalModelCapabilities,
 } from './localModel';
 export {
+  DEFAULT_APPCHECK_TOKEN_ENDPOINT,
   DEFAULT_CLOUD_MODEL,
   DEFAULT_INFERENCE_MODE,
   DEFAULT_ON_DEVICE_OUTPUT_LANGUAGE,
@@ -27,6 +28,7 @@ export {
   getConfiguredBackend,
   getConfiguredVertexLocation,
   isExtensionDevBuild,
+  normalizeCloudModel,
   registerAIRole,
   resolveOnDeviceOutputLanguage,
   type DevicePerformanceTier,

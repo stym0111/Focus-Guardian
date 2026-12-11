@@ -9,8 +9,28 @@ import type {
 } from './types';
 
 export const DEFAULT_INFERENCE_MODE: AIInferencePreference = 'prefer_on_device';
-export const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-2.5-flash-lite';
+export const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-3.5-flash-lite';
 export const DEFAULT_VERTEX_LOCATION = 'us-central1';
+
+// Public Cloudflare Worker URL for App Check CustomProvider (contains NO secrets).
+// After deploying `worker/`, paste your `https://focus-guardian-appcheck.<your-subdomain>.workers.dev/appcheck-token`
+// URL here (or set `VITE_APPCHECK_TOKEN_ENDPOINT` in `.env` to override locally).
+export const DEFAULT_APPCHECK_TOKEN_ENDPOINT = '';
+
+export function normalizeCloudModel(raw?: string | null): AICloudModel {
+  switch (raw) {
+    case 'gemini-3.5-flash-lite':
+    case 'gemini-2.5-flash-lite':
+      return 'gemini-3.5-flash-lite';
+    case 'gemini-3.8-flash':
+    case 'gemini-2.5-flash':
+      return 'gemini-3.8-flash';
+    case 'gemini-4-hydrogen':
+      return 'gemini-4-hydrogen';
+    default:
+      return DEFAULT_CLOUD_MODEL;
+  }
+}
 
 export const SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES: readonly OnDeviceOutputLanguage[] = [
   'de',
@@ -101,11 +121,13 @@ export function getAppCheckEnvConfig(): {
   debugToken?: string;
   tokenEndpoint?: string;
 } {
+  const configuredEndpoint =
+    readEnvVar('VITE_APPCHECK_TOKEN_ENDPOINT') || DEFAULT_APPCHECK_TOKEN_ENDPOINT || undefined;
   const isDev = isExtensionDevBuild();
   if (!isDev) {
     return {
       enableDebugInDev: false,
-      tokenEndpoint: readEnvVar('VITE_APPCHECK_TOKEN_ENDPOINT'),
+      tokenEndpoint: configuredEndpoint,
     };
   }
 
@@ -115,7 +137,7 @@ export function getAppCheckEnvConfig(): {
   return {
     enableDebugInDev: debugFlag || Boolean(debugToken),
     debugToken,
-    tokenEndpoint: readEnvVar('VITE_APPCHECK_TOKEN_ENDPOINT'),
+    tokenEndpoint: configuredEndpoint,
   };
 }
 
@@ -141,9 +163,8 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
     {
       role: 'focus-decision',
       defaultInferenceMode: DEFAULT_INFERENCE_MODE,
-      defaultCloudModel: 'gemini-2.5-flash-lite',
+      defaultCloudModel: 'gemini-3.5-flash-lite',
       defaultGenerationConfig: {
-        temperature: 0.1,
         maxOutputTokens: 32,
       },
       defaultTimeoutMs: 8_000,
@@ -157,9 +178,8 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
     {
       role: 'goal-validation',
       defaultInferenceMode: DEFAULT_INFERENCE_MODE,
-      defaultCloudModel: 'gemini-2.5-flash-lite',
+      defaultCloudModel: 'gemini-3.5-flash-lite',
       defaultGenerationConfig: {
-        temperature: 0.1,
         maxOutputTokens: 96,
       },
       defaultTimeoutMs: 2_500,
@@ -173,10 +193,8 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
     {
       role: 'guardian-chat',
       defaultInferenceMode: DEFAULT_INFERENCE_MODE,
-      defaultCloudModel: 'gemini-2.5-flash-lite',
-      defaultGenerationConfig: {
-        temperature: 0.4,
-      },
+      defaultCloudModel: 'gemini-3.5-flash-lite',
+      defaultGenerationConfig: {},
       defaultTimeoutMs: 45_000,
       defaultOnDeviceTimeoutMs: 5_200,
       onDeviceTemperature: 0.4,

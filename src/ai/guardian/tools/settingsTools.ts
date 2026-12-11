@@ -1,5 +1,6 @@
 import { Schema } from 'firebase/ai';
 import type { Settings } from '../../../types';
+import { normalizeCloudModel } from '../../config';
 import type { GuardianToolEnv, GuardianToolSpec } from '../types';
 
 const SETTING_EXPLANATIONS: Record<string, { label: string; description: string; values: string }> = {
@@ -91,7 +92,7 @@ const SETTING_EXPLANATIONS: Record<string, { label: string; description: string;
   aiCloudModel: {
     label: 'Cloud Gemini Model',
     description: 'Selects which Gemini cloud model is used when falling back or running in cloud.',
-    values: 'gemini-2.5-flash-lite | gemini-2.5-flash',
+    values: 'gemini-3.5-flash-lite | gemini-3.8-flash | gemini-4-hydrogen',
   },
   theme: {
     label: 'Theme',
@@ -106,7 +107,13 @@ const VALID_INFERENCE_MODES = new Set([
   'only_on_device',
   'only_in_cloud',
 ]);
-const VALID_CLOUD_MODELS = new Set(['gemini-2.5-flash-lite', 'gemini-2.5-flash']);
+const VALID_CLOUD_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+]);
 const VALID_THEMES = new Set(['light', 'dark', 'system']);
 
 function buildPublicSettingsView(st: Settings | null) {
@@ -129,7 +136,7 @@ function buildPublicSettingsView(st: Settings | null) {
     autoStartFocus: Boolean(st?.autoStartFocus),
     isBlockAllExceptEnabled: Boolean(st?.isBlockAllExceptEnabled),
     aiInferenceMode: st?.aiInferenceMode || 'prefer_on_device',
-    aiCloudModel: st?.aiCloudModel || 'gemini-2.5-flash-lite',
+    aiCloudModel: normalizeCloudModel(st?.aiCloudModel),
   };
 }
 
@@ -245,7 +252,7 @@ export const settingsTools: GuardianToolSpec[] = [
             description: 'One of: prefer_on_device, prefer_in_cloud, only_on_device, only_in_cloud',
           }),
           aiCloudModel: Schema.string({
-            description: 'One of: gemini-2.5-flash-lite, gemini-2.5-flash',
+            description: 'One of: gemini-3.5-flash-lite, gemini-3.8-flash, gemini-4-hydrogen',
           }),
         },
       }),
@@ -334,9 +341,11 @@ export const settingsTools: GuardianToolSpec[] = [
 
       if (raw.aiCloudModel !== undefined) {
         if (typeof raw.aiCloudModel !== 'string' || !VALID_CLOUD_MODELS.has(raw.aiCloudModel)) {
-          errors.push('aiCloudModel must be gemini-2.5-flash-lite or gemini-2.5-flash');
+          errors.push(
+            'aiCloudModel must be gemini-3.5-flash-lite, gemini-3.8-flash, or gemini-4-hydrogen'
+          );
         } else {
-          patches.aiCloudModel = raw.aiCloudModel as Settings['aiCloudModel'];
+          patches.aiCloudModel = normalizeCloudModel(raw.aiCloudModel);
         }
       }
 

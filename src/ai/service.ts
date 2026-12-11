@@ -18,6 +18,7 @@ import {
   getAIRoleConfig,
   getConfiguredBackend,
   getConfiguredVertexLocation,
+  normalizeCloudModel,
   resolveOnDeviceOutputLanguage,
 } from './config';
 import {
@@ -131,10 +132,7 @@ function buildSDKGenerationConfig(
   responseMode?: 'text' | 'json'
 ): GenerationConfig {
   const cfg: GenerationConfig = {};
-  if (merged.temperature !== undefined) cfg.temperature = merged.temperature;
   if (merged.maxOutputTokens !== undefined) cfg.maxOutputTokens = merged.maxOutputTokens;
-  if (merged.topP !== undefined) cfg.topP = merged.topP;
-  if (merged.topK !== undefined) cfg.topK = merged.topK;
   if (merged.stopSequences !== undefined) cfg.stopSequences = merged.stopSequences;
   if (merged.responseSchema !== undefined) cfg.responseSchema = merged.responseSchema;
   if (merged.responseJsonSchema !== undefined) cfg.responseJsonSchema = merged.responseJsonSchema;
@@ -413,7 +411,7 @@ async function runWithAbortableTimeout<T>(
 function resolveRequestParams(request: AIGenerateRequest) {
   const roleCfg = getAIRoleConfig(request.role);
   const inferenceMode = request.inferenceMode || roleCfg.defaultInferenceMode;
-  const cloudModel = request.cloudModel || roleCfg.defaultCloudModel;
+  const cloudModel = normalizeCloudModel(request.cloudModel || roleCfg.defaultCloudModel);
   const backend = request.backend || getConfiguredBackend();
   const systemInstruction = request.systemInstruction ?? roleCfg.defaultSystemInstruction;
   const timeoutMs = request.timeoutMs ?? roleCfg.defaultTimeoutMs;
