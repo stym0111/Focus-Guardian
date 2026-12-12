@@ -2,6 +2,10 @@ import type { Content, Part } from 'firebase/ai';
 import type { AIGenerateRequest, AIGenerateResult, AIGenerateStreamCallbacks } from '../types';
 import { aiService } from '../service';
 import { normalizeCloudModel } from '../config';
+import {
+  DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET,
+  estimateOnDeviceTokens,
+} from '../localModel';
 import type { GuardianActionCard } from '../../components/guardian/types';
 import { guardianToolRegistry } from './toolRegistry';
 import { guardianToolExecutor } from './toolExecutor';
@@ -209,37 +213,74 @@ function buildConversationContents(params: {
   rollingSummary?: string;
   liveContextBlock?: string;
   userMessage: string;
+  maxTokenBudget?: number;
 }): Content[] {
-  const contents: Content[] = [];
+  const userTurnText = params.liveContextBlock
+    ? `${params.liveContextBlock}\n\nUser message: ${params.userMessage}`
+    : params.userMessage;
 
-  if (params.rollingSummary && params.rollingSummary.trim()) {
-    contents.push({
-      role: 'user',
-      parts: [{ text: `[Earlier conversation summary]\n${params.rollingSummary.trim()}` }],
-    });
-    contents.push({
-      role: 'model',
-      parts: [{ text: 'Understood.' }],
-    });
+  const currentUserTurn: Content = {
+    role: 'user',
+    parts: [{ text: userTurnText }],
+  };
+
+  if (!params.maxTokenBudget || params.maxTokenBudget <= 0) {
+    const contents: Content[] = [];
+    if (params.rollingSummary && params.rollingSummary.trim()) {
+      contents.push({
+        role: 'user',
+        parts: [{ text: `[Earlier conversation summary]\n${params.rollingSummary.trim()}` }],
+      });
+      contents.push({
+        role: 'model',
+        parts: [{ text: 'Understood.' }],
+      });
+    }
+    for (const msg of params.history) {
+      if (!msg.text.trim()) continue;
+      contents.push({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.text }],
+      });
+    }
+    contents.push(currentUserTurn);
+    return contents;
   }
 
-  for (const msg of params.history) {
+  let usedTokens = estimateOnDeviceTokens(userTurnText) + 4;
+  const keptHistory: Content[] = [];
+
+  for (let i = params.history.length - 1; i >= 0; i--) {
+    const msg = params.history[i];
     if (!msg.text.trim()) continue;
-    contents.push({
+    const msgTokens = estimateOnDeviceTokens(msg.text) + 4;
+    if (usedTokens + msgTokens > params.maxTokenBudget) {
+      break;
+    }
+    usedTokens += msgTokens;
+    keptHistory.unshift({
       role: msg.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: msg.text }],
     });
   }
 
-  const userTurnText = params.liveContextBlock
-    ? `${params.liveContextBlock}\n\nUser message: ${params.userMessage}`
-    : params.userMessage;
+  const contents: Content[] = [];
+  if (params.rollingSummary && params.rollingSummary.trim()) {
+    const summaryText = `[Earlier conversation summary]\n${params.rollingSummary.trim()}`;
+    const summaryTokens = estimateOnDeviceTokens(summaryText) + 12;
+    if (usedTokens + summaryTokens <= params.maxTokenBudget) {
+      contents.push({
+        role: 'user',
+        parts: [{ text: summaryText }],
+      });
+      contents.push({
+        role: 'model',
+        parts: [{ text: 'Understood.' }],
+      });
+    }
+  }
 
-  contents.push({
-    role: 'user',
-    parts: [{ text: userTurnText }],
-  });
-
+  contents.push(...keptHistory, currentUserTurn);
   return contents;
 }
 
@@ -287,11 +328,24 @@ export async function runGuardianOrchestratorTurn(
     includeLiveSnapshot: false,
   });
 
+  const targetsOnDevice =
+    effectiveInferenceMode === 'only_on_device' ||
+    effectiveInferenceMode === 'prefer_on_device';
+  const maxOnDeviceTokenBudget = targetsOnDevice
+    ? Math.max(
+        512,
+        DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET -
+          estimateOnDeviceTokens(systemInstruction) -
+          256
+      )
+    : undefined;
+
   const contents = buildConversationContents({
     history: input.history,
     rollingSummary: input.rollingSummary,
     liveContextBlock: buildGuardianContextBlock(snapshot),
     userMessage: input.userMessage,
+    maxTokenBudget: maxOnDeviceTokenBudget,
   });
 
   const executedSummaries: string[] = [];

@@ -1,10 +1,13 @@
+import { STORAGE_KEYS } from '../constants';
 import type {
   AIBackendKind,
   AICloudModel,
   AIExecutionContext,
   AIInferencePreference,
+  AIRemoteModelConfig,
   AIRoleConfig,
   AIRoleName,
+  CloudModelMetadata,
   OnDeviceOutputLanguage,
 } from './types';
 
@@ -12,24 +15,209 @@ export const DEFAULT_INFERENCE_MODE: AIInferencePreference = 'prefer_on_device';
 export const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-3.5-flash-lite';
 export const DEFAULT_VERTEX_LOCATION = 'us-central1';
 
+export const DEFAULT_SUPPORTED_CLOUD_MODELS: readonly CloudModelMetadata[] = [
+  {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite (Fastest)',
+    supportsThinkingBudgetZero: true,
+  },
+  {
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash (Higher reasoning)',
+    supportsThinkingBudgetZero: true,
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen (Flagship efficiency)',
+    supportsThinkingBudgetZero: false,
+  },
+];
+
+export const DEFAULT_MODEL_ALIASES: Record<string, string> = {
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.8-flash',
+};
+
+let activeRemoteModelConfig: AIRemoteModelConfig = {
+  defaultCloudModel: DEFAULT_CLOUD_MODEL,
+  supportedCloudModels: DEFAULT_SUPPORTED_CLOUD_MODELS.map((m) => ({ ...m })),
+  modelAliases: { ...DEFAULT_MODEL_ALIASES },
+  updatedAt: 0,
+};
+
+let remoteConfigSubscribed = false;
+const remoteConfigListeners = new Set<(cfg: AIRemoteModelConfig) => void>();
+
 // Public Cloudflare Worker URL for App Check CustomProvider (contains NO secrets).
 // After deploying `worker/`, paste your `https://focus-guardian-appcheck.<your-subdomain>.workers.dev/appcheck-token`
 // URL here (or set `VITE_APPCHECK_TOKEN_ENDPOINT` in `.env` to override locally).
 export const DEFAULT_APPCHECK_TOKEN_ENDPOINT = 'https://focus-guardian-appcheck.satyam-73210.workers.dev/appcheck-token';
 
-export function normalizeCloudModel(raw?: string | null): AICloudModel {
-  switch (raw) {
-    case 'gemini-3.5-flash-lite':
-    case 'gemini-2.5-flash-lite':
-      return 'gemini-3.5-flash-lite';
-    case 'gemini-3.8-flash':
-    case 'gemini-2.5-flash':
-      return 'gemini-3.8-flash';
-    case 'gemini-4-hydrogen':
-      return 'gemini-4-hydrogen';
-    default:
-      return DEFAULT_CLOUD_MODEL;
+function sanitizeSupportedModels(raw: unknown): CloudModelMetadata[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CloudModelMetadata[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const id = item.trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const builtin = DEFAULT_SUPPORTED_CLOUD_MODELS.find((m) => m.id === id);
+      out.push(
+        builtin
+          ? { ...builtin }
+          : {
+              id,
+              label: id,
+              supportsThinkingBudgetZero: id.includes('flash'),
+            }
+      );
+      continue;
+    }
+    if (item && typeof item === 'object' && typeof (item as any).id === 'string') {
+      const id = (item as any).id.trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const builtin = DEFAULT_SUPPORTED_CLOUD_MODELS.find((m) => m.id === id);
+      const label =
+        typeof (item as any).label === 'string' && (item as any).label.trim()
+          ? (item as any).label.trim()
+          : builtin?.label || id;
+      const supportsThinkingBudgetZero =
+        typeof (item as any).supportsThinkingBudgetZero === 'boolean'
+          ? (item as any).supportsThinkingBudgetZero
+          : builtin?.supportsThinkingBudgetZero ?? id.includes('flash');
+      out.push({ id, label, supportsThinkingBudgetZero });
+    }
   }
+  return out;
+}
+
+export function applyRemoteModelConfig(
+  incoming?: Partial<AIRemoteModelConfig> | null
+): AIRemoteModelConfig {
+  const models = sanitizeSupportedModels(incoming?.supportedCloudModels);
+  const supportedCloudModels =
+    models.length > 0
+      ? models
+      : DEFAULT_SUPPORTED_CLOUD_MODELS.map((m) => ({ ...m }));
+
+  const mergedAliases: Record<string, string> = { ...DEFAULT_MODEL_ALIASES };
+  if (incoming?.modelAliases && typeof incoming.modelAliases === 'object') {
+    for (const [k, v] of Object.entries(incoming.modelAliases)) {
+      if (typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim()) {
+        mergedAliases[k.trim()] = v.trim();
+      }
+    }
+  }
+
+  const candidateDefault =
+    typeof incoming?.defaultCloudModel === 'string' ? incoming.defaultCloudModel.trim() : '';
+  const aliasedDefault = candidateDefault ? mergedAliases[candidateDefault] || candidateDefault : '';
+  const hasCandidateInSupported =
+    Boolean(aliasedDefault) && supportedCloudModels.some((m) => m.id === aliasedDefault);
+
+  const defaultCloudModel = hasCandidateInSupported
+    ? aliasedDefault
+    : supportedCloudModels.some((m) => m.id === DEFAULT_CLOUD_MODEL)
+    ? DEFAULT_CLOUD_MODEL
+    : supportedCloudModels[0]?.id || DEFAULT_CLOUD_MODEL;
+
+  activeRemoteModelConfig = {
+    defaultCloudModel,
+    supportedCloudModels,
+    modelAliases: mergedAliases,
+    updatedAt: typeof incoming?.updatedAt === 'number' ? incoming.updatedAt : Date.now(),
+  };
+
+  for (const listener of remoteConfigListeners) {
+    try {
+      listener(activeRemoteModelConfig);
+    } catch {
+      // Ignore listener errors
+    }
+  }
+
+  return activeRemoteModelConfig;
+}
+
+export function getRemoteModelConfigSnapshot(): AIRemoteModelConfig {
+  return activeRemoteModelConfig;
+}
+
+export function subscribeRemoteModelConfig(
+  listener: (cfg: AIRemoteModelConfig) => void
+): () => void {
+  remoteConfigListeners.add(listener);
+  return () => {
+    remoteConfigListeners.delete(listener);
+  };
+}
+
+export async function hydrateRemoteModelConfigFromStorage(): Promise<AIRemoteModelConfig> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    try {
+      const res = await chrome.storage.local.get([STORAGE_KEYS.AI_REMOTE_CONFIG]);
+      const cached = res?.[STORAGE_KEYS.AI_REMOTE_CONFIG] as Partial<AIRemoteModelConfig> | undefined;
+      if (cached && typeof cached === 'object') {
+        return applyRemoteModelConfig(cached);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }
+  return activeRemoteModelConfig;
+}
+
+export function subscribeToRemoteModelStorageChanges(): void {
+  if (remoteConfigSubscribed) return;
+  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    remoteConfigSubscribed = true;
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName && areaName !== 'local') return;
+      const change = changes[STORAGE_KEYS.AI_REMOTE_CONFIG];
+      if (change?.newValue && typeof change.newValue === 'object') {
+        applyRemoteModelConfig(change.newValue as Partial<AIRemoteModelConfig>);
+      }
+    });
+  }
+}
+
+export function getDefaultCloudModel(): AICloudModel {
+  return activeRemoteModelConfig.defaultCloudModel || DEFAULT_CLOUD_MODEL;
+}
+
+export function getSupportedCloudModels(): CloudModelMetadata[] {
+  return activeRemoteModelConfig.supportedCloudModels;
+}
+
+export function isSupportedCloudModel(raw?: string | null): boolean {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  const trimmed = raw.trim();
+  const mapped = activeRemoteModelConfig.modelAliases[trimmed] || trimmed;
+  return activeRemoteModelConfig.supportedCloudModels.some((m) => m.id === mapped);
+}
+
+export function supportsZeroThinkingBudget(modelId?: string | null): boolean {
+  const normalized = normalizeCloudModel(modelId);
+  const entry = activeRemoteModelConfig.supportedCloudModels.find((m) => m.id === normalized);
+  if (entry && typeof entry.supportsThinkingBudgetZero === 'boolean') {
+    return entry.supportsThinkingBudgetZero;
+  }
+  return normalized === 'gemini-3.5-flash-lite' || normalized === 'gemini-3.8-flash';
+}
+
+export function normalizeCloudModel(raw?: string | null): AICloudModel {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed) {
+      const mapped = activeRemoteModelConfig.modelAliases[trimmed] || trimmed;
+      if (activeRemoteModelConfig.supportedCloudModels.some((m) => m.id === mapped)) {
+        return mapped;
+      }
+    }
+  }
+  return getDefaultCloudModel();
 }
 
 export const SUPPORTED_ON_DEVICE_OUTPUT_LANGUAGES: readonly OnDeviceOutputLanguage[] = [
@@ -290,12 +478,20 @@ export function registerAIRole(config: AIRoleConfig): void {
 
 export function getAIRoleConfig(role: AIRoleName): AIRoleConfig {
   const existing = roleRegistry.get(role);
-  if (existing) return existing;
+  if (existing) {
+    return {
+      ...existing,
+      defaultCloudModel:
+        existing.defaultCloudModel === DEFAULT_CLOUD_MODEL
+          ? getDefaultCloudModel()
+          : normalizeCloudModel(existing.defaultCloudModel),
+    };
+  }
 
   return {
     role,
     defaultInferenceMode: DEFAULT_INFERENCE_MODE,
-    defaultCloudModel: DEFAULT_CLOUD_MODEL,
+    defaultCloudModel: getDefaultCloudModel(),
     defaultGenerationConfig: {
       temperature: 0.3,
     },

@@ -1,6 +1,10 @@
 import { Schema } from 'firebase/ai';
 import type { Settings } from '../../../types';
-import { normalizeCloudModel } from '../../config';
+import {
+  getSupportedCloudModels,
+  isSupportedCloudModel,
+  normalizeCloudModel,
+} from '../../config';
 import type { GuardianToolEnv, GuardianToolSpec } from '../types';
 
 const SETTING_EXPLANATIONS: Record<string, { label: string; description: string; values: string }> = {
@@ -106,13 +110,6 @@ const VALID_INFERENCE_MODES = new Set([
   'prefer_in_cloud',
   'only_on_device',
   'only_in_cloud',
-]);
-const VALID_CLOUD_MODELS = new Set([
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-4-hydrogen',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
 ]);
 const VALID_THEMES = new Set(['light', 'dark', 'system']);
 
@@ -340,10 +337,11 @@ export const settingsTools: GuardianToolSpec[] = [
       }
 
       if (raw.aiCloudModel !== undefined) {
-        if (typeof raw.aiCloudModel !== 'string' || !VALID_CLOUD_MODELS.has(raw.aiCloudModel)) {
-          errors.push(
-            'aiCloudModel must be gemini-3.5-flash-lite, gemini-3.8-flash, or gemini-4-hydrogen'
-          );
+        if (typeof raw.aiCloudModel !== 'string' || !isSupportedCloudModel(raw.aiCloudModel)) {
+          const supportedList = getSupportedCloudModels()
+            .map((m) => m.id)
+            .join(', ');
+          errors.push(`aiCloudModel must be one of: ${supportedList}`);
         } else {
           patches.aiCloudModel = normalizeCloudModel(raw.aiCloudModel);
         }

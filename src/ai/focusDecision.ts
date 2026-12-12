@@ -8,6 +8,11 @@ import {
 } from './prompts';
 import { aiService } from './service';
 import {
+  getDefaultCloudModel,
+  normalizeCloudModel,
+  supportsZeroThinkingBudget,
+} from './config';
+import {
   DEFAULT_SHORT_VIDEO_PATTERNS,
   isDomainMatch,
   isEligibleWebUrl,
@@ -19,7 +24,14 @@ import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
 export { isEligibleWebUrl, normalizeGuardianUrl };
 
-const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-3.5-flash-lite';
+const GOAL_VALIDATION_RESPONSE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    valid: { type: 'boolean' },
+    reason: { type: 'string' },
+  },
+  required: ['valid'],
+};
 
 export interface FocusDecisionResult {
   verdict: GuardianVerdictCode;
@@ -411,7 +423,7 @@ export async function evaluateFocusDecision(
   }
 ): Promise<FocusDecisionResult> {
   const inferenceMode = options?.inferenceMode || 'prefer_on_device';
-  const cloudModel = options?.cloudModel || DEFAULT_CLOUD_MODEL;
+  const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const allowMoreInfo = Boolean(options?.allowMoreInfo);
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
 
@@ -428,7 +440,9 @@ export async function evaluateFocusDecision(
       generationConfig: {
         maxOutputTokens: 32,
         temperature: 0.1,
-        thinkingConfig: { thinkingBudget: 0 },
+        ...(supportsZeroThinkingBudget(cloudModel)
+          ? { thinkingConfig: { thinkingBudget: 0 } }
+          : {}),
       },
     });
 
@@ -603,7 +617,7 @@ export async function validateFocusGoal(
   }
 
   const inferenceMode = options?.inferenceMode || 'prefer_on_device';
-  const cloudModel = options?.cloudModel || DEFAULT_CLOUD_MODEL;
+  const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
 
   try {
@@ -617,7 +631,10 @@ export async function validateFocusGoal(
       generationConfig: {
         maxOutputTokens: 96,
         temperature: 0.1,
-        thinkingConfig: { thinkingBudget: 0 },
+        responseJsonSchema: GOAL_VALIDATION_RESPONSE_SCHEMA,
+        ...(supportsZeroThinkingBudget(cloudModel)
+          ? { thinkingConfig: { thinkingBudget: 0 } }
+          : {}),
       },
     });
 

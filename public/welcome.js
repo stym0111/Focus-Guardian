@@ -536,9 +536,69 @@
     setStep(3);
   });
 
+  // Trigger Gemini Nano download on the first click in onboarding when downloadable & enabled
+  function setupFirstClickLocalModelWarmup() {
+    try {
+      const lm = globalThis.LanguageModel;
+      if (!lm || typeof lm.availability !== 'function' || typeof lm.create !== 'function') {
+        return;
+      }
+
+      const expectedOpts = {
+        expectedInputs: [{ type: 'text', languages: ['en'] }],
+        expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      };
+      let readyToTrigger = false;
+
+      const checkReady = async () => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+            const res = await chrome.storage.local
+              .get(['settings', 'localAiDownloadState'])
+              .catch(() => null);
+            const mode = res?.settings?.aiInferenceMode || 'prefer_on_device';
+            if (mode !== 'prefer_on_device' && mode !== 'only_on_device') return;
+            if (res?.localAiDownloadState?.dismissed || res?.localAiDownloadState?.startedAt) {
+              return;
+            }
+          }
+          const availability = await lm.availability(expectedOpts);
+          if (availability === 'downloadable' || availability === 'after-download') {
+            readyToTrigger = true;
+          }
+        } catch {
+          readyToTrigger = false;
+        }
+      };
+
+      void checkReady();
+
+      const onFirstClick = () => {
+        if (!readyToTrigger) return;
+        readyToTrigger = false;
+        document.removeEventListener('click', onFirstClick, true);
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          void chrome.storage.local
+            .set({ localAiDownloadState: { startedAt: Date.now() } })
+            .catch(() => {});
+        }
+        try {
+          Promise.resolve(lm.create(expectedOpts)).catch(() => {});
+        } catch {
+          // Ignore creation errors if browser lacks user activation
+        }
+      };
+
+      document.addEventListener('click', onFirstClick, { capture: true });
+    } catch {
+      // Ignore Prompt API probe errors
+    }
+  }
+
   // Initial sync
   updateSafeguardsUI();
   updateDurationUI();
   updateStrictUI();
   void hydrateSavedSafeguards();
+  setupFirstClickLocalModelWarmup();
 })();

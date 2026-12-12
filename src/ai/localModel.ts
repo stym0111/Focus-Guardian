@@ -11,11 +11,17 @@ export interface LocalModelCapabilities {
 
 const MAX_BASE_SESSION_CACHE = 2;
 const BASE_CREATE_SAFETY_TIMEOUT_MS = 15_000;
+const MODEL_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
+export const DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET = 3_000;
 const cachedBaseSessions = new Map<string, any>();
 const inFlightBaseCreates = new Map<
   string,
   { promise: Promise<any>; waiters: number; controller: AbortController }
 >();
+let inFlightDownload: {
+  promise: Promise<OnDeviceStatus>;
+  progressListeners: Set<(progress0To1: number) => void>;
+} | null = null;
 
 function getPromptApiProvider(): {
   api: any;
@@ -99,54 +105,141 @@ export async function getLocalModelDiagnostics(
   }
 }
 
+export interface InitializeLocalModelOptions {
+  onProgress?: (progress0To1: number) => void;
+  outputLanguage?: OnDeviceOutputLanguage;
+  skipAvailabilityCheck?: boolean;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
 /**
  * Triggers local Gemini Nano model download / session warmup when `downloadable` or `available`.
  * Note: Chrome Prompt API requires user activation (click/keypress) in a document context
- * when initiating a fresh model download.
+ * when initiating a fresh model download. Pass `skipAvailabilityCheck: true` when calling
+ * directly inside a click handler whose availability was pre-checked on mount.
  */
-export async function initializeLocalModel(
-  onProgress?: (progress0To1: number) => void,
-  outputLanguage?: OnDeviceOutputLanguage
+export function initializeLocalModel(
+  onProgressOrOptions?: ((progress0To1: number) => void) | InitializeLocalModelOptions,
+  outputLanguageArg?: OnDeviceOutputLanguage
 ): Promise<OnDeviceStatus> {
+  const opts: InitializeLocalModelOptions =
+    typeof onProgressOrOptions === 'function'
+      ? { onProgress: onProgressOrOptions, outputLanguage: outputLanguageArg }
+      : onProgressOrOptions || {};
+
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
-    return checkOnDeviceAvailability(outputLanguage);
+    return checkOnDeviceAvailability(opts.outputLanguage);
   }
 
-  const current = await checkOnDeviceAvailability(outputLanguage);
-  if (current === 'unavailable') return 'unavailable';
-  if (current === 'available') {
-    onProgress?.(1);
-    return 'available';
+  if (inFlightDownload) {
+    if (opts.onProgress) {
+      inFlightDownload.progressListeners.add(opts.onProgress);
+    }
+    return inFlightDownload.promise;
   }
 
-  let session: any = null;
-  try {
-    session = await api.create({
-      ...buildLanguageModelExpectedOptions(outputLanguage),
-      monitor(m: any) {
-        if (m && typeof m.addEventListener === 'function') {
-          m.addEventListener('downloadprogress', (e: any) => {
-            if (typeof e?.loaded === 'number') {
-              onProgress?.(e.loaded);
-            }
-          });
-        }
-      },
-    });
-    onProgress?.(1);
-    return 'available';
-  } catch {
-    return checkOnDeviceAvailability(outputLanguage);
-  } finally {
-    if (session && typeof session.destroy === 'function') {
+  const progressListeners = new Set<(progress0To1: number) => void>();
+  if (opts.onProgress) {
+    progressListeners.add(opts.onProgress);
+  }
+  const emitProgress = (val: number) => {
+    for (const listener of progressListeners) {
       try {
-        session.destroy();
+        listener(val);
       } catch {
-        // Ignore cleanup errors
+        // Ignore progress listener errors
       }
     }
+  };
+
+  const runCreateSync = (): Promise<OnDeviceStatus> => {
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timeoutMs = opts.timeoutMs ?? MODEL_DOWNLOAD_TIMEOUT_MS;
+    const timeoutTimer =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : undefined;
+
+    const expectedOpts = buildLanguageModelExpectedOptions(opts.outputLanguage);
+    let createPromise: Promise<any>;
+    try {
+      // Call api.create() synchronously before any await so user activation stays valid.
+      createPromise = api.create({
+        ...expectedOpts,
+        signal: controller.signal,
+        monitor(m: any) {
+          if (m && typeof m.addEventListener === 'function') {
+            m.addEventListener('downloadprogress', (e: any) => {
+              if (typeof e?.loaded === 'number') {
+                emitProgress(e.loaded);
+              }
+            });
+          }
+        },
+      });
+    } catch {
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+      opts.signal?.removeEventListener('abort', onExternalAbort);
+      return checkOnDeviceAvailability(opts.outputLanguage);
+    }
+
+    return Promise.resolve(createPromise)
+      .then((session) => {
+        const cacheKey = buildBaseSessionCacheKey({ outputLanguage: opts.outputLanguage });
+        if (session) {
+          if (!cachedBaseSessions.has(cacheKey)) {
+            if (cachedBaseSessions.size >= MAX_BASE_SESSION_CACHE) {
+              const oldestKey = cachedBaseSessions.keys().next().value;
+              if (oldestKey !== undefined) {
+                evictBaseSession(oldestKey);
+              }
+            }
+            cachedBaseSessions.set(cacheKey, session);
+          } else if (typeof session.destroy === 'function') {
+            try {
+              session.destroy();
+            } catch {
+              // Ignore cleanup errors
+            }
+          }
+        }
+        emitProgress(1);
+        return 'available' as OnDeviceStatus;
+      })
+      .catch(() => checkOnDeviceAvailability(opts.outputLanguage))
+      .finally(() => {
+        if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+        opts.signal?.removeEventListener('abort', onExternalAbort);
+      });
+  };
+
+  let downloadPromise: Promise<OnDeviceStatus>;
+  if (opts.skipAvailabilityCheck) {
+    downloadPromise = runCreateSync();
+  } else {
+    downloadPromise = (async () => {
+      const current = await checkOnDeviceAvailability(opts.outputLanguage);
+      if (current === 'unavailable') return 'unavailable';
+      if (current === 'available') {
+        emitProgress(1);
+        return 'available';
+      }
+      return runCreateSync();
+    })();
   }
+
+  inFlightDownload = { promise: downloadPromise, progressListeners };
+  downloadPromise.finally(() => {
+    if (inFlightDownload?.promise === downloadPromise) {
+      inFlightDownload = null;
+    }
+  });
+
+  return downloadPromise;
 }
 
 export function hasDirectLanguageModelApi(): boolean {
@@ -211,14 +304,86 @@ function buildCreateOptions(params: {
   };
 }
 
-function convertContentsToLanguageModelMessages(contents: Content[]): Array<{
+type LanguageModelMessage = {
   role: 'user' | 'assistant';
   content: Array<{ type: 'text'; value: string }>;
-}> | null {
-  const messages: Array<{
-    role: 'user' | 'assistant';
-    content: Array<{ type: 'text'; value: string }>;
-  }> = [];
+};
+
+export function estimateOnDeviceTokens(text: string): number {
+  if (!text) return 0;
+  return Math.ceil(text.length / 3.5);
+}
+
+function estimateMessageTokens(msg: LanguageModelMessage): number {
+  let total = 4; // role/message framing overhead
+  for (const part of msg.content) {
+    total += estimateOnDeviceTokens(part.value);
+  }
+  return total;
+}
+
+function trimLanguageModelMessagesForBudget(
+  messages: LanguageModelMessage[],
+  systemInstruction: string | undefined,
+  activeSession: any
+): LanguageModelMessage[] {
+  if (messages.length === 0) return messages;
+
+  const hasSessionQuota =
+    typeof activeSession?.inputQuota === 'number' &&
+    Number.isFinite(activeSession.inputQuota) &&
+    activeSession.inputQuota > 0;
+
+  const rawAvailableBudget = hasSessionQuota
+    ? activeSession.inputQuota -
+      (typeof activeSession.inputUsage === 'number' ? activeSession.inputUsage : 0) -
+      256
+    : DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET - estimateOnDeviceTokens(systemInstruction || '');
+
+  const budgetTokens = Math.max(256, Math.floor(rawAvailableBudget));
+  const latest = messages[messages.length - 1];
+  const latestTokens = estimateMessageTokens(latest);
+
+  if (latestTokens > budgetTokens) {
+    const maxChars = Math.max(240, Math.floor((budgetTokens - 8) * 3.5));
+    const joined = latest.content.map((p) => p.value).join('\n');
+    return [
+      {
+        role: latest.role,
+        content: [{ type: 'text', value: joined.slice(-maxChars) }],
+      },
+    ];
+  }
+
+  const kept: LanguageModelMessage[] = [latest];
+  let usedTokens = latestTokens;
+
+  for (let i = messages.length - 2; i >= 0; i--) {
+    const msgTokens = estimateMessageTokens(messages[i]);
+    if (usedTokens + msgTokens > budgetTokens) {
+      break;
+    }
+    kept.unshift(messages[i]);
+    usedTokens += msgTokens;
+  }
+
+  return kept;
+}
+
+function isUnsupportedConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = String((err as any).name || '').toLowerCase();
+  const msg = String((err as any).message || '').toLowerCase();
+  return (
+    name === 'notsupportederror' ||
+    name === 'typeerror' ||
+    msg.includes('responseconstraint') ||
+    msg.includes('constraint')
+  );
+}
+
+function convertContentsToLanguageModelMessages(contents: Content[]): LanguageModelMessage[] | null {
+  const messages: LanguageModelMessage[] = [];
 
   for (const content of contents) {
     const textParts: Array<{ type: 'text'; value: string }> = [];
@@ -438,6 +603,7 @@ export async function runOnDeviceLanguageModel(params: {
   outputLanguage?: OnDeviceOutputLanguage;
   temperature?: number;
   topK?: number;
+  responseConstraint?: Record<string, unknown>;
   signal?: AbortSignal;
   keepWarmingOnCallerAbort?: boolean;
 }): Promise<DirectOnDeviceResult> {
@@ -490,8 +656,29 @@ export async function runOnDeviceLanguageModel(params: {
     activeSession = acquired.activeSession;
     shouldDestroyActive = acquired.shouldDestroyActive;
 
+    const boundedMessages = trimLanguageModelMessagesForBudget(
+      lmMessages,
+      params.systemInstruction,
+      activeSession
+    );
+
     const promptStart = Date.now();
-    const text = await activeSession.prompt(lmMessages, { signal: params.signal });
+    let text: unknown;
+    if (params.responseConstraint) {
+      try {
+        text = await activeSession.prompt(boundedMessages, {
+          signal: params.signal,
+          responseConstraint: params.responseConstraint,
+        });
+      } catch (constraintErr) {
+        if (params.signal?.aborted || !isUnsupportedConstraintError(constraintErr)) {
+          throw constraintErr;
+        }
+        text = await activeSession.prompt(boundedMessages, { signal: params.signal });
+      }
+    } else {
+      text = await activeSession.prompt(boundedMessages, { signal: params.signal });
+    }
     return {
       ok: true,
       text: typeof text === 'string' ? text : String(text ?? ''),
@@ -525,6 +712,7 @@ export async function runOnDeviceLanguageModelStream(params: {
   outputLanguage?: OnDeviceOutputLanguage;
   temperature?: number;
   topK?: number;
+  responseConstraint?: Record<string, unknown>;
   firstChunkTimeoutMs?: number;
   totalTimeoutMs?: number;
   signal?: AbortSignal;
@@ -611,43 +799,100 @@ export async function runOnDeviceLanguageModelStream(params: {
     activeSession = acquired.activeSession;
     shouldDestroyActive = acquired.shouldDestroyActive;
 
+    const boundedMessages = trimLanguageModelMessagesForBudget(
+      lmMessages,
+      params.systemInstruction,
+      activeSession
+    );
+
     const promptStart = Date.now();
     let accumulated = '';
 
-    if (typeof activeSession.promptStreaming === 'function') {
-      const stream = activeSession.promptStreaming(lmMessages, { signal: controller.signal });
-      const reader =
-        typeof stream?.getReader === 'function'
-          ? stream.getReader()
-          : null;
+    const runStreaming = (useConstraint: boolean) => {
+      const promptOpts: Record<string, unknown> = { signal: controller.signal };
+      if (useConstraint && params.responseConstraint) {
+        promptOpts.responseConstraint = params.responseConstraint;
+      }
+      return activeSession.promptStreaming(boundedMessages, promptOpts);
+    };
 
-      if (reader) {
+    if (typeof activeSession.promptStreaming === 'function') {
+      let stream: any;
+      if (params.responseConstraint) {
         try {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            const delta = typeof value === 'string' ? value : String(value ?? '');
+          stream = runStreaming(true);
+        } catch (constraintErr) {
+          if (controller.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
+            throw constraintErr;
+          }
+          stream = runStreaming(false);
+        }
+      } else {
+        stream = runStreaming(false);
+      }
+
+      const consumeStream = async (targetStream: any) => {
+        const reader =
+          typeof targetStream?.getReader === 'function' ? targetStream.getReader() : null;
+
+        if (reader) {
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              const delta = typeof value === 'string' ? value : String(value ?? '');
+              if (delta) {
+                clearFirstChunkTimer();
+                accumulated += delta;
+                params.onChunk?.(delta, accumulated);
+              }
+            }
+          } finally {
+            reader.releaseLock?.();
+          }
+        } else if (targetStream && typeof targetStream[Symbol.asyncIterator] === 'function') {
+          for await (const chunk of targetStream) {
+            const delta = typeof chunk === 'string' ? chunk : String(chunk ?? '');
             if (delta) {
               clearFirstChunkTimer();
               accumulated += delta;
               params.onChunk?.(delta, accumulated);
             }
           }
-        } finally {
-          reader.releaseLock?.();
         }
-      } else if (stream && typeof stream[Symbol.asyncIterator] === 'function') {
-        for await (const chunk of stream) {
-          const delta = typeof chunk === 'string' ? chunk : String(chunk ?? '');
-          if (delta) {
-            clearFirstChunkTimer();
-            accumulated += delta;
-            params.onChunk?.(delta, accumulated);
-          }
+      };
+
+      try {
+        await consumeStream(stream);
+      } catch (streamErr) {
+        if (
+          params.responseConstraint &&
+          !accumulated &&
+          !controller.signal.aborted &&
+          isUnsupportedConstraintError(streamErr)
+        ) {
+          await consumeStream(runStreaming(false));
+        } else {
+          throw streamErr;
         }
       }
     } else {
-      const text = await activeSession.prompt(lmMessages, { signal: controller.signal });
+      let text: unknown;
+      if (params.responseConstraint) {
+        try {
+          text = await activeSession.prompt(boundedMessages, {
+            signal: controller.signal,
+            responseConstraint: params.responseConstraint,
+          });
+        } catch (constraintErr) {
+          if (controller.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
+            throw constraintErr;
+          }
+          text = await activeSession.prompt(boundedMessages, { signal: controller.signal });
+        }
+      } else {
+        text = await activeSession.prompt(boundedMessages, { signal: controller.signal });
+      }
       clearFirstChunkTimer();
       accumulated = typeof text === 'string' ? text : String(text ?? '');
       if (accumulated) {

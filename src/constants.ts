@@ -62,6 +62,8 @@ export const STORAGE_KEYS = {
   GUARDIAN_CHAT_HISTORY: 'guardianChatHistory',
   GUARDIAN_CHAT_THREADS: 'guardianChatThreads',
   GUARDIAN_ACTIVE_THREAD_ID: 'guardianActiveThreadId',
+  AI_REMOTE_CONFIG: 'aiRemoteConfig',
+  LOCAL_AI_DOWNLOAD_STATE: 'localAiDownloadState',
 };
 
 export const SESSION_STORAGE_KEYS = {

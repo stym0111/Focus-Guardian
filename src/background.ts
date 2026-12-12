@@ -43,8 +43,15 @@ import {
   stopGuardianChatTurnInBackground,
 } from './background/guardianChatRunner';
 import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
-import { normalizeCloudModel } from './ai/config';
+import {
+  hydrateRemoteModelConfigFromStorage,
+  normalizeCloudModel,
+  subscribeToRemoteModelStorageChanges,
+} from './ai/config';
 import type { GuardianGoalSession, Settings } from './types';
+
+subscribeToRemoteModelStorageChanges();
+void hydrateRemoteModelConfigFromStorage();
 
 const ASK_EVERYTIME_CLOSE_PREFIX = 'ask-everytime-close::';
 

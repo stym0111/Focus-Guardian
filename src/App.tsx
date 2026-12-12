@@ -58,6 +58,13 @@ import { generatePremiumSignature, verifyPremiumSignature, generateSyncChecksum 
 import { IS_EXTENSION, STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
 
 import { cacheMissingIcons } from './services/iconService';
+import {
+  aiService,
+  checkOnDeviceAvailability,
+  hydrateRemoteModelConfigFromStorage,
+  subscribeToRemoteModelStorageChanges,
+  syncAIRemoteConfig,
+} from './ai';
 
 // --- Components ---
 // --- Main App ---
@@ -472,6 +479,117 @@ export default function App() {
   const [strictModeCountdown, setStrictModeCountdown] = useState<number | null>(null);
 
   const lastHandledAppealTsRef = useRef<number>(0);
+  const canAutoDownloadNanoRef = useRef<boolean>(false);
+  const [nanoBannerProgress, setNanoBannerProgress] = useState<number | null>(null);
+  const [showNanoBanner, setShowNanoBanner] = useState(false);
+
+  // Hydrate & sync Remote Config AI models on UI mount (persisted to chrome.storage.local for SW)
+  useEffect(() => {
+    subscribeToRemoteModelStorageChanges();
+    void hydrateRemoteModelConfigFromStorage();
+    void syncAIRemoteConfig();
+  }, []);
+
+  // Pre-check Gemini Nano availability & trigger download synchronously on the first click
+  // anywhere in the extension Side Panel when on-device inference is enabled.
+  useEffect(() => {
+    if (location.pathname === '/settings') {
+      canAutoDownloadNanoRef.current = false;
+      return;
+    }
+
+    const mode = settings?.aiInferenceMode || 'prefer_on_device';
+    const wantsOnDevice = mode === 'prefer_on_device' || mode === 'only_on_device';
+    if (!wantsOnDevice) {
+      canAutoDownloadNanoRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    const prepareAutoDownload = async () => {
+      try {
+        let alreadyHandled = false;
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const res = await chrome.storage.local
+            .get([STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE])
+            .catch(() => null);
+          const dlState = res?.[STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE] as
+            | { dismissed?: boolean; startedAt?: number }
+            | undefined;
+          if (dlState?.dismissed || dlState?.startedAt) {
+            alreadyHandled = true;
+          }
+        }
+        if (cancelled || alreadyHandled) {
+          canAutoDownloadNanoRef.current = false;
+          return;
+        }
+        const status = await checkOnDeviceAvailability();
+        if (!cancelled) {
+          canAutoDownloadNanoRef.current = status === 'downloadable';
+        }
+      } catch {
+        if (!cancelled) canAutoDownloadNanoRef.current = false;
+      }
+    };
+
+    void prepareAutoDownload();
+
+    const handleFirstClick = () => {
+      if (!canAutoDownloadNanoRef.current) return;
+      canAutoDownloadNanoRef.current = false;
+      window.removeEventListener('click', handleFirstClick, true);
+
+      setShowNanoBanner(true);
+      setNanoBannerProgress(0);
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        void chrome.storage.local
+          .set({ [STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE]: { startedAt: Date.now() } })
+          .catch(() => {});
+      }
+
+      // Synchronous call keeps Chrome's user-activation token intact for LanguageModel.create().
+      void aiService
+        .warmUpLocalModel({
+          skipAvailabilityCheck: true,
+          onProgress: (p) => {
+            setNanoBannerProgress(Math.max(0, Math.min(100, Math.round(p * 100))));
+          },
+        })
+        .then((status) => {
+          if (status === 'available') {
+            setNanoBannerProgress(100);
+            window.setTimeout(() => setShowNanoBanner(false), 1800);
+          } else if (status === 'unavailable') {
+            setShowNanoBanner(false);
+          }
+        })
+        .catch(() => {
+          setShowNanoBanner(false);
+        });
+    };
+
+    window.addEventListener('click', handleFirstClick, { capture: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener('click', handleFirstClick, true);
+    };
+  }, [location.pathname, settings?.aiInferenceMode]);
+
+  const dismissNanoBanner = useCallback(() => {
+    setShowNanoBanner(false);
+    canAutoDownloadNanoRef.current = false;
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      void chrome.storage.local
+        .set({
+          [STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE]: {
+            startedAt: Date.now(),
+            dismissed: true,
+          },
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   // Guardian AI Appeal handoff: switch sidepanel to Guardian AI tab when user clicks Appeal
   useEffect(() => {
@@ -1763,6 +1881,34 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {showNanoBanner && (
+          <div className="mx-4 mt-2 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/90 dark:bg-emerald-950/40 px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] text-emerald-800 dark:text-emerald-200 shrink-0">
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold truncate">
+                {nanoBannerProgress === 100
+                  ? 'On-device Gemini Nano ready'
+                  : `Downloading local AI model${
+                      nanoBannerProgress !== null ? ` (${nanoBannerProgress}%)` : '...'
+                    }`}
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-emerald-200/70 dark:bg-emerald-900">
+                <div
+                  className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-all duration-200"
+                  style={{ width: `${Math.max(6, nanoBannerProgress ?? 8)}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissNanoBanner}
+              aria-label="Dismiss local AI download notice"
+              className="p-1 rounded-md text-emerald-700/70 dark:text-emerald-300/70 hover:text-emerald-900 dark:hover:text-emerald-100 cursor-pointer shrink-0"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
 
         {/* Friends Onboarding Banner */}
         {(() => {

@@ -38,6 +38,7 @@ import {
   runOnDeviceLanguageModelStream,
   warmUpBaseSession,
   type BaseSessionKeyParams,
+  type InitializeLocalModelOptions,
 } from './localModel';
 import {
   AIServiceError,
@@ -486,6 +487,13 @@ export const aiService = {
     const resolved = resolveRequestParams(request);
     const contents = buildContents(request);
 
+    const responseConstraint =
+      request.generationConfig?.responseJsonSchema ||
+      (request.responseMode === 'json' ||
+      resolved.sdkGenConfig.responseMimeType === 'application/json'
+        ? { type: 'object' }
+        : undefined);
+
     const runDirectOnDevice = async (timeoutMs: number): Promise<string | null> => {
       if ((request.tools && request.tools.length > 0) || !hasDirectLanguageModelApi()) {
         return null;
@@ -498,6 +506,7 @@ export const aiService = {
             outputLanguage: resolved.outputLanguage,
             temperature: resolved.roleCfg.onDeviceTemperature,
             topK: resolved.roleCfg.onDeviceTopK,
+            responseConstraint,
             signal,
             keepWarmingOnCallerAbort: !request.signal?.aborted,
           }),
@@ -713,10 +722,17 @@ export const aiService = {
     const resolved = resolveRequestParams(request);
     const contents = buildContents(request);
 
+    const responseConstraint =
+      request.generationConfig?.responseJsonSchema ||
+      (request.responseMode === 'json' ||
+      resolved.sdkGenConfig.responseMimeType === 'application/json'
+        ? { type: 'object' }
+        : undefined);
+
     const runDirectOnDeviceStream = async (
       firstChunkTimeoutMs?: number
     ): Promise<string | null> => {
-      if (!hasDirectLanguageModelApi()) {
+      if ((request.tools && request.tools.length > 0) || !hasDirectLanguageModelApi()) {
         return null;
       }
       const directRes = await runOnDeviceLanguageModelStream({
@@ -725,6 +741,7 @@ export const aiService = {
         outputLanguage: resolved.outputLanguage,
         temperature: resolved.roleCfg.onDeviceTemperature,
         topK: resolved.roleCfg.onDeviceTopK,
+        responseConstraint,
         firstChunkTimeoutMs,
         totalTimeoutMs: resolved.timeoutMs,
         signal: request.signal,
@@ -1011,12 +1028,15 @@ export const aiService = {
     return checkOnDeviceAvailability();
   },
 
-  async warmUpLocalModel(onProgress?: (progress0To1: number) => void): Promise<OnDeviceStatus> {
-    const status = await initializeLocalModel(onProgress);
-    if (status === 'available') {
-      onDeviceCooldownByRole.clear();
-    }
-    return status;
+  warmUpLocalModel(
+    onProgressOrOptions?: ((progress0To1: number) => void) | InitializeLocalModelOptions
+  ): Promise<OnDeviceStatus> {
+    return initializeLocalModel(onProgressOrOptions).then((status) => {
+      if (status === 'available') {
+        onDeviceCooldownByRole.clear();
+      }
+      return status;
+    });
   },
 
   /**

@@ -17,7 +17,21 @@ export type AIInferencePreference =
 export type AICloudModel =
   | 'gemini-3.5-flash-lite'
   | 'gemini-3.8-flash'
-  | 'gemini-4-hydrogen';
+  | 'gemini-4-hydrogen'
+  | (string & {});
+
+export interface CloudModelMetadata {
+  id: string;
+  label: string;
+  supportsThinkingBudgetZero?: boolean;
+}
+
+export interface AIRemoteModelConfig {
+  defaultCloudModel: string;
+  supportedCloudModels: CloudModelMetadata[];
+  modelAliases: Record<string, string>;
+  updatedAt: number;
+}
 
 export type AIBackendKind = 'google_ai' | 'vertex_ai';
 

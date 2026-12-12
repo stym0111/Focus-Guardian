@@ -40,10 +40,18 @@ import { normalizeThemePreference, type ThemePreference } from '../lib/theme';
 import { dbService } from '../services/db';
 import { getAvailableVoices } from '../lib/speech';
 import { signIn, signOut, updateSharingPreferences, FIREBASE_ENABLED } from '../firebase';
-import { IS_EXTENSION } from '../constants';
+import { IS_EXTENSION, STORAGE_KEYS } from '../constants';
 import { Modal } from './Modal';
 import { Button } from './ui';
-import { checkOnDeviceAvailability, normalizeCloudModel, type OnDeviceStatus } from '../ai';
+import {
+  aiService,
+  checkOnDeviceAvailability,
+  getSupportedCloudModels,
+  normalizeCloudModel,
+  subscribeRemoteModelConfig,
+  type CloudModelMetadata,
+  type OnDeviceStatus,
+} from '../ai';
 
 type CategoryId =
   | 'all'
@@ -153,6 +161,11 @@ export const SettingsPage: React.FC = () => {
   const [allowedSitesDraft, setAllowedSitesDraft] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [onDeviceStatus, setOnDeviceStatus] = useState<OnDeviceStatus>('unavailable');
+  const [nanoDownloadProgress, setNanoDownloadProgress] = useState<number | null>(null);
+  const [isDownloadingNano, setIsDownloadingNano] = useState(false);
+  const [supportedCloudModels, setSupportedCloudModels] = useState<CloudModelMetadata[]>(() =>
+    getSupportedCloudModels()
+  );
   const [appVersion, setAppVersion] = useState<string>(() => {
     return (
       (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) ||
@@ -238,10 +251,54 @@ export const SettingsPage: React.FC = () => {
     checkOnDeviceAvailability().then((status) => {
       if (mounted) setOnDeviceStatus(status);
     });
+    const unsubscribe = subscribeRemoteModelConfig((cfg) => {
+      if (mounted) setSupportedCloudModels(cfg.supportedCloudModels);
+    });
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, []);
+
+  const handleDownloadGeminiNano = useCallback(() => {
+    if (isDownloadingNano) return;
+    setStatusError(null);
+    setIsDownloadingNano(true);
+    setOnDeviceStatus('downloading');
+    setNanoDownloadProgress(0);
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      void chrome.storage.local
+        .set({ [STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE]: { startedAt: Date.now() } })
+        .catch(() => {});
+    }
+
+    // Call synchronously in the click handler so Chrome's transient user activation stays valid.
+    void aiService
+      .warmUpLocalModel({
+        skipAvailabilityCheck: true,
+        onProgress: (p) => {
+          setNanoDownloadProgress(Math.max(0, Math.min(100, Math.round(p * 100))));
+        },
+      })
+      .then((nextStatus) => {
+        setOnDeviceStatus(nextStatus);
+        if (nextStatus === 'available') {
+          setNanoDownloadProgress(100);
+          flashSaved();
+        } else if (nextStatus === 'unavailable') {
+          setStatusError('On-device Gemini Nano is not supported on this device or Chrome build.');
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to download Gemini Nano:', err);
+        setStatusError('Could not complete Gemini Nano download. Please try again.');
+        void checkOnDeviceAvailability().then(setOnDeviceStatus);
+      })
+      .finally(() => {
+        setIsDownloadingNano(false);
+      });
+  }, [flashSaved, isDownloadingNano]);
 
   useEffect(() => {
     setAllowedSitesDraft(null);
@@ -496,10 +553,39 @@ export const SettingsPage: React.FC = () => {
                   : onDeviceStatus === 'downloadable'
                     ? 'Downloadable'
                     : onDeviceStatus === 'downloading'
-                      ? 'Downloading'
+                      ? nanoDownloadProgress !== null
+                        ? `Downloading (${nanoDownloadProgress}%)`
+                        : 'Downloading'
                       : 'Unavailable'}
               </strong>
             </span>
+            {(onDeviceStatus === 'downloadable' || onDeviceStatus === 'downloading' || isDownloadingNano) && (
+              <div className="w-full flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  disabled={isDownloadingNano}
+                  onClick={handleDownloadGeminiNano}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <Download size={12} />
+                  <span>
+                    {isDownloadingNano || onDeviceStatus === 'downloading'
+                      ? nanoDownloadProgress !== null
+                        ? `Downloading Gemini Nano (${nanoDownloadProgress}%)...`
+                        : 'Downloading Gemini Nano...'
+                      : 'Download Gemini Nano'}
+                  </span>
+                </button>
+                {(isDownloadingNano || onDeviceStatus === 'downloading') && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-200"
+                      style={{ width: `${Math.max(4, nanoDownloadProgress ?? 8)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             {!user && (settings?.aiInferenceMode || 'prefer_on_device') !== 'only_on_device' && (
               <button
                 type="button"
@@ -547,9 +633,11 @@ export const SettingsPage: React.FC = () => {
               }}
               className="w-full appearance-none rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3.5 py-2 pr-9 text-xs font-semibold text-slate-900 dark:text-zinc-100 outline-none focus:border-emerald-500 transition-colors cursor-pointer"
             >
-              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest)</option>
-              <option value="gemini-3.8-flash">Gemini 3.8 Flash (Higher reasoning)</option>
-              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Flagship efficiency)</option>
+              {supportedCloudModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
+                </option>
+              ))}
             </select>
             <ChevronDown
               size={14}
@@ -1573,6 +1661,10 @@ export const SettingsPage: React.FC = () => {
       flashSaved,
       increaseUsageScore,
       onDeviceStatus,
+      nanoDownloadProgress,
+      isDownloadingNano,
+      handleDownloadGeminiNano,
+      supportedCloudModels,
     ]
   );
 
