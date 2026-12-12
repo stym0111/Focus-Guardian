@@ -10,7 +10,7 @@ import {
   savePersistedThreads,
   type GuardianToolEnv,
 } from '../ai/guardian';
-import { AIServiceError } from '../ai/types';
+import { formatFriendlyAIError } from '../ai';
 import {
   applyGuardianOverrideInBackground,
   deactivateGuardianSessionState,
@@ -96,20 +96,7 @@ function updateStoredThread(
   });
 }
 
-function formatFriendlyAIError(err: unknown): string {
-  if (err instanceof AIServiceError) {
-    if (err.code === 'TIMEOUT') {
-      return 'That took a bit too long to answer. Please try again.';
-    }
-    if (err.code === 'NETWORK') {
-      return 'I could not reach the cloud AI service right now. Check your connection and try again.';
-    }
-    if (err.code === 'UNAVAILABLE' || err.code === 'APP_CHECK_REQUIRED') {
-      return 'AI inference is currently unavailable. Check your hybrid AI settings or connection and try again.';
-    }
-  }
-  return 'Something went wrong while generating a response. Please try again.';
-}
+// Uses shared formatFriendlyAIError from ../ai
 
 async function buildBackgroundToolEnv(
   mode: GuardianMode,
@@ -547,7 +534,13 @@ export async function startGuardianChatTurnInBackground(
       updatedAt: Date.now(),
       messages: t.messages.map((m) =>
         m.id === assistantMessageId
-          ? { ...m, content: friendly, status: 'complete', error: true }
+          ? {
+              ...m,
+              content: friendly.content,
+              status: 'complete',
+              error: true,
+              errorCode: friendly.errorCode,
+            }
           : m
       ),
     }));
@@ -557,8 +550,9 @@ export async function startGuardianChatTurnInBackground(
       threadId,
       messageId: assistantMessageId,
       status: 'complete',
-      content: friendly,
+      content: friendly.content,
       error: true,
+      errorCode: friendly.errorCode,
     });
   } finally {
     if (activeControllers.get(threadId) === controller) {

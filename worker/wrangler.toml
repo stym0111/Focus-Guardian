@@ -16,8 +16,8 @@ ALLOWED_EXTENSION_IDS = "ghgchnonkmhcpadhogbbbomeegialbgp"
 ALLOW_LOCALHOST = "false"
 
 # Set to "true" to require a signed-in Google/Firebase Auth user for cloud App Check tokens.
-# Keep "false" if guest/pre-login Focus Guardian sessions also need cloud AI fallback.
-REQUIRE_FIREBASE_AUTH = "false"
+# Keep "false" only if guest/pre-login sessions need cloud AI without signing in.
+REQUIRE_FIREBASE_AUTH = "true"
 
 # Minted App Check token lifetime in seconds (used when APPCHECK_LIMITED_USE="false")
 APPCHECK_TTL_SECONDS = "3600"

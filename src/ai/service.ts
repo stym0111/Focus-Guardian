@@ -136,6 +136,9 @@ function buildSDKGenerationConfig(
   responseMode?: 'text' | 'json'
 ): GenerationConfig {
   const cfg: GenerationConfig = {};
+  if (merged.temperature !== undefined) cfg.temperature = merged.temperature;
+  if (merged.topP !== undefined) cfg.topP = merged.topP;
+  if (merged.topK !== undefined) cfg.topK = merged.topK;
   if (merged.maxOutputTokens !== undefined) cfg.maxOutputTokens = merged.maxOutputTokens;
   if (merged.stopSequences !== undefined) cfg.stopSequences = merged.stopSequences;
   if (merged.responseSchema !== undefined) cfg.responseSchema = merged.responseSchema;
@@ -316,7 +319,20 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
   ) {
     return new AIServiceError('TIMEOUT', message, { role, cause: err });
   }
-  if (lower.includes('app check') || lower.includes('appcheck')) {
+  if (
+    lower.includes('sign in with google') ||
+    lower.includes('unauthenticated') ||
+    ((lower.includes('app check') || lower.includes('appcheck')) && lower.includes('401'))
+  ) {
+    void clearCachedAppCheckToken();
+    return new AIServiceError('AUTH_REQUIRED', message, { role, cause: err });
+  }
+  if (
+    lower.includes('app check') ||
+    lower.includes('appcheck') ||
+    lower.includes('app-check') ||
+    (lower.includes('401') && !lower.includes('api key'))
+  ) {
     void clearCachedAppCheckToken();
     return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err });
   }
@@ -537,17 +553,27 @@ export const aiService = {
     let fallbackUsed = false;
     let fallbackReason: string | undefined;
 
+    const hasTools = Boolean(request.tools && request.tools.length > 0);
     const bypassOnDeviceDueToCooldown =
       resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown(request.role);
+    const routeToolsDirectlyToCloud =
+      hasTools && resolved.inferenceMode === 'prefer_on_device';
 
-    if (bypassOnDeviceDueToCooldown) {
+    if (bypassOnDeviceDueToCooldown || routeToolsDirectlyToCloud) {
       fallbackUsed = true;
-      fallbackReason = 'On-device inference temporarily bypassed after recent failure';
-      response = await runWithMode('only_in_cloud');
+      fallbackReason = routeToolsDirectlyToCloud
+        ? 'Native tool calling routed to cloud'
+        : 'On-device inference temporarily bypassed after recent failure';
+      try {
+        response = await runWithMode('only_in_cloud');
+      } catch (err) {
+        if (isAbortError(err) && request.signal?.aborted) throw err;
+        throw normalizeError(err, request.role);
+      }
     } else if (
       (resolved.inferenceMode === 'prefer_on_device' ||
         resolved.inferenceMode === 'only_on_device') &&
-      (!request.tools || request.tools.length === 0) &&
+      !hasTools &&
       hasDirectLanguageModelApi()
     ) {
       try {
@@ -620,7 +646,7 @@ export const aiService = {
             );
             throw normalizedFallback;
           }
-        } else if (resolved.inferenceMode === 'prefer_in_cloud') {
+        } else if (resolved.inferenceMode === 'prefer_in_cloud' && !hasTools) {
           const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
           if (nanoStatus === 'available') {
             fallbackUsed = true;
@@ -809,19 +835,30 @@ export const aiService = {
     let fallbackUsed = false;
     let fallbackReason: string | undefined;
 
+    const hasTools = Boolean(request.tools && request.tools.length > 0);
     const bypassOnDeviceDueToCooldown =
       resolved.inferenceMode === 'prefer_on_device' && isOnDeviceCoolingDown(request.role);
+    const routeToolsDirectlyToCloud =
+      hasTools && resolved.inferenceMode === 'prefer_on_device';
 
-    if (bypassOnDeviceDueToCooldown) {
+    if (bypassOnDeviceDueToCooldown || routeToolsDirectlyToCloud) {
       fallbackUsed = true;
-      fallbackReason = 'On-device inference temporarily bypassed after recent failure';
+      fallbackReason = routeToolsDirectlyToCloud
+        ? 'Native tool calling routed to cloud'
+        : 'On-device inference temporarily bypassed after recent failure';
       callbacks?.onFallback?.(fallbackReason, 'in_cloud');
-      const res = await runStreamWithMode('only_in_cloud');
-      aggregated = res.aggregated;
-      accumulated = res.accumulated;
+      try {
+        const res = await runStreamWithMode('only_in_cloud');
+        aggregated = res.aggregated;
+        accumulated = res.accumulated;
+      } catch (err) {
+        if (isAbortError(err) && request.signal?.aborted) throw err;
+        throw normalizeError(err, request.role);
+      }
     } else if (
       (resolved.inferenceMode === 'prefer_on_device' ||
         resolved.inferenceMode === 'only_on_device') &&
+      !hasTools &&
       hasDirectLanguageModelApi()
     ) {
       try {
@@ -907,7 +944,7 @@ export const aiService = {
             );
             throw normalizedFallback;
           }
-        } else if (resolved.inferenceMode === 'prefer_in_cloud' && !accumulated) {
+        } else if (resolved.inferenceMode === 'prefer_in_cloud' && !hasTools && !accumulated) {
           const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
           if (nanoStatus === 'available') {
             fallbackUsed = true;
@@ -1021,5 +1058,54 @@ export const aiService = {
     };
   },
 };
+
+export function formatFriendlyAIError(err: unknown): {
+  content: string;
+  errorCode?: AIServiceError['code'];
+} {
+  if (err instanceof AIServiceError) {
+    if (err.code === 'AUTH_REQUIRED') {
+      return {
+        content:
+          'Sign in with Google to use Cloud Gemini AI, or switch to On-Device Only in Settings.',
+        errorCode: err.code,
+      };
+    }
+    if (err.code === 'APP_CHECK_REQUIRED') {
+      return {
+        content:
+          'Cloud AI verification failed (App Check). Please sign in with Google or try again in a moment.',
+        errorCode: err.code,
+      };
+    }
+    if (err.code === 'TIMEOUT') {
+      return {
+        content: 'That took a bit too long to answer. Please try again.',
+        errorCode: err.code,
+      };
+    }
+    if (err.code === 'NETWORK') {
+      return {
+        content:
+          'I could not reach the cloud AI service right now. Check your connection and try again.',
+        errorCode: err.code,
+      };
+    }
+    if (err.code === 'UNAVAILABLE') {
+      return {
+        content:
+          'AI inference is currently unavailable. Check your hybrid AI settings or connection and try again.',
+        errorCode: err.code,
+      };
+    }
+    return {
+      content: 'Something went wrong while generating a response. Please try again.',
+      errorCode: err.code,
+    };
+  }
+  return {
+    content: 'Something went wrong while generating a response. Please try again.',
+  };
+}
 
 export type { Part, Content };

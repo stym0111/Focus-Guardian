@@ -500,6 +500,32 @@ export const SettingsPage: React.FC = () => {
                       : 'Unavailable'}
               </strong>
             </span>
+            {!user && (settings?.aiInferenceMode || 'prefer_on_device') !== 'only_on_device' && (
+              <button
+                type="button"
+                disabled={!FIREBASE_ENABLED || isAuthLoading}
+                onClick={async () => {
+                  setIsAuthLoading(true);
+                  try {
+                    await signIn();
+                    flashSaved();
+                  } catch (err) {
+                    console.error('Sign in failed:', err);
+                    setStatusError('Sign-in was cancelled or could not complete.');
+                  } finally {
+                    setIsAuthLoading(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer disabled:opacity-50"
+              >
+                <LogIn size={11} />
+                <span>
+                  {isAuthLoading
+                    ? 'Connecting...'
+                    : 'Sign in with Google to use Cloud Gemini'}
+                </span>
+              </button>
+            )}
           </div>
         ),
       },

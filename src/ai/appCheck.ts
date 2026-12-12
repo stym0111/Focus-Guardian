@@ -47,6 +47,9 @@ export async function clearCachedAppCheckToken(): Promise<void> {
 async function getOptionalFirebaseIdToken(): Promise<string | null> {
   try {
     const { auth } = await import('../firebase');
+    if (auth && typeof auth.authStateReady === 'function') {
+      await auth.authStateReady();
+    }
     if (auth?.currentUser) {
       return await auth.currentUser.getIdToken();
     }

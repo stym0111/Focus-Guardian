@@ -10,6 +10,7 @@ import {
   Target,
   Clock,
   SlidersHorizontal,
+  LogIn,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActionCardStatus, ChatMessage, GuardianActionCard } from './types';
@@ -24,6 +25,9 @@ interface MessageBubbleProps {
   onFeedback: (messageId: string, feedback: 'up' | 'down') => void;
   onEditResend: (messageId: string, newText: string) => void;
   onActionCardDecision: (messageId: string, status: ActionCardStatus) => void | Promise<void>;
+  isSignedIn?: boolean;
+  isAuthLoading?: boolean;
+  onSignIn?: () => void | Promise<void>;
 }
 
 function formatMessageTime(ts: number): string {
@@ -257,6 +261,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onFeedback,
   onEditResend,
   onActionCardDecision,
+  isSignedIn = false,
+  isAuthLoading = false,
+  onSignIn,
 }) => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -422,8 +429,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             )}
           </div>
         ) : message.error ? (
-          <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[13px] leading-relaxed text-rose-700 dark:text-rose-300 select-text">
-            {message.content}
+          <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[13px] leading-relaxed text-rose-700 dark:text-rose-300 select-text space-y-2">
+            <div>{message.content}</div>
+            {(message.errorCode === 'AUTH_REQUIRED' ||
+              message.errorCode === 'APP_CHECK_REQUIRED') &&
+              !isSignedIn &&
+              onSignIn && (
+                <button
+                  type="button"
+                  disabled={isAuthLoading}
+                  onClick={() => void onSignIn()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <LogIn size={13} />
+                  <span>{isAuthLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+                </button>
+              )}
           </div>
         ) : (
           <FormattedProse content={message.content} />

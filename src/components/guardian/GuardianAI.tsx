@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { ArrowDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppContext } from '../../contexts/AppContext';
+import { signIn, FIREBASE_ENABLED } from '../../firebase';
 import { useGuardianChat } from './useGuardianChat';
 import { ChatHeader } from './ChatHeader';
 import { ThreadDrawer } from './ThreadDrawer';
@@ -11,7 +12,7 @@ import { ChatComposer } from './ChatComposer';
 import { ContextAttachment, StarterPrompt } from './types';
 
 export const GuardianAI: React.FC = () => {
-  const { topSites } = useAppContext();
+  const { topSites, user, isAuthLoading, setIsAuthLoading } = useAppContext();
   const {
     threads,
     activeThread,
@@ -84,6 +85,18 @@ export const GuardianAI: React.FC = () => {
       navigator.clipboard.writeText(content).catch(() => {});
     }
   }, []);
+
+  const handleSignIn = useCallback(async () => {
+    if (!FIREBASE_ENABLED || isAuthLoading) return;
+    setIsAuthLoading?.(true);
+    try {
+      await signIn();
+    } catch (err) {
+      console.error('[GuardianAI] Google sign-in failed:', err);
+    } finally {
+      setIsAuthLoading?.(false);
+    }
+  }, [isAuthLoading, setIsAuthLoading]);
 
   const handleSelectStarter = useCallback(
     (starter: StarterPrompt) => {
@@ -164,6 +177,9 @@ export const GuardianAI: React.FC = () => {
                   onFeedback={setMessageFeedback}
                   onEditResend={editAndResendMessage}
                   onActionCardDecision={updateActionCardStatus}
+                  isSignedIn={Boolean(user)}
+                  isAuthLoading={Boolean(isAuthLoading)}
+                  onSignIn={handleSignIn}
                 />
               ))}
               <div ref={bottomAnchorRef} className="h-1" />

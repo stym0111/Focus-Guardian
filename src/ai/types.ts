@@ -112,6 +112,7 @@ export interface AIGenerateStreamCallbacks {
 export type AIServiceErrorCode =
   | 'UNAVAILABLE'
   | 'TIMEOUT'
+  | 'AUTH_REQUIRED'
   | 'APP_CHECK_REQUIRED'
   | 'NETWORK'
   | 'INVALID_REQUEST'

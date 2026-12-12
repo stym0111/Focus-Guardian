@@ -1,4 +1,5 @@
 import type { GuardianAppealContext } from '../../types';
+import type { AIServiceErrorCode } from '../../ai/types';
 
 export type GuardianMode = 'balanced' | 'strict' | 'gentle';
 
@@ -42,6 +43,7 @@ export interface ChatMessage {
   status?: 'streaming' | 'complete' | 'stopped';
   toolStatus?: string;
   error?: boolean;
+  errorCode?: AIServiceErrorCode;
   source?: 'on_device' | 'in_cloud';
   contextAttachment?: ContextAttachment;
   actionCard?: GuardianActionCard;

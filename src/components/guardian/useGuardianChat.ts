@@ -14,7 +14,7 @@ import {
   savePersistedThreads,
   type GuardianToolEnv,
 } from '../../ai/guardian';
-import { AIServiceError } from '../../ai/types';
+import { formatFriendlyAIError } from '../../ai';
 import type {
   FocusSession,
   GuardianAppealContext,
@@ -65,20 +65,7 @@ function sendRuntimeMessageSafe<T = any>(payload: Record<string, any>): Promise<
   });
 }
 
-function formatFriendlyAIError(err: unknown): string {
-  if (err instanceof AIServiceError) {
-    if (err.code === 'TIMEOUT') {
-      return 'That took a bit too long to answer. Please try again.';
-    }
-    if (err.code === 'NETWORK') {
-      return 'I could not reach the cloud AI service right now. Check your connection and try again.';
-    }
-    if (err.code === 'UNAVAILABLE' || err.code === 'APP_CHECK_REQUIRED') {
-      return 'AI inference is currently unavailable. Check your hybrid AI settings or connection and try again.';
-    }
-  }
-  return 'Something went wrong while generating a response. Please try again.';
-}
+// Uses shared formatFriendlyAIError from ../../ai
 
 export function useGuardianChat() {
   const {
@@ -378,6 +365,7 @@ export function useGuardianChat() {
                             source: msg.source ?? m.source,
                             actionCard: msg.actionCard ?? m.actionCard,
                             error: Boolean(msg.error),
+                            errorCode: msg.errorCode,
                           }
                         : m
                     ),
@@ -874,9 +862,10 @@ export function useGuardianChat() {
                     m.id === assistantId
                       ? {
                           ...m,
-                          content: friendly,
+                          content: friendly.content,
                           status: 'complete',
                           error: true,
+                          errorCode: friendly.errorCode,
                         }
                       : m
                   ),

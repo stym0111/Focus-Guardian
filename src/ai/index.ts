@@ -1,4 +1,4 @@
-export { aiService, mapInferencePreference } from './service';
+export { aiService, formatFriendlyAIError, mapInferencePreference } from './service';
 export {
   clearCachedAppCheckToken,
   ensureAppCheckInitialized,

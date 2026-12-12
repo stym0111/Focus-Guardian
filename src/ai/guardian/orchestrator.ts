@@ -271,13 +271,19 @@ export async function runGuardianOrchestratorTurn(
   const declarations = selectedTools.map((t) => t.declaration);
   const snapshot = createLiveSnapshotFromEnv(input.env, input.mode, input.attachment);
 
-  const includeLocalToolDirectiveSyntax =
-    selectedTools.length > 0 && inferenceMode !== 'only_in_cloud';
+  const useLocalTextTools =
+    selectedTools.length > 0 && inferenceMode === 'only_on_device';
+  const useNativeCloudTools =
+    selectedTools.length > 0 && inferenceMode !== 'only_on_device';
+  const effectiveInferenceMode =
+    useNativeCloudTools && inferenceMode === 'prefer_on_device'
+      ? 'only_in_cloud'
+      : inferenceMode;
 
   const systemInstruction = buildGuardianSystemPrompt({
     intents,
     selectedTools,
-    includeLocalToolDirectiveSyntax,
+    includeLocalToolDirectiveSyntax: useLocalTextTools,
     includeLiveSnapshot: false,
   });
 
@@ -316,8 +322,8 @@ export async function runGuardianOrchestratorTurn(
           role: 'guardian-chat',
           systemInstruction,
           contents,
-          ...(declarations.length > 0 ? { tools: declarations } : {}),
-          inferenceMode,
+          ...(useNativeCloudTools ? { tools: declarations } : {}),
+          inferenceMode: effectiveInferenceMode,
           cloudModel,
           signal: input.signal,
           generationConfig: {
@@ -366,10 +372,39 @@ export async function runGuardianOrchestratorTurn(
     };
 
     // 1. Check native Gemini function calls (cloud)
-    const nativeCalls =
-      typeof aggregated?.functionCalls === 'function' ? aggregated.functionCalls() : [];
+    let nativeCalls: any[] = [];
+    try {
+      const parsedCalls =
+        typeof aggregated?.functionCalls === 'function' ? aggregated.functionCalls() : [];
+      if (Array.isArray(parsedCalls)) {
+        nativeCalls = parsedCalls;
+      }
+    } catch {
+      nativeCalls = [];
+    }
 
-    if (Array.isArray(nativeCalls) && nativeCalls.length > 0) {
+    const finishReason = aggregated?.candidates?.[0]?.finishReason;
+    const blockReason = aggregated?.promptFeedback?.blockReason;
+    const isSafetyBlocked =
+      finishReason === 'SAFETY' ||
+      finishReason === 'PROHIBITED_CONTENT' ||
+      finishReason === 'BLOCKLIST' ||
+      finishReason === 'RECITATION' ||
+      Boolean(blockReason);
+
+    if (isSafetyBlocked && nativeCalls.length === 0 && !streamResult.text.trim()) {
+      return {
+        text:
+          latestVisibleText.trim() ||
+          "I couldn't respond to that message because it triggered a safety filter. Try rephrasing your question or focus goal.",
+        source: lastSource,
+        toolActions: executedSummaries,
+        actionCard: pendingActionCard,
+        appealResolved,
+      };
+    }
+
+    if (nativeCalls.length > 0) {
       const modelParts: Part[] = aggregated.candidates?.[0]?.content?.parts || [];
       contents.push({ role: 'model', parts: modelParts });
 
@@ -493,7 +528,9 @@ export async function runGuardianOrchestratorTurn(
         role: 'user',
         parts: [
           {
-            text: `[System Correction] You have NOT executed allow_site or block_site yet, so ${input.env.pendingAppeal.domain} is still blocked. Call allow_site or block_site now (function call or [[TOOL:{"name":"allow_site","args":{"domain":"${input.env.pendingAppeal.domain}"}}]]) before confirming.`,
+            text: useLocalTextTools
+              ? `[System Correction] You have NOT executed allow_site or block_site yet, so ${input.env.pendingAppeal.domain} is still blocked. Call allow_site or block_site now using [[TOOL:{"name":"allow_site","args":{"domain":"${input.env.pendingAppeal.domain}"}}]] before confirming.`
+              : `[System Correction] You have NOT executed allow_site or block_site yet, so ${input.env.pendingAppeal.domain} is still blocked. Call the allow_site or block_site function tool now before confirming.`,
           },
         ],
       });
