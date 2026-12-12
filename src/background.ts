@@ -105,6 +105,21 @@ async function clearAskEveryTimeForTab(tabId: number): Promise<void> {
   }
 }
 
+async function isActiveFocusSessionRunning(): Promise<boolean> {
+  try {
+    const guardianState = await getGuardianStorageState();
+    const { activeSession } = resolveEffectiveSession(
+      guardianState.session,
+      guardianState.focusSession,
+      guardianState.settings,
+      Date.now()
+    );
+    return Boolean(activeSession);
+  } catch {
+    return false;
+  }
+}
+
 async function isDomainBlockedByActiveRulesOrFocus(domain: string, url: string, tabId?: number): Promise<boolean> {
   try {
     const [storageRes, rules, sites] = await Promise.all([
@@ -1366,6 +1381,10 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
         const askMap = await getAskEveryTimeTabsMap();
         const record = askMap[String(targetTabId)];
         if (record && !record.unlimited && record.expiresAt && Date.now() >= record.expiresAt - 1000) {
+          if (await isActiveFocusSessionRunning()) {
+            await clearAskEveryTimeForTab(targetTabId);
+            return;
+          }
           try {
             const tab = await chrome.tabs.get(targetTabId);
             const currentDomain = tab?.url ? getDomainFromUrl(tab.url) : null;
@@ -2565,11 +2584,12 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
           };
         }
 
-        const [categoryIndex, settings, askMap, blockedByRule] = await Promise.all([
+        const [categoryIndex, settings, askMap, blockedByRule, isFocusSessionRunning] = await Promise.all([
           dbService.getCategory(domain).catch(() => undefined),
           dbService.getSettings(),
           getAskEveryTimeTabsMap(),
           isDomainBlockedByActiveRulesOrFocus(domain, message.url, tabId),
+          isActiveFocusSessionRunning(),
         ]);
         cachedSettings = settings;
 
@@ -2580,7 +2600,13 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         let shouldAskEveryTime = false;
         let activeAllowance: AskEveryTimeTabRecord | null = null;
 
-        if (isDistracting && askEveryTimeEnabled && !blockedByRule && tabId !== undefined) {
+        if (
+          isDistracting &&
+          askEveryTimeEnabled &&
+          !blockedByRule &&
+          !isFocusSessionRunning &&
+          tabId !== undefined
+        ) {
           const existing = askMap[String(tabId)];
           const sameDomain =
             existing &&
@@ -2666,6 +2692,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         const askMap = await getAskEveryTimeTabsMap();
         const record = askMap[String(tabId)];
         if (!record || record.unlimited || !record.expiresAt || Date.now() < record.expiresAt - 1000) {
+          return;
+        }
+        if (await isActiveFocusSessionRunning()) {
+          await clearAskEveryTimeForTab(tabId);
           return;
         }
         try {

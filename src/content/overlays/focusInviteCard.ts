@@ -24,6 +24,7 @@ export function showFocusInviteCard(options: FocusInviteOptions = {}) {
     root.getElementById('focus-invite-card') ||
     root.getElementById('focus-goal-prompt-overlay') ||
     root.getElementById('focus-blockscreen-overlay') ||
+    root.getElementById('focus-ask-everytime-overlay') ||
     root.getElementById('focus-completion-card') ||
     root.getElementById('focus-celebration-overlay')
   ) {

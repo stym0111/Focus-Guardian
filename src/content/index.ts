@@ -42,6 +42,7 @@ let pendingSpaNav = false;
 let isAIBlockedOnPage = false;
 let isGrayscaleActive = false;
 let askEveryTimeExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+let sitePolicyEvalSeq = 0;
 
 const GRAYSCALE_LAYER_ID = 'fg-grayscale-layer';
 
@@ -99,9 +100,22 @@ function scheduleAskEveryTimeExpiry(domain: string, expiresAt: number) {
   }, delayMs);
 }
 
+function hasHigherPriorityOverlayMounted(): boolean {
+  const root = hasExistingShadowRoot();
+  return (
+    isAIBlockedOnPage ||
+    Boolean(root?.getElementById('focus-blockscreen-overlay')) ||
+    Boolean(root?.getElementById('focus-challenge-gate')) ||
+    Boolean(root?.getElementById('focus-session-timer')) ||
+    Boolean(root?.getElementById('focus-goal-prompt-overlay')) ||
+    Boolean(root?.getElementById('focus-celebration-overlay'))
+  );
+}
+
 function evaluateSitePolicies() {
   if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
   if (typeof window !== 'undefined' && window.top !== window.self) return;
+  const evalSeq = ++sitePolicyEvalSeq;
   const href = window.location.href;
   if (!isEligibleWebUrl(href)) {
     setGrayscaleLayer(false);
@@ -121,7 +135,7 @@ function evaluateSitePolicies() {
     },
     (res) => {
       if (chrome.runtime?.lastError || !res) return;
-      if (window.location.href !== requestUrl) return;
+      if (evalSeq !== sitePolicyEvalSeq || window.location.href !== requestUrl) return;
 
       setGrayscaleLayer(Boolean(res.grayscale));
 
@@ -131,21 +145,13 @@ function evaluateSitePolicies() {
         clearAskEveryTimeExpiry();
       }
 
-      const existingRoot = hasExistingShadowRoot();
-      const hasHigherPriorityOverlay =
-        isAIBlockedOnPage ||
-        Boolean(existingRoot?.getElementById('focus-blockscreen-overlay')) ||
-        Boolean(existingRoot?.getElementById('focus-challenge-gate')) ||
-        Boolean(existingRoot?.getElementById('focus-session-timer'));
-
-      if (res.shouldAskEveryTime && !hasHigherPriorityOverlay) {
+      if (res.shouldAskEveryTime && !hasHigherPriorityOverlayMounted()) {
         void ensureOverlayLoaded('askEveryTime', () => Boolean(getOverlaysBridge().showAskEveryTimeOverlay)).then((ok) => {
-          if (!ok || window.location.href !== requestUrl || isAIBlockedOnPage) return;
-          const rootNow = hasExistingShadowRoot();
           if (
-            rootNow?.getElementById('focus-blockscreen-overlay') ||
-            rootNow?.getElementById('focus-challenge-gate') ||
-            rootNow?.getElementById('focus-session-timer')
+            !ok ||
+            evalSeq !== sitePolicyEvalSeq ||
+            window.location.href !== requestUrl ||
+            hasHigherPriorityOverlayMounted()
           ) {
             return;
           }
@@ -724,8 +730,21 @@ if (IS_EXTENSION) {
       );
     } else if (message.type === 'GUARDIAN_SHOW_FOCUS_INVITE') {
       if (!isEligibleWebUrl(window.location.href) || document.visibilityState !== 'visible') return;
+      if (
+        hasHigherPriorityOverlayMounted() ||
+        hasExistingShadowRoot()?.getElementById('focus-ask-everytime-overlay')
+      ) {
+        return;
+      }
       void ensureOverlayLoaded('focusInvite', () => Boolean(getOverlaysBridge().showFocusInviteCard)).then((ok) => {
-        if (!ok || document.visibilityState !== 'visible') return;
+        if (
+          !ok ||
+          document.visibilityState !== 'visible' ||
+          hasHigherPriorityOverlayMounted() ||
+          hasExistingShadowRoot()?.getElementById('focus-ask-everytime-overlay')
+        ) {
+          return;
+        }
         getOverlaysBridge().showFocusInviteCard?.({
           defaultStrictMode: Boolean(message.defaultStrictMode),
         });
@@ -792,6 +811,7 @@ if (IS_EXTENSION) {
 
       void ensureOverlayLoaded('blockscreen', () => Boolean(getOverlaysBridge().showBlockscreenOverlay)).then((ok) => {
         if (!ok || !isAIBlockedOnPage) return;
+        dismissAskEveryTimeForBlock();
         getOverlaysBridge().showBlockscreenOverlay?.(
           blockedDomain,
           resolvedReason,
@@ -917,6 +937,9 @@ if (IS_EXTENSION) {
       if (!nextSession?.isActive || isOnBreak) {
         clearAIBlockOverlay();
       }
+      if (nextSession?.isActive && !isOnBreak) {
+        removeOverlayById('focus-ask-everytime-overlay');
+      }
       if (isOnBreak || nextSession?.isActive) {
         hideTransientCards();
         removeOverlayById('focus-goal-prompt-overlay');
@@ -929,6 +952,8 @@ if (IS_EXTENSION) {
         removeOverlayById('focus-goal-prompt-overlay');
         if (nextFocus.isBreak) {
           clearAIBlockOverlay();
+        } else {
+          removeOverlayById('focus-ask-everytime-overlay');
         }
       }
     }
@@ -971,7 +996,8 @@ if (IS_EXTENSION) {
       changes.focusAllowedSites ||
       changes.temporaryUnblocks ||
       changes.sessionStarts ||
-      changes.focusSession
+      changes.focusSession ||
+      changes.guardianSession
     ) {
       void checkBlocking();
       evaluateSitePolicies();

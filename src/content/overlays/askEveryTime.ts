@@ -35,7 +35,17 @@ export function hideAskEveryTimeOverlay() {
 export function showAskEveryTimeOverlay(options: AskEveryTimeOptions) {
   const { domain } = options;
   const root = getShadowRoot();
-  if (root.getElementById('focus-ask-everytime-overlay')) return;
+  if (
+    root.getElementById('focus-ask-everytime-overlay') ||
+    root.getElementById('focus-blockscreen-overlay') ||
+    root.getElementById('focus-challenge-gate') ||
+    root.getElementById('focus-session-timer') ||
+    root.getElementById('focus-goal-prompt-overlay') ||
+    root.getElementById('focus-celebration-overlay')
+  ) {
+    return;
+  }
+  root.getElementById('focus-invite-card')?.remove();
 
   lockScroll();
 
