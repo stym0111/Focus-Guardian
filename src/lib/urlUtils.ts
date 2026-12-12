@@ -13,6 +13,137 @@ const MEANINGFUL_QUERY_PARAMS = new Set([
   's',
 ]);
 
+const SENSITIVE_UI_EXACT_OR_SUBDOMAIN_DOMAINS = [
+  // OAuth, SSO & Identity Providers
+  'accounts.google.com',
+  'myaccount.google.com',
+  'consent.google.com',
+  'login.microsoftonline.com',
+  'login.live.com',
+  'account.microsoft.com',
+  'login.windows.net',
+  'appleid.apple.com',
+  'idmsa.apple.com',
+  'signin.aws.amazon.com',
+  'awsapps.com',
+  'amazoncognito.com',
+  'auth0.com',
+  'okta.com',
+  'oktapreview.com',
+  'duosecurity.com',
+  'duo.com',
+  'onelogin.com',
+  'pingone.com',
+  'clerk.accounts.dev',
+  'id.atlassian.com',
+  'login.salesforce.com',
+  'login.yahoo.com',
+  // Dedicated Payment & Checkout Gateways
+  'checkout.stripe.com',
+  'billing.stripe.com',
+  'paypal.com',
+  'pay.google.com',
+  'wallet.google.com',
+  'checkout.razorpay.com',
+  'api.razorpay.com',
+  'checkout.shopify.com',
+  // Major Banks, Brokerages, Tax & Crypto
+  'chase.com',
+  'bankofamerica.com',
+  'wellsfargo.com',
+  'citibank.com',
+  'citi.com',
+  'capitalone.com',
+  'hdfcbank.com',
+  'icicibank.com',
+  'onlinesbi.sbi',
+  'axisbank.com',
+  'revolut.com',
+  'wise.com',
+  'monzo.com',
+  'chime.com',
+  'fidelity.com',
+  'vanguard.com',
+  'schwab.com',
+  'turbotax.intuit.com',
+  'irs.gov',
+  'incometax.gov.in',
+  'coinbase.com',
+  'binance.com',
+  'kraken.com',
+  // Identity Verification & Password Vaults
+  'id.me',
+  'login.gov',
+  'vault.bitwarden.com',
+  '1password.com',
+  'lastpass.com',
+  'dashlane.com',
+] as const;
+
+const SENSITIVE_UI_AUTH_SUBDOMAIN_PREFIXES = [
+  'accounts.',
+  'auth.',
+  'login.',
+  'signin.',
+  'sso.',
+  'oauth.',
+] as const;
+
+const SENSITIVE_UI_AUTH_PATH_RE =
+  /^\/(?:login|log-in|signin|sign-in|oauth2?|authorize|sso|saml|oidc|2fa|mfa|webauthn|passkey|forgot-password|reset-password)(?:\/|$)/i;
+
+const SENSITIVE_UI_GOV_OR_MIL_HOST_RE =
+  /(?:\.gov$|(?:^|\.)gov\.[a-z]{2,}$|(?:^|\.)gc\.ca$|\.mil$)/i;
+
+const GITHUB_AUTH_PATH_RE = /^\/(?:login|sessions)(?:\/|$)/i;
+
+function matchesDomainOrSubdomain(hostname: string, target: string): boolean {
+  return hostname === target || hostname.endsWith(`.${target}`);
+}
+
+/**
+ * Returns true when the URL is a sensitive authentication, payment, banking,
+ * government, or password-vault page where custom extension UI must never be injected.
+ */
+export function isSensitiveUiExcludedUrl(urlStr?: string | null): boolean {
+  if (!urlStr || typeof urlStr !== 'string') return false;
+  const trimmed = urlStr.trim();
+  if (!trimmed) return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    const hostname = parsed.hostname.toLowerCase();
+    if (!hostname) return false;
+
+    const bareHost = hostname.replace(/^www\./, '');
+    const pathname = parsed.pathname || '/';
+
+    if (SENSITIVE_UI_EXACT_OR_SUBDOMAIN_DOMAINS.some((domain) => matchesDomainOrSubdomain(hostname, domain))) {
+      return true;
+    }
+
+    if (SENSITIVE_UI_AUTH_SUBDOMAIN_PREFIXES.some((prefix) => bareHost.startsWith(prefix))) {
+      return true;
+    }
+
+    if (SENSITIVE_UI_GOV_OR_MIL_HOST_RE.test(bareHost)) {
+      return true;
+    }
+
+    if (bareHost === 'github.com' && GITHUB_AUTH_PATH_RE.test(pathname)) {
+      return true;
+    }
+
+    if (SENSITIVE_UI_AUTH_PATH_RE.test(pathname)) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Checks whether a URL is an eligible public web page where AI1 evaluation and
  * content script overlays are allowed to run.
@@ -45,7 +176,10 @@ export function isEligibleWebUrl(urlStr?: string | null): boolean {
     if (parsed.pathname.includes('/_/chrome/newtab')) {
       return false;
     }
-    return Boolean(parsed.hostname);
+    if (!parsed.hostname) {
+      return false;
+    }
+    return !isSensitiveUiExcludedUrl(trimmed);
   } catch {
     return false;
   }

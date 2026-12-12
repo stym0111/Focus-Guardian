@@ -2700,6 +2700,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     if (message.type === 'INJECT_OVERLAY_MODULES') {
       const tabId = sender?.tab?.id;
       const bundles = Array.isArray(message.bundles) ? message.bundles : [];
+      if (sender?.tab?.url && !isEligibleWebUrl(sender.tab.url)) {
+        if (sendResponse) sendResponse({ ok: false });
+        return;
+      }
       if (tabId !== undefined && bundles.length > 0) {
         injectOverlayBundles(tabId, bundles).then((ok) => {
           if (sendResponse) sendResponse({ ok });
@@ -2712,6 +2716,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
 
     if (message.type === 'GUARDIAN_OPEN_GOAL_PROMPT') {
       const tabId = sender?.tab?.id;
+      if (sender?.tab?.url && !isEligibleWebUrl(sender.tab.url)) {
+        if (sendResponse) sendResponse({ ok: false });
+        return;
+      }
       if (tabId !== undefined) {
         openGoalPromptOnTab(tabId, {
           reasonText: message.reasonText,

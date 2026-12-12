@@ -138,6 +138,16 @@ export async function injectOverlayBundles(
   tabId: number,
   bundles: OverlayBundleName[]
 ): Promise<boolean> {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.get) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab?.url || !isEligibleWebUrl(tab.url)) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
   if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) {
     return true;
   }
@@ -547,6 +557,11 @@ export async function evaluateTabForGuardian(
   options?: { generateFn?: AIGenerateFn }
 ) {
   if (!isEligibleWebUrl(ctx.url)) {
+    nextTabSeq(tabId, (ctx.url || '').toLowerCase());
+    await clearTabRecheckAlarm(tabId);
+    hideTransientCardsOnTab(tabId);
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
+    sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     return;
   }
 

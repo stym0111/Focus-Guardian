@@ -1,379 +1,328 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Welcome to Focus Guardian</title>
-    <link rel="icon" type="image/png" href="icons/icon128.png" />
-    <link rel="stylesheet" href="welcome.css" />
-  </head>
-  <body>
-    <main class="page-shell">
-      <div class="onboarding-card" role="region" aria-label="Focus Guardian onboarding">
-        <!-- Subtle top progress bar -->
-        <header class="card-top">
-          <button
-            type="button"
-            id="back-btn"
-            class="back-btn is-hidden"
-            aria-label="Go back to introduction"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome to Focus Guardian</title>
+  <link rel="icon" type="image/png" href="icons/icon128.png" />
+  <link rel="stylesheet" href="welcome.css" />
+</head>
+
+<body>
+  <main class="page-shell">
+    <div class="onboarding-card" role="region" aria-label="Focus Guardian onboarding">
+      <!-- Subtle top progress bar -->
+      <header class="card-top">
+        <button type="button" id="back-btn" class="back-btn is-hidden" aria-label="Go back to introduction">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>Back</span>
+        </button>
+
+        <div class="step-indicator" aria-label="Onboarding progress">
+          <span class="step-segment is-active" id="step-seg-1"></span>
+          <span class="step-segment" id="step-seg-2"></span>
+          <span class="step-segment" id="step-seg-3"></span>
+        </div>
+
+        <span class="step-counter" id="step-counter">Step 1 of 3</span>
+      </header>
+
+      <!-- STEP 1: Welcome -->
+      <section id="step-1" class="step-panel is-active" aria-labelledby="welcome-heading">
+        <div class="logo-wrap">
+          <img src="icons/icon128.png" alt="Focus Guardian logo" class="brand-logo" width="56" height="56" />
+          <div class="logo-fallback" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
-            <span>Back</span>
+          </div>
+        </div>
+
+        <div class="welcome-header">
+          <h1 id="welcome-heading" class="headline">Welcome to Focus Guardian!</h1>
+          <p class="lead">Not everything on the internet deserves your attention.</p>
+        </div>
+
+        <div class="welcome-body">
+          <p class="body-copy">
+            Focus Guardian is your personal gatekeeper against distractions. It uses AI to check
+            each page you visit against your goal and helps you stay on track.
+          </p>
+          <p class="mantra">
+            Set your mission. Browse freely. Distractions don&rsquo;t get through.
+          </p>
+        </div>
+
+        <div class="step-divider" aria-hidden="true"></div>
+
+        <div class="cta-block">
+          <p class="cta-prompt">Ready to take control of your browser?</p>
+          <button type="button" id="arm-btn" class="primary-btn">
+            <span>Arm my browser</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
           </button>
+          <p class="reassurance">A few seconds between you and better focus.</p>
+        </div>
+      </section>
 
-          <div class="step-indicator" aria-label="Onboarding progress">
-            <span class="step-segment is-active" id="step-seg-1"></span>
-            <span class="step-segment" id="step-seg-2"></span>
-            <span class="step-segment" id="step-seg-3"></span>
-          </div>
-
-          <span class="step-counter" id="step-counter">Step 1 of 3</span>
-        </header>
-
-        <!-- STEP 1: Welcome -->
-        <section id="step-1" class="step-panel is-active" aria-labelledby="welcome-heading">
-          <div class="logo-wrap">
-            <img
-              src="icons/icon128.png"
-              alt="Focus Guardian logo"
-              class="brand-logo"
-              width="56"
-              height="56"
-            />
-            <div class="logo-fallback" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </div>
-          </div>
-
-          <div class="welcome-header">
-            <h1 id="welcome-heading" class="headline">Welcome to Focus Guardian!</h1>
-            <p class="lead">Not everything on the internet deserves your attention.</p>
-          </div>
-
-          <div class="welcome-body">
-            <p class="body-copy">
-              Focus Guardian is your personal gatekeeper against distractions. It uses AI to check
-              each page you visit against your goal and helps you stay on track.
-            </p>
-            <p class="mantra">
-              Set your mission. Browse freely. Distractions don&rsquo;t get through.
-            </p>
-          </div>
-
-          <div class="step-divider" aria-hidden="true"></div>
-
-          <div class="cta-block">
-            <p class="cta-prompt">Ready to take control of your browser?</p>
-            <button type="button" id="arm-btn" class="primary-btn">
-              <span>Arm my browser</span>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
-            </button>
-            <p class="reassurance">A few seconds between you and better focus.</p>
-          </div>
-        </section>
-
-        <!-- STEP 2: Browser Safeguards -->
-        <section id="step-2" class="step-panel" aria-labelledby="safeguards-heading" hidden>
-          <div class="logo-wrap logo-wrap--compact">
-            <img
-              src="icons/icon128.png"
-              alt="Focus Guardian logo"
-              class="brand-logo"
-              width="44"
-              height="44"
-            />
-            <div class="logo-fallback" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </div>
-          </div>
-
-          <div class="commitment-header safeguards-header">
-            <h1 id="safeguards-heading" class="headline headline--step2">
-              Set your browser safeguards
-            </h1>
-            <p class="question-copy">
-              Fine-tune your default focus habits. You can adjust any of these later in Settings.
-            </p>
-          </div>
-
-          <div class="safeguards-list">
-            <!-- Grayscale Mode (OFF by default) -->
-            <div class="strict-card safeguard-card" id="grayscale-card">
-              <div class="strict-copy">
-                <div class="safeguard-title-row">
-                  <label for="grayscale-mode-toggle" class="strict-title">Grayscale Mode</label>
-                  <span class="safeguard-tag">Distracting sites</span>
-                </div>
-                <p class="strict-desc">
-                  Displays commonly distracting sites in black and white to reduce visual temptation.
-                </p>
-              </div>
-              <button
-                type="button"
-                id="grayscale-mode-toggle"
-                class="toggle-switch"
-                role="switch"
-                aria-checked="false"
-                aria-label="Enable Grayscale Mode on distracting sites"
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-
-            <!-- Ask Every Time (ON by default) -->
-            <div class="strict-card safeguard-card is-enabled" id="ask-everytime-card">
-              <div class="strict-copy">
-                <div class="safeguard-title-row">
-                  <label for="ask-everytime-toggle" class="strict-title">Ask Every Time</label>
-                </div>
-                <p class="strict-desc">
-                  Before entering a distracting site, choose how long you intend to stay. The tab closes automatically when time runs out.
-                </p>
-              </div>
-              <button
-                type="button"
-                id="ask-everytime-toggle"
-                class="toggle-switch"
-                role="switch"
-                aria-checked="true"
-                aria-label="Enable Ask Every Time before distracting sites"
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-
-            <!-- Incognito Mode (OFF by default) -->
-            <div class="strict-card safeguard-card" id="incognito-card">
-              <div class="strict-copy">
-                <div class="safeguard-title-row">
-                  <label for="incognito-mode-toggle" class="strict-title">Incognito Mode</label>
-                  <span class="safeguard-status" id="incognito-status-pill">Off</span>
-                </div>
-                <p class="strict-desc">
-                  Keep blocking and focus rules active in Incognito windows without logging usage stats. Opens Chrome extension settings.
-                </p>
-              </div>
-              <button
-                type="button"
-                id="incognito-mode-toggle"
-                class="toggle-switch"
-                role="switch"
-                aria-checked="false"
-                aria-label="Allow Focus Guardian in Incognito Mode"
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-
-            <!-- Uninstall Protection (OFF by default) -->
-            <div class="strict-card safeguard-card" id="uninstall-card">
-              <div class="strict-copy">
-                <div class="safeguard-title-row">
-                  <label for="uninstall-protection-toggle" class="strict-title">Uninstall Protection</label>
-                  <span class="safeguard-status" id="uninstall-status-pill">Off</span>
-                </div>
-                <p class="strict-desc">
-                  Prevent impulsive removal of the extension using browser policy setup. Opens the setup guide.
-                </p>
-              </div>
-              <button
-                type="button"
-                id="uninstall-protection-toggle"
-                class="toggle-switch"
-                role="switch"
-                aria-checked="false"
-                aria-label="Configure Uninstall Protection"
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-          </div>
-
-          <div class="submit-wrap safeguards-actions">
-            <button type="button" id="safeguards-continue-btn" class="primary-btn">
-              <span>Continue</span>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </section>
-
-        <!-- STEP 3: First Commitment -->
-        <section id="step-3" class="step-panel" aria-labelledby="commitment-heading" hidden>
-          <div class="logo-wrap logo-wrap--compact">
-            <img
-              src="icons/icon128.png"
-              alt="Focus Guardian logo"
-              class="brand-logo"
-              width="44"
-              height="44"
-            />
-            <div class="logo-fallback" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </div>
-          </div>
-
-          <div class="commitment-header">
-            <h1 id="commitment-heading" class="headline headline--step2">
-              Make your first commitment
-            </h1>
-            <p class="question-copy">
-              What is the one goal you want to accomplish? Focus on this goal and block out everything else.
-            </p>
-          </div>
-
-          <form id="commitment-form" class="commitment-form" novalidate>
-            <!-- Goal textarea -->
-            <div class="field-group">
-              <label for="goal-input" class="sr-only">Describe your goal</label>
-              <div class="textarea-shell" id="textarea-shell">
-                <textarea
-                  id="goal-input"
-                  name="goal"
-                  rows="3"
-                  maxlength="320"
-                  placeholder="Describe your goal... e.g., Finish my quarterly report without checking social feeds"
-                ></textarea>
-              </div>
-              <p class="field-error" id="goal-error" role="alert" aria-live="polite"></p>
-            </div>
-
-            <!-- Duration selector -->
-            <div class="field-group">
-              <div class="field-label-row">
-                <span class="field-label" id="duration-label">For how long?</span>
-                <span class="duration-readout" id="duration-readout">45 minutes</span>
-              </div>
-
-              <div class="duration-grid" role="radiogroup" aria-labelledby="duration-label">
-                <button type="button" class="duration-option" data-minutes="25" role="radio" aria-checked="false">
-                  25 min
-                </button>
-                <button type="button" class="duration-option is-selected" data-minutes="45" role="radio" aria-checked="true">
-                  45 min
-                </button>
-                <button type="button" class="duration-option" data-minutes="60" role="radio" aria-checked="false">
-                  60 min
-                </button>
-                <button type="button" class="duration-option" data-minutes="custom" role="radio" aria-checked="false">
-                  Custom
-                </button>
-              </div>
-
-              <!-- Custom duration drawer -->
-              <div class="custom-duration-wrap" id="custom-duration-wrap" hidden>
-                <div class="custom-duration-inner">
-                  <label for="custom-minutes-input" class="custom-label">Custom length</label>
-                  <div class="custom-stepper">
-                    <button type="button" id="dec-minutes-btn" class="stepper-btn" aria-label="Decrease by 5 minutes">
-                      &minus;
-                    </button>
-                    <div class="custom-input-unit">
-                      <input
-                        type="number"
-                        id="custom-minutes-input"
-                        min="5"
-                        max="360"
-                        step="5"
-                        value="90"
-                        inputmode="numeric"
-                      />
-                      <span>min</span>
-                    </div>
-                    <button type="button" id="inc-minutes-btn" class="stepper-btn" aria-label="Increase by 5 minutes">
-                      +
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Strict mode toggle -->
-            <div class="strict-card" id="strict-card">
-              <div class="strict-copy">
-                <label for="strict-mode-toggle" class="strict-title">Strict Mode</label>
-                <p class="strict-desc">
-                  Stay focused until the timer ends. Leaving early requires you to explain why.
-                </p>
-              </div>
-              <button
-                type="button"
-                id="strict-mode-toggle"
-                class="toggle-switch"
-                role="switch"
-                aria-checked="false"
-                aria-label="Enable Strict Mode"
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-
-            <!-- Primary submit CTA -->
-            <div class="submit-wrap">
-              <button type="submit" id="start-session-btn" class="primary-btn">
-                <span id="start-session-label">Start Focus Session</span>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14" />
-                  <path d="m12 5 7 7-7 7" />
-                </svg>
-              </button>
-            </div>
-          </form>
-        </section>
-
-        <!-- Confirmation State: Focus session active -->
-        <section id="step-complete" class="step-panel" aria-labelledby="armed-heading" hidden>
-          <div class="confirm-icon-wrap" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5" />
+      <!-- STEP 2: Browser Safeguards -->
+      <section id="step-2" class="step-panel" aria-labelledby="safeguards-heading" hidden>
+        <div class="logo-wrap logo-wrap--compact">
+          <img src="icons/icon128.png" alt="Focus Guardian logo" class="brand-logo" width="44" height="44" />
+          <div class="logo-fallback" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
           </div>
+        </div>
 
-          <div class="welcome-header">
-            <h1 id="armed-heading" class="headline headline--step2">Your browser is armed</h1>
-            <p class="question-subtitle">
-              Deep Work is active and Focus Guardian is keeping your browsing aligned with this mission.
-            </p>
-          </div>
+        <div class="commitment-header safeguards-header">
+          <h1 id="safeguards-heading" class="headline headline--step2">
+            Set your browser safeguards
+          </h1>
+          <p class="question-copy">
+            Fine-tune your default focus habits. You can adjust any of these later in Settings.
+          </p>
+        </div>
 
-          <div class="summary-surface">
-            <div class="summary-row">
-              <span class="summary-label">Goal</span>
-              <p class="summary-goal" id="summary-goal-text"></p>
+        <div class="safeguards-list">
+          <!-- Grayscale Mode (OFF by default) -->
+          <div class="strict-card safeguard-card" id="grayscale-card">
+            <div class="strict-copy">
+              <div class="safeguard-title-row">
+                <label for="grayscale-mode-toggle" class="strict-title">Grayscale Mode</label>
+                <span class="safeguard-tag">Distracting sites</span>
+              </div>
+              <p class="strict-desc">
+                Displays commonly distracting sites in black and white to reduce visual temptation.
+              </p>
             </div>
-            <div class="summary-meta-row">
-              <span id="summary-duration-text">45 min</span>
-              <span aria-hidden="true">&middot;</span>
-              <span id="summary-strict-text">Standard protection</span>
+            <button type="button" id="grayscale-mode-toggle" class="toggle-switch" role="switch" aria-checked="false"
+              aria-label="Enable Grayscale Mode on distracting sites">
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <!-- Ask Every Time (ON by default) -->
+          <div class="strict-card safeguard-card is-enabled" id="ask-everytime-card">
+            <div class="strict-copy">
+              <div class="safeguard-title-row">
+                <label for="ask-everytime-toggle" class="strict-title">Ask Every Time</label>
+              </div>
+              <p class="strict-desc">
+                Before entering a distracting site, choose how long you intend to stay. The tab closes automatically
+                when time runs out.
+              </p>
+            </div>
+            <button type="button" id="ask-everytime-toggle" class="toggle-switch" role="switch" aria-checked="true"
+              aria-label="Enable Ask Every Time before distracting sites">
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <!-- Incognito Mode (OFF by default) -->
+          <div class="strict-card safeguard-card" id="incognito-card">
+            <div class="strict-copy">
+              <div class="safeguard-title-row">
+                <label for="incognito-mode-toggle" class="strict-title">Allow in Incognito</label>
+                <span class="safeguard-status" id="incognito-status-pill">Off</span>
+              </div>
+              <p class="strict-desc">
+                Keep blocking and focus rules active in Incognito windows without logging usage stats. Opens Chrome
+                extension settings.
+              </p>
+            </div>
+            <button type="button" id="incognito-mode-toggle" class="toggle-switch" role="switch" aria-checked="false"
+              aria-label="Allow Focus Guardian in Incognito Mode">
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <!-- Uninstall Protection (OFF by default) -->
+          <div class="strict-card safeguard-card" id="uninstall-card">
+            <div class="strict-copy">
+              <div class="safeguard-title-row">
+                <label for="uninstall-protection-toggle" class="strict-title">Uninstall Protection</label>
+                <span class="safeguard-status" id="uninstall-status-pill">Off</span>
+              </div>
+              <p class="strict-desc">
+                Prevent impulsive removal of the extension using browser policy setup. Opens the setup guide.
+              </p>
+            </div>
+            <button type="button" id="uninstall-protection-toggle" class="toggle-switch" role="switch"
+              aria-checked="false" aria-label="Configure Uninstall Protection">
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="submit-wrap safeguards-actions">
+          <button type="button" id="safeguards-continue-btn" class="primary-btn">
+            <span>Continue</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- STEP 3: First Commitment -->
+      <section id="step-3" class="step-panel" aria-labelledby="commitment-heading" hidden>
+        <div class="logo-wrap logo-wrap--compact">
+          <img src="icons/icon128.png" alt="Focus Guardian logo" class="brand-logo" width="44" height="44" />
+          <div class="logo-fallback" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="commitment-header">
+          <h1 id="commitment-heading" class="headline headline--step2">
+            Make your first commitment
+          </h1>
+          <p class="question-copy">
+            What is the one goal you want to accomplish? Focus on this goal and block out everything else.
+          </p>
+        </div>
+
+        <form id="commitment-form" class="commitment-form" novalidate>
+          <!-- Goal textarea -->
+          <div class="field-group">
+            <label for="goal-input" class="sr-only">Describe your goal</label>
+            <div class="textarea-shell" id="textarea-shell">
+              <textarea id="goal-input" name="goal" rows="3" maxlength="320"
+                placeholder="Describe your goal... e.g., Finish my quarterly report without checking social feeds"></textarea>
+            </div>
+            <p class="field-error" id="goal-error" role="alert" aria-live="polite"></p>
+          </div>
+
+          <!-- Duration selector -->
+          <div class="field-group">
+            <div class="field-label-row">
+              <span class="field-label" id="duration-label">For how long?</span>
+              <span class="duration-readout" id="duration-readout">45 minutes</span>
+            </div>
+
+            <div class="duration-grid" role="radiogroup" aria-labelledby="duration-label">
+              <button type="button" class="duration-option" data-minutes="25" role="radio" aria-checked="false">
+                25 min
+              </button>
+              <button type="button" class="duration-option is-selected" data-minutes="45" role="radio"
+                aria-checked="true">
+                45 min
+              </button>
+              <button type="button" class="duration-option" data-minutes="60" role="radio" aria-checked="false">
+                60 min
+              </button>
+              <button type="button" class="duration-option" data-minutes="custom" role="radio" aria-checked="false">
+                Custom
+              </button>
+            </div>
+
+            <!-- Custom duration drawer -->
+            <div class="custom-duration-wrap" id="custom-duration-wrap" hidden>
+              <div class="custom-duration-inner">
+                <label for="custom-minutes-input" class="custom-label">Custom length</label>
+                <div class="custom-stepper">
+                  <button type="button" id="dec-minutes-btn" class="stepper-btn" aria-label="Decrease by 5 minutes">
+                    &minus;
+                  </button>
+                  <div class="custom-input-unit">
+                    <input type="number" id="custom-minutes-input" min="5" max="360" step="5" value="90"
+                      inputmode="numeric" />
+                    <span>min</span>
+                  </div>
+                  <button type="button" id="inc-minutes-btn" class="stepper-btn" aria-label="Increase by 5 minutes">
+                    +
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="confirm-actions">
-            <button type="button" id="close-tab-btn" class="primary-btn">
-              <span>Close this tab</span>
-            </button>
-            <button type="button" id="edit-commitment-btn" class="secondary-btn">
-              Edit commitment
+          <!-- Strict mode toggle -->
+          <div class="strict-card" id="strict-card">
+            <div class="strict-copy">
+              <label for="strict-mode-toggle" class="strict-title">Strict Mode</label>
+              <p class="strict-desc">
+                Stay focused until the timer ends. Leaving early requires you to explain why.
+              </p>
+            </div>
+            <button type="button" id="strict-mode-toggle" class="toggle-switch" role="switch" aria-checked="false"
+              aria-label="Enable Strict Mode">
+              <span class="toggle-thumb"></span>
             </button>
           </div>
-        </section>
-      </div>
-    </main>
 
-    <script src="welcome.js" defer></script>
-  </body>
+          <!-- Primary submit CTA -->
+          <div class="submit-wrap">
+            <button type="submit" id="start-session-btn" class="primary-btn">
+              <span id="start-session-label">Start Focus Session</span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Confirmation State: Focus session active -->
+      <section id="step-complete" class="step-panel" aria-labelledby="armed-heading" hidden>
+        <div class="confirm-icon-wrap" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </div>
+
+        <div class="welcome-header">
+          <h1 id="armed-heading" class="headline headline--step2">Your browser is armed</h1>
+          <p class="question-subtitle">
+            Deep Work is active and Focus Guardian is keeping your browsing aligned with this mission.
+          </p>
+        </div>
+
+        <div class="summary-surface">
+          <div class="summary-row">
+            <span class="summary-label">Goal</span>
+            <p class="summary-goal" id="summary-goal-text"></p>
+          </div>
+          <div class="summary-meta-row">
+            <span id="summary-duration-text">45 min</span>
+            <span aria-hidden="true">&middot;</span>
+            <span id="summary-strict-text">Standard protection</span>
+          </div>
+        </div>
+
+        <div class="confirm-actions">
+          <button type="button" id="close-tab-btn" class="primary-btn">
+            <span>Close this tab</span>
+          </button>
+          <button type="button" id="edit-commitment-btn" class="secondary-btn">
+            Edit commitment
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="welcome.js" defer></script>
+</body>
+
 </html>

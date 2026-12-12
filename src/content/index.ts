@@ -295,10 +295,27 @@ function extractPageContext() {
   return { url, domain, title, headings, snippet };
 }
 
+function cleanupAllInjectedUi() {
+  setGrayscaleLayer(false);
+  clearAskEveryTimeExpiry();
+  clearManualOverlaysIfMounted();
+  clearAIBlockOverlay();
+  hideTransientCards();
+  removeOverlayById('focus-goal-prompt-overlay');
+  removeOverlayById('focus-ask-everytime-overlay');
+}
+
 function scheduleGuardianEvaluation(delayMs: number = 250, forceRecheck: boolean = false) {
   if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
   const href = window.location.href;
   if (!isEligibleWebUrl(href)) {
+    if (guardianEvalTimer) {
+      clearTimeout(guardianEvalTimer);
+      guardianEvalTimer = null;
+    }
+    hideTransientCards();
+    removeOverlayById('focus-goal-prompt-overlay');
+    clearAIBlockOverlay();
     return;
   }
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
@@ -383,8 +400,9 @@ export async function checkBlocking() {
   const currentUrl = window.location.href;
   const domain = getDomain();
 
-  // Skip browser internal schemes
-  if (currentUrl.startsWith('chrome://') || currentUrl.startsWith('chrome-extension://') || currentUrl.startsWith('about:')) {
+  // Skip internal schemes and sensitive auth/payment/bank/gov/vault URLs
+  if (!isEligibleWebUrl(currentUrl)) {
+    cleanupAllInjectedUi();
     return;
   }
 
@@ -696,6 +714,7 @@ if (IS_EXTENSION) {
         void checkBlocking();
       }
     } else if (message.type === 'PRE_BLOCK_WARNING' && message.domain) {
+      if (!isEligibleWebUrl(window.location.href)) return;
       void ensureOverlayLoaded('manualRules', () => Boolean(getOverlaysBridge().showPreBlockWarningToast)).then(
         (ok) => {
           if (ok) {
@@ -747,6 +766,7 @@ if (IS_EXTENSION) {
         });
       });
     } else if (message.type === 'GUARDIAN_SHOW_BLOCK') {
+      if (!isEligibleWebUrl(window.location.href)) return;
       if (message.targetUrl) {
         const currentKey = normalizeGuardianUrl(window.location.href, getDomain());
         const targetKey = normalizeGuardianUrl(message.targetUrl, getDomainFromUrl(message.targetUrl) || '');
