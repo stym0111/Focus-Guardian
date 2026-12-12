@@ -34,31 +34,6 @@ export function setAppCheckTokenFetcher(fetcher: AppCheckTokenFetcher | null): v
   customTokenFetcher = fetcher;
 }
 
-async function readStoredAppCheckToken(expectedEndpoint?: string): Promise<AppCheckToken | null> {
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    try {
-      const res = await chrome.storage.local.get(APP_CHECK_STORAGE_KEY);
-      const entry = res?.[APP_CHECK_STORAGE_KEY] as
-        | { token?: string; expireTimeMillis?: number; endpoint?: string }
-        | undefined;
-      if (
-        entry?.token &&
-        typeof entry.expireTimeMillis === 'number' &&
-        entry.expireTimeMillis > Date.now() + 30_000 &&
-        (!expectedEndpoint || !entry.endpoint || entry.endpoint === expectedEndpoint)
-      ) {
-        return {
-          token: entry.token,
-          expireTimeMillis: entry.expireTimeMillis,
-        };
-      }
-    } catch {
-      // Ignore storage read errors
-    }
-  }
-  return null;
-}
-
 export async function clearCachedAppCheckToken(): Promise<void> {
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     try {
@@ -115,15 +90,7 @@ async function fetchTokenFromEndpoint(endpoint: string): Promise<AppCheckToken> 
   const expireTimeMillis =
     typeof json.expireTimeMillis === 'number'
       ? json.expireTimeMillis
-      : Date.now() + (typeof json.ttlMillis === 'number' ? json.ttlMillis : 3_600_000);
-
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    chrome.storage.local
-      .set({
-        [APP_CHECK_STORAGE_KEY]: { token: json.token, expireTimeMillis, endpoint },
-      })
-      .catch(() => {});
-  }
+      : Date.now() + (typeof json.ttlMillis === 'number' ? json.ttlMillis : 300_000);
 
   return { token: json.token, expireTimeMillis };
 }
@@ -167,15 +134,13 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
     return null;
   }
 
+  // Clear any legacy cached session token so limited-use App Check tokens are always fetched fresh
+  void clearCachedAppCheckToken();
+
   const provider = new CustomProvider({
     getToken: async (): Promise<AppCheckToken> => {
       if (customTokenFetcher) {
         return customTokenFetcher();
-      }
-
-      const stored = await readStoredAppCheckToken(envConfig.tokenEndpoint);
-      if (stored) {
-        return stored;
       }
 
       if (envConfig.tokenEndpoint) {
@@ -194,9 +159,12 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
   });
 
   try {
+    // Disable background Refresher when using 5-minute limited-use tokens: Firebase's
+    // Refresher schedules `expireTime - 5m`, which evaluates to 0ms for 5m tokens and
+    // triggers an infinite refresh loop. `getLimitedUseToken()` fetches on demand instead.
     cachedAppCheck = initializeAppCheck(app, {
       provider,
-      isTokenAutoRefreshEnabled: true,
+      isTokenAutoRefreshEnabled: false,
     });
     lastInitError = undefined;
     console.info(

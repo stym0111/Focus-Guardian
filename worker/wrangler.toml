@@ -19,8 +19,11 @@ ALLOW_LOCALHOST = "false"
 # Keep "false" if guest/pre-login Focus Guardian sessions also need cloud AI fallback.
 REQUIRE_FIREBASE_AUTH = "false"
 
-# Minted App Check token lifetime in seconds (Firebase allows 1800..604800; 3600 = 1 hour)
+# Minted App Check token lifetime in seconds (used when APPCHECK_LIMITED_USE="false")
 APPCHECK_TTL_SECONDS = "3600"
+
+# Issue single-use limited-use tokens for Firebase AI Logic Replay Protection
+APPCHECK_LIMITED_USE = "true"
 
 # REQUIRED SECRETS (set via `npx wrangler secret put <NAME>`, NEVER commit here):
 # FIREBASE_CLIENT_EMAIL  -> `client_email` from your Firebase Service Account JSON

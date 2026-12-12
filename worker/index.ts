@@ -7,6 +7,7 @@ export interface Env {
   ALLOW_LOCALHOST?: string;
   REQUIRE_FIREBASE_AUTH?: string;
   APPCHECK_TTL_SECONDS?: string;
+  APPCHECK_LIMITED_USE?: string;
 }
 
 interface JwkWithKid extends JsonWebKey {
@@ -31,8 +32,8 @@ let cachedAuthJwks: { keys: JwkWithKid[]; expiresAtMs: number } | null = null;
 
 const rateLimitBuckets = new Map<string, { count: number; resetAtMs: number }>();
 const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
-const AUTH_RATE_LIMIT_MAX = 30;
-const GUEST_RATE_LIMIT_MAX = 12;
+const AUTH_RATE_LIMIT_MAX = 120;
+const GUEST_RATE_LIMIT_MAX = 60;
 
 function base64UrlEncodeBytes(bytes: Uint8Array): string {
   let binary = '';
@@ -214,6 +215,7 @@ async function mintFirebaseAppCheckToken(env: Env): Promise<{
   const signingKey = await getServiceAccountSigningKey(privateKey);
   const accessToken = await getGoogleAccessToken(clientEmail, signingKey);
 
+  const limitedUse = env.APPCHECK_LIMITED_USE !== 'false';
   const ttlSeconds = parseTtlSeconds(env.APPCHECK_TTL_SECONDS);
   const iat = Math.floor(Date.now() / 1000);
   const customToken = await signRs256Jwt(
@@ -224,7 +226,7 @@ async function mintFirebaseAppCheckToken(env: Env): Promise<{
       aud: APPCHECK_CUSTOM_TOKEN_AUDIENCE,
       iat,
       exp: iat + 300,
-      ttl: `${ttlSeconds}s`,
+      ...(limitedUse ? {} : { ttl: `${ttlSeconds}s` }),
     },
     signingKey
   );
@@ -239,7 +241,10 @@ async function mintFirebaseAppCheckToken(env: Env): Promise<{
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({ customToken }),
+    body: JSON.stringify({
+      customToken,
+      ...(limitedUse ? { limitedUse: true } : {}),
+    }),
   });
 
   if (!exchangeResp.ok) {
@@ -252,7 +257,7 @@ async function mintFirebaseAppCheckToken(env: Env): Promise<{
     throw new Error('Firebase App Check response missing token.');
   }
 
-  const ttlMillis = parseDurationMillis(exchangeData.ttl, ttlSeconds);
+  const ttlMillis = parseDurationMillis(exchangeData.ttl, limitedUse ? 300 : ttlSeconds);
   return {
     token: exchangeData.token,
     expireTimeMillis: Date.now() + ttlMillis,

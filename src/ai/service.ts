@@ -110,7 +110,7 @@ function getOrCreateAIClient(backendKind: AIBackendKind): AI {
       ? new VertexAIBackend(location)
       : new GoogleAIBackend();
 
-  const client = getAI(app, { backend });
+  const client = getAI(app, { backend, useLimitedUseAppCheckTokens: true });
   aiClients.set(cacheKey, client);
   return client;
 }

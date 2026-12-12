@@ -85,21 +85,23 @@ function readEnvVar(key: string): string | undefined {
  */
 export function isExtensionDevBuild(): boolean {
   try {
+    // Vite (`vite.config.ts`) and esbuild (`build-content.js`) statically replace
+    // `process.env.EXTENSION_DEV` with a boolean literal at bundle time, whereas
+    // `typeof process` is `"undefined"` in browser/Service Worker bundles.
+    const raw: unknown = process.env.EXTENSION_DEV;
+    if (typeof raw === 'boolean') return raw;
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {
+    // Ignore when process is undefined outside Vite/esbuild (e.g., raw browser context)
+  }
+  try {
     const metaEnv = (typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined) || {};
     if (metaEnv.PROD === true) {
       return false;
     }
     if (metaEnv.DEV === true) {
       return true;
-    }
-  } catch {
-    // Ignore
-  }
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      const raw = String(process.env.EXTENSION_DEV ?? '');
-      if (raw === 'true') return true;
-      if (raw === 'false') return false;
     }
   } catch {
     // Ignore
