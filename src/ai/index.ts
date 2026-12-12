@@ -1,5 +1,6 @@
 export { aiService, mapInferencePreference } from './service';
 export {
+  clearCachedAppCheckToken,
   ensureAppCheckInitialized,
   getAppCheckStatus,
   probeAppCheckToken,

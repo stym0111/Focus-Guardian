@@ -540,6 +540,7 @@ export async function startGuardianChatTurnInBackground(
       return;
     }
 
+    console.error('[GuardianChatRunner] AI turn failed:', err);
     const friendly = formatFriendlyAIError(err);
     await updateStoredThread(threadId, null, (t) => ({
       ...t,

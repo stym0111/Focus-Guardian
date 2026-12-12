@@ -462,6 +462,7 @@ export default {
     if (request.method === 'POST' && url.pathname === '/appcheck-token') {
       // 1. Verify Origin matches our pinned Chrome Extension ID (or localhost if enabled)
       if (!origin || !allowedOrigins.has(origin)) {
+        console.warn('[appcheck-worker] 403 Forbidden origin:', origin || '(missing)');
         return jsonResponse(
           { error: 'Forbidden: request origin is not an authorized Focus Guardian extension.' },
           403,
@@ -483,6 +484,7 @@ export default {
           );
           verifiedUid = authResult.uid;
         } catch (err: any) {
+          console.warn('[appcheck-worker] 401 Invalid Firebase ID token:', err?.message || err);
           return jsonResponse(
             { error: `Unauthorized: ${err?.message || 'Invalid Firebase ID token'}` },
             401,
@@ -490,6 +492,7 @@ export default {
           );
         }
       } else if (requireAuth) {
+        console.warn('[appcheck-worker] 401 Missing Firebase ID token (REQUIRE_FIREBASE_AUTH=true)');
         return jsonResponse(
           { error: 'Unauthorized: sign in with Google before requesting an App Check token.' },
           401,
@@ -508,6 +511,7 @@ export default {
         : checkRateLimit(`ip:${clientIp}`, GUEST_RATE_LIMIT_MAX);
 
       if (!rateResult.allowed) {
+        console.warn('[appcheck-worker] 429 Rate limit exceeded:', verifiedUid ? 'uid' : 'ip');
         return jsonResponse(
           { error: 'Rate limit exceeded for App Check token requests.' },
           429,
@@ -518,6 +522,11 @@ export default {
       // 4. Mint and return a Firebase App Check token via exchangeCustomToken
       try {
         const minted = await mintFirebaseAppCheckToken(env);
+        console.log(
+          `[appcheck-worker] 200 Minted App Check token (authVerified=${Boolean(
+            verifiedUid
+          )}, ttlMillis=${minted.ttlMillis})`
+        );
         return jsonResponse(
           {
             token: minted.token,
@@ -529,7 +538,7 @@ export default {
           corsHeaders
         );
       } catch (err: any) {
-        console.error('[appcheck-worker] Token minting error:', err?.message || err);
+        console.error('[appcheck-worker] 502 Token minting error:', err?.message || err);
         return jsonResponse(
           { error: 'Failed to mint Firebase App Check token.' },
           502,

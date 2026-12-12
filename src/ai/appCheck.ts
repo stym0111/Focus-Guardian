@@ -59,6 +59,16 @@ async function readStoredAppCheckToken(expectedEndpoint?: string): Promise<AppCh
   return null;
 }
 
+export async function clearCachedAppCheckToken(): Promise<void> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    try {
+      await chrome.storage.local.remove(APP_CHECK_STORAGE_KEY);
+    } catch {
+      // Ignore storage remove errors
+    }
+  }
+}
+
 async function getOptionalFirebaseIdToken(): Promise<string | null> {
   try {
     const { auth } = await import('../firebase');
@@ -169,7 +179,14 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
       }
 
       if (envConfig.tokenEndpoint) {
-        return fetchTokenFromEndpoint(envConfig.tokenEndpoint);
+        try {
+          const minted = await fetchTokenFromEndpoint(envConfig.tokenEndpoint);
+          console.info('[AI:AppCheck] Fetched fresh App Check token from endpoint.');
+          return minted;
+        } catch (err: any) {
+          console.error('[AI:AppCheck] Failed to fetch App Check token:', err?.message || err);
+          throw err;
+        }
       }
 
       throw new Error('App Check token provider is not configured for this extension build.');
@@ -182,6 +199,11 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
       isTokenAutoRefreshEnabled: true,
     });
     lastInitError = undefined;
+    console.info(
+      `[AI:AppCheck] Initialized CustomProvider (debugMode=${debugModeActive}, endpointConfigured=${Boolean(
+        envConfig.tokenEndpoint
+      )}).`
+    );
     return cachedAppCheck;
   } catch (err: any) {
     // Handle re-initialization gracefully in HMR/multi-bundle scenarios

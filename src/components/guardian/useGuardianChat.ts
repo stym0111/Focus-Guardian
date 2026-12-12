@@ -861,6 +861,7 @@ export function useGuardianChat() {
         );
       } catch (err) {
         if (controller.signal.aborted) return;
+        console.error('[GuardianChat] AI turn failed:', err);
         const friendly = formatFriendlyAIError(err);
         setThreads((prev) =>
           prev.map((thread) =>

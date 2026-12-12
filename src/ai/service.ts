@@ -12,7 +12,11 @@ import {
   type UsageMetadata,
 } from 'firebase/ai';
 import { app } from '../firebase';
-import { ensureAppCheckInitialized, getAppCheckStatus } from './appCheck';
+import {
+  clearCachedAppCheckToken,
+  ensureAppCheckInitialized,
+  getAppCheckStatus,
+} from './appCheck';
 import {
   computeAdaptiveOnDeviceTimeoutMs,
   getAIRoleConfig,
@@ -313,6 +317,7 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
     return new AIServiceError('TIMEOUT', message, { role, cause: err });
   }
   if (lower.includes('app check') || lower.includes('appcheck')) {
+    void clearCachedAppCheckToken();
     return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err });
   }
   if (lower.includes('network') || lower.includes('failed to fetch') || lower.includes('offline')) {
@@ -576,7 +581,12 @@ export const aiService = {
             response = await runWithMode('only_in_cloud');
           } catch (fallbackErr) {
             if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-            throw normalizeError(fallbackErr, request.role);
+            const normalizedFallback = normalizeError(fallbackErr, request.role);
+            console.error(
+              `[AI] Cloud fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
+              normalizedFallback.message
+            );
+            throw normalizedFallback;
           }
         } else {
           throw primaryNormalized;
@@ -603,7 +613,12 @@ export const aiService = {
             response = await runWithMode('only_in_cloud');
           } catch (fallbackErr) {
             if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-            throw normalizeError(fallbackErr, request.role);
+            const normalizedFallback = normalizeError(fallbackErr, request.role);
+            console.error(
+              `[AI] Cloud fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
+              normalizedFallback.message
+            );
+            throw normalizedFallback;
           }
         } else if (resolved.inferenceMode === 'prefer_in_cloud') {
           const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
@@ -848,7 +863,12 @@ export const aiService = {
             accumulated = res.accumulated;
           } catch (fallbackErr) {
             if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-            throw normalizeError(fallbackErr, request.role);
+            const normalizedFallback = normalizeError(fallbackErr, request.role);
+            console.error(
+              `[AI] Cloud stream fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
+              normalizedFallback.message
+            );
+            throw normalizedFallback;
           }
         } else {
           throw primaryNormalized;
@@ -880,7 +900,12 @@ export const aiService = {
             accumulated = res.accumulated;
           } catch (fallbackErr) {
             if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-            throw normalizeError(fallbackErr, request.role);
+            const normalizedFallback = normalizeError(fallbackErr, request.role);
+            console.error(
+              `[AI] Cloud stream fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
+              normalizedFallback.message
+            );
+            throw normalizedFallback;
           }
         } else if (resolved.inferenceMode === 'prefer_in_cloud' && !accumulated) {
           const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);
