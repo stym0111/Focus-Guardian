@@ -4,6 +4,7 @@ import {
   getSupportedCloudModels,
   isSupportedCloudModel,
   normalizeCloudModel,
+  normalizeInferencePreference,
 } from '../../config';
 import type { GuardianToolEnv, GuardianToolSpec } from '../types';
 
@@ -89,9 +90,10 @@ const SETTING_EXPLANATIONS: Record<string, { label: string; description: string;
     values: 'boolean (true / false)',
   },
   aiInferenceMode: {
-    label: 'Hybrid AI Inference Preference',
-    description: 'Controls whether on-device Gemini Nano or cloud Gemini is preferred.',
-    values: 'prefer_on_device | prefer_in_cloud | only_on_device | only_in_cloud',
+    label: 'AI Model Preference',
+    description:
+      'Controls whether AI runs on your device first (with cloud backup), in the cloud first (with on-device backup), or strictly on-device.',
+    values: 'prefer_on_device | prefer_in_cloud | only_on_device',
   },
   aiCloudModel: {
     label: 'Cloud Gemini Model',
@@ -109,7 +111,6 @@ const VALID_INFERENCE_MODES = new Set([
   'prefer_on_device',
   'prefer_in_cloud',
   'only_on_device',
-  'only_in_cloud',
 ]);
 const VALID_THEMES = new Set(['light', 'dark', 'system']);
 
@@ -132,7 +133,7 @@ function buildPublicSettingsView(st: Settings | null) {
     autoStartBreaks: Boolean(st?.autoStartBreaks),
     autoStartFocus: Boolean(st?.autoStartFocus),
     isBlockAllExceptEnabled: Boolean(st?.isBlockAllExceptEnabled),
-    aiInferenceMode: st?.aiInferenceMode || 'prefer_on_device',
+    aiInferenceMode: normalizeInferencePreference(st?.aiInferenceMode),
     aiCloudModel: normalizeCloudModel(st?.aiCloudModel),
   };
 }
@@ -246,7 +247,7 @@ export const settingsTools: GuardianToolSpec[] = [
           sleepHour: Schema.integer({ description: 'Active window end hour (0-23)' }),
           theme: Schema.string({ description: 'One of: light, dark, system' }),
           aiInferenceMode: Schema.string({
-            description: 'One of: prefer_on_device, prefer_in_cloud, only_on_device, only_in_cloud',
+            description: 'One of: prefer_on_device, prefer_in_cloud, only_on_device',
           }),
           aiCloudModel: Schema.string({
             description: 'One of: gemini-3.5-flash-lite, gemini-3.8-flash, gemini-4-hydrogen',
@@ -329,7 +330,7 @@ export const settingsTools: GuardianToolSpec[] = [
           !VALID_INFERENCE_MODES.has(raw.aiInferenceMode)
         ) {
           errors.push(
-            'aiInferenceMode must be prefer_on_device, prefer_in_cloud, only_on_device, or only_in_cloud'
+            'aiInferenceMode must be prefer_on_device, prefer_in_cloud, or only_on_device'
           );
         } else {
           patches.aiInferenceMode = raw.aiInferenceMode as Settings['aiInferenceMode'];

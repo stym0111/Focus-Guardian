@@ -48,6 +48,7 @@ import {
   checkOnDeviceAvailability,
   getSupportedCloudModels,
   normalizeCloudModel,
+  normalizeInferencePreference,
   subscribeRemoteModelConfig,
   type CloudModelMetadata,
   type OnDeviceStatus,
@@ -141,6 +142,7 @@ export const SettingsPage: React.FC = () => {
     isBlockAllExceptEnabled,
     focusAllowedSites = [],
     user,
+    isAuthReady,
     userProfile,
     setUserProfile,
     isAuthLoading,
@@ -436,7 +438,7 @@ export const SettingsPage: React.FC = () => {
       {
         id: 'guardian-ai',
         label: 'Guardian AI',
-        description: 'Stay in Control chaining, on-device Gemini Nano, and cloud Gemini fallback.',
+        description: 'Stay in Control chaining, on-device Gemini Nano, and cloud Gemini settings.',
         icon: <Sparkles size={16} />,
       },
       {
@@ -513,13 +515,13 @@ export const SettingsPage: React.FC = () => {
       {
         id: 'ai-inference-mode',
         category: 'guardian-ai',
-        title: 'Hybrid AI Inference Preference',
+        title: 'AI Model Preference',
         description:
           onDeviceStatus === 'available'
-            ? 'Choose between on-device Gemini Nano (fast, private, zero cloud latency) and cloud Gemini via Firebase AI Logic. Local Gemini Nano is ready on this browser.'
+            ? 'Choose whether AI runs on your device first (private, works offline) or in the cloud. On-device Gemini Nano is ready on this browser.'
             : onDeviceStatus === 'downloadable'
-              ? 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano can be downloaded in Chrome.'
-              : 'Choose between on-device Gemini Nano and cloud Gemini via Firebase AI Logic. Local Gemini Nano is unavailable on this browser, so cloud fallback will be used when allowed.',
+              ? 'Choose whether AI runs on your device or in the cloud. On-device Gemini Nano can be downloaded in Chrome.'
+              : 'Choose whether AI runs on your device or in the cloud. On-device Gemini Nano is unavailable on this browser, so Cloud Gemini will be used when signed in.',
         keywords: [
           'ai',
           'gemini',
@@ -533,22 +535,23 @@ export const SettingsPage: React.FC = () => {
           'model',
           'prompt api',
         ],
-        render: () => (
+        render: () => {
+          const currentInferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
+          return (
           <div className="flex flex-col items-end gap-1.5 min-w-[230px]">
             <div className="relative w-full">
               <select
-                aria-label="Hybrid AI Inference Preference"
-                value={settings?.aiInferenceMode || 'prefer_on_device'}
+                aria-label="AI Model Preference"
+                value={currentInferenceMode}
                 onChange={(e) => {
                   updateSettings({ aiInferenceMode: e.target.value as any });
                   flashSaved();
                 }}
                 className="w-full appearance-none rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3.5 py-2 pr-9 text-xs font-semibold text-slate-900 dark:text-zinc-100 outline-none focus:border-emerald-500 transition-colors cursor-pointer"
               >
-                <option value="prefer_on_device">Prefer On-Device (Nano + Cloud)</option>
-                <option value="prefer_in_cloud">Prefer Cloud (Cloud + Nano)</option>
-                <option value="only_on_device">On-Device Only (Gemini Nano)</option>
-                <option value="only_in_cloud">Cloud Only (Firebase AI Logic)</option>
+                <option value="prefer_on_device">On-Device First (Cloud fallback)</option>
+                <option value="prefer_in_cloud">Cloud First (On-Device fallback)</option>
+                <option value="only_on_device">On-Device Only (Private, no cloud)</option>
               </select>
               <ChevronDown
                 size={14}
@@ -603,7 +606,7 @@ export const SettingsPage: React.FC = () => {
                 )}
               </div>
             )}
-            {!user && (settings?.aiInferenceMode || 'prefer_on_device') !== 'only_on_device' && (
+            {isAuthReady && !user && currentInferenceMode !== 'only_on_device' && (
               <button
                 type="button"
                 disabled={!FIREBASE_ENABLED || isAuthLoading}
@@ -631,6 +634,10 @@ export const SettingsPage: React.FC = () => {
             )}
             {aiHealth &&
               (aiHealth.status === 'fail_open' || aiHealth.status === 'fallback') &&
+              !(
+                aiHealth.errorCode === 'AUTH_REQUIRED' &&
+                (!isAuthReady || Boolean(user) || currentInferenceMode === 'only_on_device')
+              ) &&
               Date.now() - aiHealth.updatedAt < 15 * 60_000 && (
                 <span
                   className="text-[11px] font-medium text-amber-600 dark:text-amber-400 text-right"
@@ -646,7 +653,8 @@ export const SettingsPage: React.FC = () => {
                 </span>
               )}
           </div>
-        ),
+          );
+        },
       },
       {
         id: 'ai-cloud-model',
@@ -1483,12 +1491,18 @@ export const SettingsPage: React.FC = () => {
         id: 'google-account',
         category: 'account',
         title: 'Connected Account',
-        description: user
-          ? `Signed in as ${user.displayName || user.email || 'Focus User'}${user.email ? ` · ${user.email}` : ''}`
-          : 'Sign in with Google to sync your profile and connect with friends.',
+        description: !isAuthReady
+          ? 'Checking Google account status...'
+          : user
+            ? `Signed in as ${user.displayName || user.email || 'Focus User'}${user.email ? ` · ${user.email}` : ''}`
+            : 'Sign in with Google to sync your profile and connect with friends.',
         keywords: ['account', 'google', 'sign in', 'sign out', 'login', 'logout', 'profile', 'auth'],
         render: () =>
-          user ? (
+          !isAuthReady ? (
+            <span className="text-xs font-medium text-slate-400 dark:text-zinc-500">
+              Checking...
+            </span>
+          ) : user ? (
             <button
               type="button"
               onClick={async () => {
@@ -1686,6 +1700,7 @@ export const SettingsPage: React.FC = () => {
       voices,
       voiceVolume,
       user,
+      isAuthReady,
       userProfile,
       isAuthLoading,
       isSharingLoading,

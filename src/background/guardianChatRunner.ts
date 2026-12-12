@@ -10,7 +10,7 @@ import {
   savePersistedThreads,
   type GuardianToolEnv,
 } from '../ai/guardian';
-import { formatFriendlyAIError } from '../ai';
+import { formatFriendlyAIError, normalizeInferencePreference } from '../ai';
 import {
   applyGuardianOverrideInBackground,
   deactivateGuardianSessionState,
@@ -414,7 +414,7 @@ export async function startGuardianChatTurnInBackground(
       mode,
       attachment,
       env,
-      inferenceMode: settings?.aiInferenceMode,
+      inferenceMode: normalizeInferencePreference(settings?.aiInferenceMode),
       cloudModel: settings?.aiCloudModel,
       signal: controller.signal,
       onToolStatus: (statusText) => {

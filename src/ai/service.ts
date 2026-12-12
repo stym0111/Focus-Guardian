@@ -11,7 +11,7 @@ import {
   type Part,
   type UsageMetadata,
 } from 'firebase/ai';
-import { app } from '../firebase';
+import { app, auth } from '../firebase';
 import {
   ensureAppCheckInitialized,
   getAppCheckStatus,
@@ -22,6 +22,7 @@ import {
   getConfiguredBackend,
   getConfiguredVertexLocation,
   normalizeCloudModel,
+  normalizeInferencePreference,
   resolveOnDeviceOutputLanguage,
 } from './config';
 import {
@@ -138,14 +139,26 @@ function getOrCreateAIClient(backendKind: AIBackendKind): AI {
   return client;
 }
 
+async function ensureFirebaseSignedIn(role: AIRoleName): Promise<void> {
+  if (!auth) return;
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  if (!auth.currentUser) {
+    throw new AIServiceError(
+      'AUTH_REQUIRED',
+      'Sign in with Google to use Cloud Gemini AI.',
+      { role }
+    );
+  }
+}
+
 export function mapInferencePreference(
   pref: AIInferencePreference = 'prefer_on_device'
 ): InferenceMode {
-  switch (pref) {
+  switch (normalizeInferencePreference(pref)) {
     case 'only_on_device':
       return InferenceMode.ONLY_ON_DEVICE;
-    case 'only_in_cloud':
-      return InferenceMode.ONLY_IN_CLOUD;
     case 'prefer_in_cloud':
       return InferenceMode.PREFER_IN_CLOUD;
     case 'prefer_on_device':
@@ -185,7 +198,7 @@ function buildModelCacheKey(parts: unknown[]): string {
 
 function getOrCreateGenerativeModel(params: {
   backend: AIBackendKind;
-  inferenceMode: AIInferencePreference;
+  sdkMode: InferenceMode;
   cloudModel: AICloudModel;
   role: string;
   systemInstruction?: string;
@@ -197,7 +210,7 @@ function getOrCreateGenerativeModel(params: {
 }): GenerativeModel {
   const {
     backend,
-    inferenceMode,
+    sdkMode,
     cloudModel,
     role,
     systemInstruction,
@@ -210,7 +223,7 @@ function getOrCreateGenerativeModel(params: {
 
   const key = buildModelCacheKey([
     backend,
-    inferenceMode,
+    sdkMode,
     cloudModel,
     role,
     systemInstruction || '',
@@ -225,7 +238,6 @@ function getOrCreateGenerativeModel(params: {
   if (cached) return cached;
 
   const ai = getOrCreateAIClient(backend);
-  const sdkMode = mapInferencePreference(inferenceMode);
   const expectedLangOpts = buildLanguageModelExpectedOptions(outputLanguage);
 
   const model = getGenerativeModel(ai, {
@@ -459,7 +471,9 @@ async function runWithAbortableTimeout<T>(
 
 function resolveRequestParams(request: AIGenerateRequest) {
   const roleCfg = getAIRoleConfig(request.role);
-  const inferenceMode = request.inferenceMode || roleCfg.defaultInferenceMode;
+  const inferenceMode = normalizeInferencePreference(
+    request.inferenceMode || roleCfg.defaultInferenceMode
+  );
   const cloudModel = normalizeCloudModel(request.cloudModel || roleCfg.defaultCloudModel);
   const backend = request.backend || getConfiguredBackend();
   const systemInstruction = request.systemInstruction ?? roleCfg.defaultSystemInstruction;
@@ -560,11 +574,13 @@ export const aiService = {
       return null;
     };
 
-    const runWithMode = async (mode: AIInferencePreference) => {
+    const runCloudOnly = async () => {
+      throwIfAborted(request.signal);
+      await ensureFirebaseSignedIn(request.role);
       throwIfAborted(request.signal);
       const model = getOrCreateGenerativeModel({
         backend: resolved.backend,
-        inferenceMode: mode,
+        sdkMode: InferenceMode.ONLY_IN_CLOUD,
         cloudModel: resolved.cloudModel,
         role: request.role,
         systemInstruction: resolved.systemInstruction,
@@ -602,7 +618,7 @@ export const aiService = {
         ? 'Native tool calling routed to cloud'
         : 'On-device inference temporarily bypassed after repeated failures';
       try {
-        response = await runWithMode('only_in_cloud');
+        response = await runCloudOnly();
       } catch (err) {
         if (isAbortError(err) && request.signal?.aborted) throw err;
         throw normalizeError(err, request.role);
@@ -626,7 +642,7 @@ export const aiService = {
           ? 'Native tool calling routed to cloud'
           : 'On-device model API unavailable; routed to cloud';
         try {
-          response = await runWithMode('only_in_cloud');
+          response = await runCloudOnly();
         } catch (err) {
           if (isAbortError(err) && request.signal?.aborted) throw err;
           throw normalizeError(err, request.role);
@@ -643,7 +659,7 @@ export const aiService = {
               fallbackUsed = true;
               fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
               try {
-                response = await runWithMode('only_in_cloud');
+                response = await runCloudOnly();
               } catch (fallbackErr) {
                 if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
                 throw normalizeError(fallbackErr, request.role);
@@ -668,7 +684,7 @@ export const aiService = {
               fallbackReason
             );
             try {
-              response = await runWithMode('only_in_cloud');
+              response = await runCloudOnly();
             } catch (fallbackErr) {
               if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
               const normalizedFallback = normalizeError(fallbackErr, request.role);
@@ -685,7 +701,7 @@ export const aiService = {
       }
     } else {
       try {
-        response = await runWithMode('only_in_cloud');
+        response = await runCloudOnly();
       } catch (primaryErr) {
         if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
         const primaryNormalized = normalizeError(primaryErr, request.role);
@@ -804,11 +820,13 @@ export const aiService = {
       return null;
     };
 
-    const runStreamWithMode = async (mode: AIInferencePreference) => {
+    const runStreamCloudOnly = async () => {
+      throwIfAborted(request.signal);
+      await ensureFirebaseSignedIn(request.role);
       throwIfAborted(request.signal);
       const model = getOrCreateGenerativeModel({
         backend: resolved.backend,
-        inferenceMode: mode,
+        sdkMode: InferenceMode.ONLY_IN_CLOUD,
         cloudModel: resolved.cloudModel,
         role: request.role,
         systemInstruction: resolved.systemInstruction,
@@ -905,7 +923,7 @@ export const aiService = {
         : 'On-device inference temporarily bypassed after repeated failures';
       callbacks?.onFallback?.(fallbackReason, 'in_cloud');
       try {
-        const res = await runStreamWithMode('only_in_cloud');
+        const res = await runStreamCloudOnly();
         aggregated = res.aggregated;
         accumulated = res.accumulated;
       } catch (err) {
@@ -932,7 +950,7 @@ export const aiService = {
           : 'On-device model API unavailable; routed to cloud';
         callbacks?.onFallback?.(fallbackReason, 'in_cloud');
         try {
-          const res = await runStreamWithMode('only_in_cloud');
+          const res = await runStreamCloudOnly();
           aggregated = res.aggregated;
           accumulated = res.accumulated;
         } catch (err) {
@@ -953,7 +971,7 @@ export const aiService = {
             fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
             callbacks?.onFallback?.(fallbackReason, 'in_cloud');
             try {
-              const res = await runStreamWithMode('only_in_cloud');
+              const res = await runStreamCloudOnly();
               aggregated = res.aggregated;
               accumulated = res.accumulated;
             } catch (fallbackErr) {
@@ -981,7 +999,7 @@ export const aiService = {
               fallbackReason
             );
             try {
-              const res = await runStreamWithMode('only_in_cloud');
+              const res = await runStreamCloudOnly();
               aggregated = res.aggregated;
               accumulated = res.accumulated;
             } catch (fallbackErr) {
@@ -1000,7 +1018,7 @@ export const aiService = {
       }
     } else {
       try {
-        const res = await runStreamWithMode('only_in_cloud');
+        const res = await runStreamCloudOnly();
         aggregated = res.aggregated;
         accumulated = res.accumulated;
       } catch (primaryErr) {
@@ -1111,6 +1129,14 @@ export const aiService = {
     });
   },
 
+  isRoleCoolingDown(role: AIRoleName): boolean {
+    return isOnDeviceCoolingDown(role);
+  },
+
+  clearOnDeviceCooldowns(): void {
+    onDeviceFailureByRole.clear();
+  },
+
   clearModelCache(): void {
     modelCache.clear();
     clearOnDeviceSessionCache();
@@ -1165,7 +1191,7 @@ export function formatFriendlyAIError(err: unknown): {
     if (err.code === 'UNAVAILABLE') {
       return {
         content:
-          'AI inference is currently unavailable. Check your hybrid AI settings or connection and try again.',
+          'AI model is currently unavailable. Check your AI model preference or connection and try again.',
         errorCode: err.code,
       };
     }

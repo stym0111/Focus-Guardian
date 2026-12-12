@@ -33,7 +33,7 @@ export function setAppCheckTokenFetcher(fetcher: AppCheckTokenFetcher | null): v
   customTokenFetcher = fetcher;
 }
 
-async function getOptionalFirebaseIdToken(): Promise<string | null> {
+async function getFirebaseIdTokenIfSignedIn(): Promise<string | null> {
   try {
     const { auth } = await import('../firebase');
     if (auth && typeof auth.authStateReady === 'function') {
@@ -43,22 +43,20 @@ async function getOptionalFirebaseIdToken(): Promise<string | null> {
       return await auth.currentUser.getIdToken();
     }
   } catch {
-    // Firebase Auth may be unavailable in isolated test contexts; proceed without bearer token
+    // Firebase Auth may be unavailable in isolated test contexts
   }
   return null;
 }
 
 async function fetchTokenFromEndpoint(
   endpoint: string,
-  limitedUse: boolean
+  limitedUse: boolean,
+  idToken: string
 ): Promise<AppCheckToken> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    Authorization: `Bearer ${idToken}`,
   };
-  const idToken = await getOptionalFirebaseIdToken();
-  if (idToken) {
-    headers.Authorization = `Bearer ${idToken}`;
-  }
 
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -143,8 +141,16 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
       }
 
       if (envConfig.tokenEndpoint) {
+        const idToken = await getFirebaseIdTokenIfSignedIn();
+        if (!idToken) {
+          throw new Error('Sign in with Google before requesting an App Check token.');
+        }
         try {
-          const minted = await fetchTokenFromEndpoint(envConfig.tokenEndpoint, isLimitedUse);
+          const minted = await fetchTokenFromEndpoint(
+            envConfig.tokenEndpoint,
+            isLimitedUse,
+            idToken
+          );
           console.info(
             `[AI:AppCheck] Fetched fresh App Check token from endpoint (limitedUse=${isLimitedUse}).`
           );

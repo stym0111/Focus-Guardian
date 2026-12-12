@@ -38,6 +38,7 @@ export {
   isExtensionDevBuild,
   isSupportedCloudModel,
   normalizeCloudModel,
+  normalizeInferencePreference,
   registerAIRole,
   resolveOnDeviceOutputLanguage,
   subscribeRemoteModelConfig,

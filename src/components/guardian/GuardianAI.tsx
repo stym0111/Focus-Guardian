@@ -13,7 +13,7 @@ import { ChatComposer } from './ChatComposer';
 import { ContextAttachment, StarterPrompt } from './types';
 
 export const GuardianAI: React.FC = () => {
-  const { topSites, user, isAuthLoading, setIsAuthLoading } = useAppContext();
+  const { topSites, user, isAuthReady, isAuthLoading, setIsAuthLoading } = useAppContext();
   const {
     threads,
     activeThread,
@@ -191,6 +191,7 @@ export const GuardianAI: React.FC = () => {
 
       {aiHealthNotice &&
         aiHealthNotice.status === 'fail_open' &&
+        !(aiHealthNotice.errorCode === 'AUTH_REQUIRED' && (!isAuthReady || Boolean(user))) &&
         aiHealthNotice.updatedAt > dismissedHealthTs &&
         Date.now() - aiHealthNotice.updatedAt < 15 * 60_000 && (
           <div className="mx-3 mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] text-amber-800 dark:text-amber-200 shrink-0">

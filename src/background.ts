@@ -46,8 +46,10 @@ import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
 import {
   hydrateRemoteModelConfigFromStorage,
   normalizeCloudModel,
+  normalizeInferencePreference,
   subscribeToRemoteModelStorageChanges,
 } from './ai/config';
+import { aiService } from './ai';
 import type { GuardianGoalSession, Settings } from './types';
 
 subscribeToRemoteModelStorageChanges();
@@ -393,6 +395,16 @@ async function getCachedSettings() {
 
 if (typeof chrome !== 'undefined' && chrome.storage) {
   chrome.storage.onChanged.addListener((changes) => {
+    if (changes[STORAGE_KEYS.SETTINGS]) {
+      const oldSettings = changes[STORAGE_KEYS.SETTINGS].oldValue as Partial<Settings> | undefined;
+      const nextSettings = (changes[STORAGE_KEYS.SETTINGS].newValue as Settings | undefined) || null;
+      const prevMode = normalizeInferencePreference(oldSettings?.aiInferenceMode);
+      cachedSettings = nextSettings;
+      const nextMode = normalizeInferencePreference(nextSettings?.aiInferenceMode);
+      if (prevMode !== nextMode) {
+        aiService.clearOnDeviceCooldowns();
+      }
+    }
     if (changes.isFocusModeOn) {
       isFocusModeOn = changes.isFocusModeOn.newValue as boolean;
     }
@@ -2787,7 +2799,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
       getGuardianStorageState()
         .then(({ settings }) =>
           validateFocusGoal(String(message.goal || ''), {
-            inferenceMode: settings?.aiInferenceMode || 'prefer_on_device',
+            inferenceMode: normalizeInferencePreference(settings?.aiInferenceMode),
             cloudModel: normalizeCloudModel(settings?.aiCloudModel),
           })
         )

@@ -10,6 +10,7 @@ import { aiService } from './service';
 import {
   getDefaultCloudModel,
   normalizeCloudModel,
+  normalizeInferencePreference,
   supportsZeroThinkingBudget,
 } from './config';
 import {
@@ -410,7 +411,8 @@ export type AIGenerateFn = (request: AIGenerateRequest) => Promise<AIGenerateRes
 export function prewarmFocusDecisionModel(
   inferenceMode: AIInferencePreference = 'prefer_on_device'
 ): void {
-  if (inferenceMode !== 'prefer_on_device' && inferenceMode !== 'only_on_device') {
+  const normalized = normalizeInferencePreference(inferenceMode);
+  if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
     return;
   }
   void aiService
@@ -432,7 +434,7 @@ export async function evaluateFocusDecision(
     generateFn?: AIGenerateFn;
   }
 ): Promise<FocusDecisionResult> {
-  const inferenceMode = options?.inferenceMode || 'prefer_on_device';
+  const inferenceMode = normalizeInferencePreference(options?.inferenceMode);
   const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const allowMoreInfo = Boolean(options?.allowMoreInfo);
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
@@ -522,7 +524,7 @@ export async function evaluateFocusDecision(
     console.warn('[AI1] Evaluation failed, failing safe to ALLOW:', errMsg);
     return {
       verdict: 0,
-      source: 'in_cloud',
+      source: inferenceMode === 'only_on_device' ? 'on_device' : 'in_cloud',
       rawText: '',
       valid: false,
       needsMoreInfo: false,
@@ -630,7 +632,7 @@ export async function validateFocusGoal(
     return localCheck;
   }
 
-  const inferenceMode = options?.inferenceMode || 'prefer_on_device';
+  const inferenceMode = normalizeInferencePreference(options?.inferenceMode);
   const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
 

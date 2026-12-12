@@ -3,6 +3,7 @@ import { TrackedSite, UsageHistory, UsageRule, FocusHistory, Settings, TimelineS
 import { INITIAL_SITES, IS_EXTENSION } from '../constants';
 import { normalizeRedirectUrl } from '../lib/utils';
 import { cacheTheme } from '../lib/theme';
+import { normalizeInferencePreference } from '../ai/config';
 
 const DB_NAME = 'FocusExtensionDB';
 const DB_VERSION = 16;
@@ -444,10 +445,16 @@ export class DatabaseService {
   }
 
   // --- Settings ---
+  getDefaultSettings(): Settings {
+    return { ...DEFAULT_SETTINGS };
+  }
+
   async getSettings(): Promise<Settings> {
     const db = await this.db;
     const settings = await db.get('settings', 'main');
-    return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
+    const merged = settings ? { ...DEFAULT_SETTINGS, ...settings } : { ...DEFAULT_SETTINGS };
+    merged.aiInferenceMode = normalizeInferencePreference(merged.aiInferenceMode);
+    return merged;
   }
 
   async saveSettings(settings: Settings): Promise<void> {

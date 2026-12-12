@@ -13,7 +13,7 @@ import {
   prewarmFocusDecisionModel,
   type AIGenerateFn,
 } from '../ai/focusDecision';
-import { normalizeCloudModel } from '../ai/config';
+import { normalizeCloudModel, normalizeInferencePreference } from '../ai/config';
 import {
   lookupCachedDecision,
   storeCachedDecision,
@@ -757,7 +757,7 @@ export async function evaluateTabForGuardian(
   const mySeq = nextTabSeq(tabId, urlKey);
 
   try {
-    const inferenceMode = settings?.aiInferenceMode || 'prefer_on_device';
+    const inferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
     const cloudModel = normalizeCloudModel(settings?.aiCloudModel);
     const hasDetailedContext = Boolean(finalHeadings || finalSnippet);
     const normTitleLower = finalTitle.toLowerCase();
@@ -1089,7 +1089,7 @@ export async function startGuardianSessionInBackground(
     }
 
     // Dismiss invite/goal/completion overlays on ALL tabs & evaluate the current/origin tab
-    prewarmFocusDecisionModel(nextSettings?.aiInferenceMode || 'prefer_on_device');
+    prewarmFocusDecisionModel(normalizeInferencePreference(nextSettings?.aiInferenceMode));
     await clearCardOwnership();
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
@@ -1229,7 +1229,7 @@ export async function syncGuardianFromFocusSessionChange(
         });
       }
       broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
-      prewarmFocusDecisionModel(state.settings?.aiInferenceMode || 'prefer_on_device');
+      prewarmFocusDecisionModel(normalizeInferencePreference(state.settings?.aiInferenceMode));
       if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const active = tabs[0];

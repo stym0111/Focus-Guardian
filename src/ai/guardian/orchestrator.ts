@@ -1,10 +1,12 @@
 import type { Content, Part } from 'firebase/ai';
 import type { AIGenerateRequest, AIGenerateResult, AIGenerateStreamCallbacks } from '../types';
 import { aiService } from '../service';
-import { normalizeCloudModel } from '../config';
+import { normalizeCloudModel, normalizeInferencePreference } from '../config';
 import {
+  checkOnDeviceAvailability,
   DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET,
   estimateOnDeviceTokens,
+  hasDirectLanguageModelApi,
 } from '../localModel';
 import type { GuardianActionCard } from '../../components/guardian/types';
 import { guardianToolRegistry } from './toolRegistry';
@@ -295,8 +297,9 @@ export async function runGuardianOrchestratorTurn(
   deps?: { streamFn?: AIStreamFn }
 ): Promise<GuardianOrchestratorTurnOutput> {
   const streamFn: AIStreamFn = deps?.streamFn || ((req, cb) => aiService.generateStream(req, cb));
-  const inferenceMode =
-    input.inferenceMode || input.env.settings?.aiInferenceMode || 'prefer_on_device';
+  const inferenceMode = normalizeInferencePreference(
+    input.inferenceMode || input.env.settings?.aiInferenceMode
+  );
   const cloudModel = normalizeCloudModel(
     input.cloudModel || input.env.settings?.aiCloudModel
   );
@@ -310,50 +313,98 @@ export async function runGuardianOrchestratorTurn(
 
   const selectedTools = guardianToolRegistry.selectToolsForIntents(intents);
   const declarations = selectedTools.map((t) => t.declaration);
+  const hasTools = selectedTools.length > 0;
   const snapshot = createLiveSnapshotFromEnv(input.env, input.mode, input.attachment);
+  const liveContextBlock = buildGuardianContextBlock(snapshot);
 
-  const useLocalTextTools =
-    selectedTools.length > 0 && inferenceMode === 'only_on_device';
-  const useNativeCloudTools =
-    selectedTools.length > 0 && inferenceMode !== 'only_on_device';
-  const effectiveInferenceMode =
-    useNativeCloudTools && inferenceMode === 'prefer_on_device'
-      ? 'only_in_cloud'
-      : inferenceMode;
+  let lastFallbackUsed = false;
+  let lastFallbackReason: string | undefined;
 
-  const systemInstruction = buildGuardianSystemPrompt({
-    intents,
-    selectedTools,
-    includeLocalToolDirectiveSyntax: useLocalTextTools,
-    includeLiveSnapshot: false,
-  });
+  // When tools are needed, choose whether to start on-device ([[TOOL:...]]) or in-cloud (native tools)
+  // so every inference preference (prefer_on_device, prefer_in_cloud, only_on_device) is respected.
+  let toolRoute: 'on_device' | 'in_cloud' | null = null;
+  let allowToolRouteFallback = false;
 
-  const targetsOnDevice =
-    effectiveInferenceMode === 'only_on_device' ||
-    effectiveInferenceMode === 'prefer_on_device';
-  const maxOnDeviceTokenBudget = targetsOnDevice
-    ? Math.max(
-        512,
-        DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET -
-          estimateOnDeviceTokens(systemInstruction) -
-          256
-      )
-    : undefined;
+  if (hasTools) {
+    if (inferenceMode === 'only_on_device') {
+      toolRoute = 'on_device';
+    } else if (inferenceMode === 'prefer_on_device') {
+      const canUseLocal =
+        Boolean(deps?.streamFn) ||
+        (hasDirectLanguageModelApi() &&
+          !aiService.isRoleCoolingDown('guardian-chat') &&
+          (await checkOnDeviceAvailability()) === 'available');
+      if (canUseLocal) {
+        toolRoute = 'on_device';
+        allowToolRouteFallback = true;
+      } else {
+        toolRoute = 'in_cloud';
+        lastFallbackUsed = true;
+        lastFallbackReason = aiService.isRoleCoolingDown('guardian-chat')
+          ? 'On-device inference temporarily bypassed after repeated failures'
+          : 'On-device model unavailable; routed to cloud';
+      }
+    } else {
+      // prefer_in_cloud
+      toolRoute = 'in_cloud';
+      allowToolRouteFallback = Boolean(deps?.streamFn) || hasDirectLanguageModelApi();
+    }
+  }
 
-  const contents = buildConversationContents({
-    history: input.history,
-    rollingSummary: input.rollingSummary,
-    liveContextBlock: buildGuardianContextBlock(snapshot),
-    userMessage: input.userMessage,
-    maxTokenBudget: maxOnDeviceTokenBudget,
-  });
+  const buildTurnSetup = (route: 'on_device' | 'in_cloud' | null) => {
+    const useLocalTextTools = hasTools && route === 'on_device';
+    const useNativeCloudTools = hasTools && route === 'in_cloud';
+    const effectiveInferenceMode =
+      route === 'on_device'
+        ? 'only_on_device'
+        : route === 'in_cloud'
+        ? 'prefer_in_cloud'
+        : inferenceMode;
+
+    const systemInstruction = buildGuardianSystemPrompt({
+      intents,
+      selectedTools,
+      includeLocalToolDirectiveSyntax: useLocalTextTools,
+      includeLiveSnapshot: false,
+    });
+
+    const targetsOnDevice =
+      effectiveInferenceMode === 'only_on_device' ||
+      effectiveInferenceMode === 'prefer_on_device';
+    const maxOnDeviceTokenBudget = targetsOnDevice
+      ? Math.max(
+          512,
+          DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET -
+            estimateOnDeviceTokens(systemInstruction) -
+            256
+        )
+      : undefined;
+
+    const contents = buildConversationContents({
+      history: input.history,
+      rollingSummary: input.rollingSummary,
+      liveContextBlock,
+      userMessage: input.userMessage,
+      maxTokenBudget: maxOnDeviceTokenBudget,
+    });
+
+    return {
+      useLocalTextTools,
+      useNativeCloudTools,
+      effectiveInferenceMode,
+      systemInstruction,
+      contents,
+    };
+  };
+
+  let turnSetup = buildTurnSetup(toolRoute);
+  let { useLocalTextTools, useNativeCloudTools, effectiveInferenceMode, systemInstruction, contents } =
+    turnSetup;
 
   const executedSummaries: string[] = [];
   const seenCalls = new Set<string>();
   let latestVisibleText = '';
   let lastSource: 'on_device' | 'in_cloud' = 'in_cloud';
-  let lastFallbackUsed = false;
-  let lastFallbackReason: string | undefined;
   let pendingActionCard: GuardianActionCard | undefined;
   let appealResolved: 'allowed' | 'blocked' | undefined;
 
@@ -408,14 +459,43 @@ export async function runGuardianOrchestratorTurn(
           appealResolved,
         };
       }
+
+      if (
+        hasTools &&
+        allowToolRouteFallback &&
+        round === 0 &&
+        executedSummaries.length === 0 &&
+        !latestVisibleText
+      ) {
+        const nextRoute = toolRoute === 'on_device' ? 'in_cloud' : 'on_device';
+        const canFallback =
+          nextRoute === 'in_cloud' ||
+          Boolean(deps?.streamFn) ||
+          (hasDirectLanguageModelApi() && (await checkOnDeviceAvailability()) === 'available');
+
+        if (canFallback) {
+          allowToolRouteFallback = false;
+          toolRoute = nextRoute;
+          lastFallbackUsed = true;
+          lastFallbackReason = err instanceof Error ? err.message : String(err);
+          turnSetup = buildTurnSetup(toolRoute);
+          ({
+            useLocalTextTools,
+            useNativeCloudTools,
+            effectiveInferenceMode,
+            systemInstruction,
+            contents,
+          } = turnSetup);
+          round--;
+          continue;
+        }
+      }
+
       throw err;
     }
 
     lastSource = streamResult.source;
-    if (
-      streamResult.fallbackUsed &&
-      streamResult.fallbackReason !== 'Native tool calling routed to cloud'
-    ) {
+    if (streamResult.fallbackUsed) {
       lastFallbackUsed = true;
       lastFallbackReason = streamResult.fallbackReason;
     }

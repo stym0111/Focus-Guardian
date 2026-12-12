@@ -12,6 +12,12 @@ import type {
 } from './types';
 
 export const DEFAULT_INFERENCE_MODE: AIInferencePreference = 'prefer_on_device';
+
+export function normalizeInferencePreference(raw?: string | null): AIInferencePreference {
+  if (raw === 'only_on_device') return 'only_on_device';
+  if (raw === 'prefer_in_cloud' || raw === 'only_in_cloud') return 'prefer_in_cloud';
+  return DEFAULT_INFERENCE_MODE;
+}
 export const DEFAULT_CLOUD_MODEL: AICloudModel = 'gemini-3.5-flash-lite';
 export const DEFAULT_VERTEX_LOCATION = 'us-central1';
 
@@ -440,7 +446,7 @@ export function computeAdaptiveOnDeviceTimeoutMs(
 
   if (role === 'focus-decision') {
     if (!options.isWarm) {
-      return tier === 'fast' ? 3_500 : tier === 'low' ? 6_500 : 4_800;
+      return tier === 'fast' ? 4_500 : tier === 'low' ? 7_500 : 6_000;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
       return clampMs(options.emaLatencyMs * 2.2 + 800, 2_000, 6_000);
@@ -450,7 +456,7 @@ export function computeAdaptiveOnDeviceTimeoutMs(
 
   if (role === 'goal-validation') {
     if (!options.isWarm) {
-      return tier === 'fast' ? 2_200 : tier === 'low' ? 3_500 : 2_800;
+      return tier === 'fast' ? 2_500 : tier === 'low' ? 4_000 : 3_200;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
       return clampMs(options.emaLatencyMs * 2.0 + 600, 1_800, 3_500);
@@ -460,7 +466,7 @@ export function computeAdaptiveOnDeviceTimeoutMs(
 
   if (role === 'guardian-chat') {
     if (!options.isWarm) {
-      return tier === 'fast' ? 4_500 : tier === 'low' ? 8_000 : 6_000;
+      return tier === 'fast' ? 7_000 : tier === 'low' ? 11_000 : 9_000;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
       return clampMs(options.emaLatencyMs * 2.2 + 1_200, 3_500, 9_000);

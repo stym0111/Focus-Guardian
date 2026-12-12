@@ -10,9 +10,8 @@ export type AIVerdictCode = 0 | 1 | 2 | 3;
 
 export type AIInferencePreference =
   | 'prefer_on_device'
-  | 'only_on_device'
   | 'prefer_in_cloud'
-  | 'only_in_cloud';
+  | 'only_on_device';
 
 export type AICloudModel =
   | 'gemini-3.5-flash-lite'

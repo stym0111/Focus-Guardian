@@ -55,13 +55,14 @@ import { isDomainMatch, normalizeDomain, normalizeRedirectUrl, cn, isScheduleAct
 import { applyThemeToDocument, cacheTheme, normalizeThemePreference } from './lib/theme';
 import { hashPassword } from './lib/password';
 import { generatePremiumSignature, verifyPremiumSignature, generateSyncChecksum } from './lib/premiumSecurity';
-import { IS_EXTENSION, STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
+import { IS_EXTENSION, SESSION_STORAGE_KEYS, STORAGE_KEYS, ADULT_DOMAINS, FEATURE_FLAGS } from './constants';
 
 import { cacheMissingIcons } from './services/iconService';
 import {
   aiService,
   checkOnDeviceAvailability,
   hydrateRemoteModelConfigFromStorage,
+  normalizeInferencePreference,
   subscribeToRemoteModelStorageChanges,
   syncAIRemoteConfig,
 } from './ai';
@@ -158,9 +159,14 @@ export default function App() {
   }, []);
 
   const updateSettings = (patches: Partial<Settings>) => {
+    isInternalUpdate.current = false;
+    lastLoadTime.current = Date.now();
+    if (patches.aiInferenceMode !== undefined) {
+      aiService.clearOnDeviceCooldowns();
+    }
     setSettings(prev => {
-      const newSettings = prev ? { ...prev, ...patches } : patches as Settings;
-      dbService.saveSettings(newSettings);
+      const base = prev || dbService.getDefaultSettings();
+      const newSettings = { ...base, ...patches } as Settings;
       return newSettings;
     });
   };
@@ -297,7 +303,8 @@ export default function App() {
   const [incomingInviteData, setIncomingInviteData] = useState<any>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
 
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => (FIREBASE_ENABLED ? auth.currentUser : null));
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(() => !FIREBASE_ENABLED);
   const [userProfile, setUserProfile] = useState<any>(null);
   const IS_EXTENSION_DEV = typeof process !== 'undefined' && process.env.EXTENSION_DEV === 'true';
 
@@ -463,6 +470,7 @@ export default function App() {
   const [isAddSiteOpen, setIsAddSiteOpen] = useState(false);
   const [newSiteDomain, setNewSiteDomain] = useState('');
   const isInternalUpdate = useRef(false);
+  const lastLoadTime = useRef(0);
   
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -498,7 +506,7 @@ export default function App() {
       return;
     }
 
-    const mode = settings?.aiInferenceMode || 'prefer_on_device';
+    const mode = normalizeInferencePreference(settings?.aiInferenceMode);
     const wantsOnDevice = mode === 'prefer_on_device' || mode === 'only_on_device';
     if (!wantsOnDevice) {
       canAutoDownloadNanoRef.current = false;
@@ -711,7 +719,10 @@ export default function App() {
 
    // Handle Auth & Profiling
   useEffect(() => {
-    if (!FIREBASE_ENABLED) return;
+    if (!FIREBASE_ENABLED) {
+      setIsAuthReady(true);
+      return;
+    }
     
     let subUnsubscribe: (() => void) | null = null;
 
@@ -723,7 +734,19 @@ export default function App() {
       }
 
       setUser(u);
+      setIsAuthReady(true);
       if (u) {
+        if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.session) {
+          chrome.storage.session
+            .get([SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH])
+            .then((res) => {
+              const health = res?.[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH] as any;
+              if (health?.errorCode === 'AUTH_REQUIRED') {
+                void chrome.storage.session.remove([SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]);
+              }
+            })
+            .catch(() => {});
+        }
         try {
           await syncUserProfile(u);
           const profile = await getUserProfile(u.uid);
@@ -1093,8 +1116,6 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
-
-  const lastLoadTime = useRef(0);
 
   // Load Data from IndexedDB
   useEffect(() => {
@@ -1739,6 +1760,7 @@ export default function App() {
     setIsInviteModalOpen,
     user,
     setUser,
+    isAuthReady,
     userProfile,
     setUserProfile,
     isPremium,

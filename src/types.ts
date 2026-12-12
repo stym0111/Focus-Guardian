@@ -168,7 +168,7 @@ export interface Settings {
   stayInControl?: boolean;
   grayscaleMode?: boolean;
   askEveryTime?: boolean;
-  aiInferenceMode?: 'prefer_on_device' | 'only_on_device' | 'prefer_in_cloud' | 'only_in_cloud';
+  aiInferenceMode?: 'prefer_on_device' | 'prefer_in_cloud' | 'only_on_device';
   aiCloudModel?: AICloudModel;
 }
 
