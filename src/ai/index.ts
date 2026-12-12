@@ -1,6 +1,5 @@
 export { aiService, formatFriendlyAIError, mapInferencePreference } from './service';
 export {
-  clearCachedAppCheckToken,
   ensureAppCheckInitialized,
   getAppCheckStatus,
   probeAppCheckToken,

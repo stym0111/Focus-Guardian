@@ -488,6 +488,8 @@ export async function startGuardianChatTurnInBackground(
               content: result.text,
               status: 'complete',
               source: result.source,
+              fallbackUsed: result.fallbackUsed,
+              fallbackReason: result.fallbackReason,
               actionCard: result.actionCard,
             }
           : m
@@ -501,6 +503,8 @@ export async function startGuardianChatTurnInBackground(
       status: 'complete',
       content: result.text,
       source: result.source,
+      fallbackUsed: result.fallbackUsed,
+      fallbackReason: result.fallbackReason,
       actionCard: result.actionCard,
       nextRollingSummary: result.nextRollingSummary,
       appealResolved: result.appealResolved,

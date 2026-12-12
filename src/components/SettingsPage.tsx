@@ -40,7 +40,7 @@ import { normalizeThemePreference, type ThemePreference } from '../lib/theme';
 import { dbService } from '../services/db';
 import { getAvailableVoices } from '../lib/speech';
 import { signIn, signOut, updateSharingPreferences, FIREBASE_ENABLED } from '../firebase';
-import { IS_EXTENSION, STORAGE_KEYS } from '../constants';
+import { IS_EXTENSION, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { Modal } from './Modal';
 import { Button } from './ui';
 import {
@@ -166,6 +166,13 @@ export const SettingsPage: React.FC = () => {
   const [supportedCloudModels, setSupportedCloudModels] = useState<CloudModelMetadata[]>(() =>
     getSupportedCloudModels()
   );
+  const [aiHealth, setAiHealth] = useState<{
+    status: 'ok' | 'fail_open' | 'fallback';
+    source?: 'on_device' | 'in_cloud';
+    reason?: string;
+    errorCode?: string;
+    updatedAt: number;
+  } | null>(null);
   const [appVersion, setAppVersion] = useState<string>(() => {
     return (
       (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) ||
@@ -254,6 +261,16 @@ export const SettingsPage: React.FC = () => {
     const unsubscribe = subscribeRemoteModelConfig((cfg) => {
       if (mounted) setSupportedCloudModels(cfg.supportedCloudModels);
     });
+    if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.session) {
+      chrome.storage.session
+        .get([SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH])
+        .then((res) => {
+          if (!mounted) return;
+          const val = res?.[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH];
+          if (val && typeof val === 'object') setAiHealth(val as any);
+        })
+        .catch(() => {});
+    }
     return () => {
       mounted = false;
       unsubscribe();
@@ -612,6 +629,22 @@ export const SettingsPage: React.FC = () => {
                 </span>
               </button>
             )}
+            {aiHealth &&
+              (aiHealth.status === 'fail_open' || aiHealth.status === 'fallback') &&
+              Date.now() - aiHealth.updatedAt < 15 * 60_000 && (
+                <span
+                  className="text-[11px] font-medium text-amber-600 dark:text-amber-400 text-right"
+                  title={aiHealth.reason}
+                >
+                  {aiHealth.status === 'fail_open'
+                    ? aiHealth.errorCode === 'AUTH_REQUIRED'
+                      ? 'Last tab check: failed open (sign in needed)'
+                      : 'Last tab check: failed open (ALLOW fallback)'
+                    : `Last tab check: fallback to ${
+                        aiHealth.source === 'on_device' ? 'Nano' : 'Cloud'
+                      }`}
+                </span>
+              )}
           </div>
         ),
       },
@@ -1665,6 +1698,7 @@ export const SettingsPage: React.FC = () => {
       isDownloadingNano,
       handleDownloadGeminiNano,
       supportedCloudModels,
+      aiHealth,
     ]
   );
 

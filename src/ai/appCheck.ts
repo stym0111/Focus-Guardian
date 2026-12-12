@@ -2,15 +2,14 @@ import type { FirebaseApp } from 'firebase/app';
 import {
   initializeAppCheck,
   CustomProvider,
+  getLimitedUseToken,
   getToken,
   type AppCheck,
   type AppCheckToken,
 } from 'firebase/app-check';
 import { getAppCheckEnvConfig, isExtensionDevBuild } from './config';
 
-export const APP_CHECK_STORAGE_KEY = 'guardianAppCheckToken';
-
-export type AppCheckTokenFetcher = () => Promise<AppCheckToken>;
+export type AppCheckTokenFetcher = (isLimitedUse?: boolean) => Promise<AppCheckToken>;
 
 export interface AppCheckStatus {
   initialized: boolean;
@@ -34,16 +33,6 @@ export function setAppCheckTokenFetcher(fetcher: AppCheckTokenFetcher | null): v
   customTokenFetcher = fetcher;
 }
 
-export async function clearCachedAppCheckToken(): Promise<void> {
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    try {
-      await chrome.storage.local.remove(APP_CHECK_STORAGE_KEY);
-    } catch {
-      // Ignore storage remove errors
-    }
-  }
-}
-
 async function getOptionalFirebaseIdToken(): Promise<string | null> {
   try {
     const { auth } = await import('../firebase');
@@ -59,7 +48,10 @@ async function getOptionalFirebaseIdToken(): Promise<string | null> {
   return null;
 }
 
-async function fetchTokenFromEndpoint(endpoint: string): Promise<AppCheckToken> {
+async function fetchTokenFromEndpoint(
+  endpoint: string,
+  limitedUse: boolean
+): Promise<AppCheckToken> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -71,6 +63,7 @@ async function fetchTokenFromEndpoint(endpoint: string): Promise<AppCheckToken> 
   const response = await fetch(endpoint, {
     method: 'POST',
     headers,
+    body: JSON.stringify({ limitedUse }),
   });
   if (!response.ok) {
     let errDetail = '';
@@ -137,19 +130,24 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
     return null;
   }
 
-  // Clear any legacy cached session token so limited-use App Check tokens are always fetched fresh
-  void clearCachedAppCheckToken();
-
+  // Track whether the caller is getLimitedUseToken() (AI Logic) vs getToken() (Firestore/Auth)
+  // so single-use tokens are not cached into IndexedDB as reusable standard tokens.
+  let pendingLimitedUseHint = false;
   const provider = new CustomProvider({
     getToken: async (): Promise<AppCheckToken> => {
+      const isLimitedUse = pendingLimitedUseHint;
+      pendingLimitedUseHint = false;
+
       if (customTokenFetcher) {
-        return customTokenFetcher();
+        return customTokenFetcher(isLimitedUse);
       }
 
       if (envConfig.tokenEndpoint) {
         try {
-          const minted = await fetchTokenFromEndpoint(envConfig.tokenEndpoint);
-          console.info('[AI:AppCheck] Fetched fresh App Check token from endpoint.');
+          const minted = await fetchTokenFromEndpoint(envConfig.tokenEndpoint, isLimitedUse);
+          console.info(
+            `[AI:AppCheck] Fetched fresh App Check token from endpoint (limitedUse=${isLimitedUse}).`
+          );
           return minted;
         } catch (err: any) {
           console.error('[AI:AppCheck] Failed to fetch App Check token:', err?.message || err);
@@ -161,10 +159,18 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
     },
   });
 
+  const baseGetToken = (provider as any).getToken.bind(provider) as (
+    isLimitedUse?: boolean
+  ) => Promise<any>;
+  (provider as any).getToken = (isLimitedUse?: boolean) => {
+    pendingLimitedUseHint = Boolean(isLimitedUse);
+    return baseGetToken();
+  };
+
   try {
-    // Disable background Refresher when using 5-minute limited-use tokens: Firebase's
-    // Refresher schedules `expireTime - 5m`, which evaluates to 0ms for 5m tokens and
-    // triggers an infinite refresh loop. `getLimitedUseToken()` fetches on demand instead.
+    // Keep auto-refresh disabled so idle extension contexts never trigger unauthenticated
+    // background network calls; getToken() refreshes on demand and caches 1h standard tokens,
+    // while getLimitedUseToken() fetches fresh single-use tokens for AI Logic.
     cachedAppCheck = initializeAppCheck(app, {
       provider,
       isTokenAutoRefreshEnabled: false,
@@ -187,7 +193,9 @@ export function ensureAppCheckInitialized(app: FirebaseApp): AppCheck | null {
 export async function probeAppCheckToken(forceRefresh = false): Promise<string | null> {
   if (!cachedAppCheck) return null;
   try {
-    const res = await getToken(cachedAppCheck, forceRefresh);
+    const res = forceRefresh
+      ? await getLimitedUseToken(cachedAppCheck)
+      : await getToken(cachedAppCheck, false);
     return res?.token || null;
   } catch {
     return null;

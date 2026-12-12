@@ -388,21 +388,31 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             {formatMessageTime(message.timestamp)}
           </span>
           {message.status !== 'streaming' && message.source && (
-            <span
-              className={cn(
-                'px-1.5 py-[1px] rounded-md text-[10px] font-medium',
-                message.source === 'on_device'
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+            <>
+              <span
+                className={cn(
+                  'px-1.5 py-[1px] rounded-md text-[10px] font-medium',
+                  message.source === 'on_device'
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                )}
+                title={
+                  message.source === 'on_device'
+                    ? 'Generated locally with Gemini Nano'
+                    : 'Generated with Cloud Gemini'
+                }
+              >
+                {message.source === 'on_device' ? 'Nano' : 'Cloud'}
+              </span>
+              {message.fallbackUsed && (
+                <span
+                  className="px-1.5 py-[1px] rounded-md text-[10px] font-medium bg-amber-500/12 text-amber-700 dark:text-amber-400"
+                  title={message.fallbackReason || 'Used fallback AI model'}
+                >
+                  Fallback
+                </span>
               )}
-              title={
-                message.source === 'on_device'
-                  ? 'Generated locally with Gemini Nano'
-                  : 'Generated with Cloud Gemini'
-              }
-            >
-              {message.source === 'on_device' ? 'Nano' : 'Cloud'}
-            </span>
+            </>
           )}
           {message.status === 'stopped' && (
             <>

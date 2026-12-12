@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, AlertTriangle, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppContext } from '../../contexts/AppContext';
+import { IS_EXTENSION, SESSION_STORAGE_KEYS } from '../../constants';
 import { signIn, FIREBASE_ENABLED } from '../../firebase';
 import { useGuardianChat } from './useGuardianChat';
 import { ChatHeader } from './ChatHeader';
@@ -36,6 +37,39 @@ export const GuardianAI: React.FC = () => {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [aiHealthNotice, setAiHealthNotice] = useState<{
+    status: 'ok' | 'fail_open' | 'fallback';
+    source?: 'on_device' | 'in_cloud';
+    reason?: string;
+    errorCode?: string;
+    updatedAt: number;
+  } | null>(null);
+  const [dismissedHealthTs, setDismissedHealthTs] = useState<number>(0);
+
+  useEffect(() => {
+    if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.storage?.session) return;
+    let mounted = true;
+    chrome.storage.session
+      .get([SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH])
+      .then((res) => {
+        if (!mounted) return;
+        const val = res?.[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH];
+        if (val && typeof val === 'object') setAiHealthNotice(val as any);
+      })
+      .catch(() => {});
+
+    const onChanged = (changes: Record<string, any>, areaName?: string) => {
+      if (areaName !== 'session') return;
+      if (changes[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.newValue) {
+        setAiHealthNotice(changes[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH].newValue);
+      }
+    };
+    chrome.storage.onChanged?.addListener(onChanged);
+    return () => {
+      mounted = false;
+      chrome.storage.onChanged?.removeListener(onChanged);
+    };
+  }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomAnchorRef = useRef<HTMLDivElement>(null);
@@ -154,6 +188,42 @@ export const GuardianAI: React.FC = () => {
         onCreateThread={createNewThread}
         onDeleteThread={deleteThread}
       />
+
+      {aiHealthNotice &&
+        aiHealthNotice.status === 'fail_open' &&
+        aiHealthNotice.updatedAt > dismissedHealthTs &&
+        Date.now() - aiHealthNotice.updatedAt < 15 * 60_000 && (
+          <div className="mx-3 mt-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] text-amber-800 dark:text-amber-200 shrink-0">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <div className="min-w-0">
+                <span>
+                  {aiHealthNotice.errorCode === 'AUTH_REQUIRED'
+                    ? 'Tab screening allowed pages safely because Cloud Gemini needs Google sign-in.'
+                    : 'Tab screening temporarily failed open (allowing pages safely).'}
+                </span>
+                {aiHealthNotice.errorCode === 'AUTH_REQUIRED' && !user && (
+                  <button
+                    type="button"
+                    disabled={Boolean(isAuthLoading)}
+                    onClick={() => void handleSignIn()}
+                    className="ml-1.5 font-semibold underline hover:text-amber-950 dark:hover:text-amber-100 cursor-pointer disabled:opacity-50"
+                  >
+                    {isAuthLoading ? 'Signing in...' : 'Sign in'}
+                  </button>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedHealthTs(aiHealthNotice.updatedAt)}
+              aria-label="Dismiss screening status notice"
+              className="p-0.5 rounded text-amber-700/70 dark:text-amber-300/70 hover:text-amber-950 cursor-pointer shrink-0"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
 
       {/* Scrollable Conversation Area */}
       <div className="relative flex-1 min-h-0 flex flex-col">

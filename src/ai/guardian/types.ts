@@ -181,4 +181,6 @@ export interface GuardianOrchestratorTurnOutput {
   actionCard?: GuardianActionCard;
   aborted?: boolean;
   appealResolved?: 'allowed' | 'blocked';
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
 }

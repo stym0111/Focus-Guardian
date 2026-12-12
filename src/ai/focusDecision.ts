@@ -19,7 +19,14 @@ import {
   matchUrlAgainstPattern,
   normalizeGuardianUrl,
 } from '../lib/urlUtils';
-import type { AICloudModel, AIGenerateRequest, AIGenerateResult, AIInferencePreference } from './types';
+import {
+  AIServiceError,
+  type AICloudModel,
+  type AIGenerateRequest,
+  type AIGenerateResult,
+  type AIInferencePreference,
+  type AIServiceErrorCode,
+} from './types';
 import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
 export { isEligibleWebUrl, normalizeGuardianUrl };
@@ -40,8 +47,11 @@ export interface FocusDecisionResult {
   valid: boolean;
   needsMoreInfo?: boolean;
   fallbackSafety: boolean;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
   reason: string;
   error?: string;
+  errorCode?: AIServiceErrorCode;
 }
 
 const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
@@ -502,10 +512,13 @@ export async function evaluateFocusDecision(
       valid: true,
       needsMoreInfo: false,
       fallbackSafety: false,
+      fallbackUsed: result.fallbackUsed,
+      fallbackReason: result.fallbackReason,
       reason: parsed.reason || DEFAULT_VERDICT_REASONS[parsed.verdict],
     };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
+    const errorCode = err instanceof AIServiceError ? err.code : undefined;
     console.warn('[AI1] Evaluation failed, failing safe to ALLOW:', errMsg);
     return {
       verdict: 0,
@@ -516,6 +529,7 @@ export async function evaluateFocusDecision(
       fallbackSafety: true,
       reason: DEFAULT_VERDICT_REASONS[0],
       error: errMsg,
+      errorCode,
     };
   }
 }

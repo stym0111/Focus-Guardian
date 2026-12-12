@@ -25,11 +25,13 @@ import {
   deleteField
 } from 'firebase/firestore';
 import { ADULT_DOMAINS, IS_EXTENSION } from './constants';
+import { ensureAppCheckInitialized } from './ai/appCheck';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const FIREBASE_ENABLED = true;
 
 export const app = initializeApp(firebaseConfig);
+ensureAppCheckInitialized(app);
 export const auth = initializeAuth(app, {
   persistence: IS_EXTENSION ? indexedDBLocalPersistence : browserLocalPersistence
 });

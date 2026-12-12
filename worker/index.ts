@@ -196,7 +196,10 @@ function parseDurationMillis(ttlString?: string, fallbackSeconds = 3600): number
   return fallbackSeconds * 1000;
 }
 
-async function mintFirebaseAppCheckToken(env: Env): Promise<{
+async function mintFirebaseAppCheckToken(
+  env: Env,
+  requestedLimitedUse?: boolean
+): Promise<{
   token: string;
   expireTimeMillis: number;
   ttlMillis: number;
@@ -215,7 +218,10 @@ async function mintFirebaseAppCheckToken(env: Env): Promise<{
   const signingKey = await getServiceAccountSigningKey(privateKey);
   const accessToken = await getGoogleAccessToken(clientEmail, signingKey);
 
-  const limitedUse = env.APPCHECK_LIMITED_USE !== 'false';
+  const limitedUse =
+    typeof requestedLimitedUse === 'boolean'
+      ? requestedLimitedUse
+      : env.APPCHECK_LIMITED_USE !== 'false';
   const ttlSeconds = parseTtlSeconds(env.APPCHECK_TTL_SECONDS);
   const iat = Math.floor(Date.now() / 1000);
   const customToken = await signRs256Jwt(
@@ -524,9 +530,23 @@ export default {
         );
       }
 
-      // 4. Mint and return a Firebase App Check token via exchangeCustomToken
+      // 4. Parse optional { limitedUse } flag (true for AI Logic replay protection, false for reusable 1h tokens)
+      let requestedLimitedUse: boolean | undefined;
       try {
-        const minted = await mintFirebaseAppCheckToken(env);
+        const rawBody = await request.text();
+        if (rawBody.trim()) {
+          const parsedBody = JSON.parse(rawBody) as { limitedUse?: unknown };
+          if (typeof parsedBody?.limitedUse === 'boolean') {
+            requestedLimitedUse = parsedBody.limitedUse;
+          }
+        }
+      } catch {
+        // Ignore empty or non-JSON request body; fall back to env.APPCHECK_LIMITED_USE
+      }
+
+      // 5. Mint and return a Firebase App Check token via exchangeCustomToken
+      try {
+        const minted = await mintFirebaseAppCheckToken(env, requestedLimitedUse);
         console.log(
           `[appcheck-worker] 200 Minted App Check token (authVerified=${Boolean(
             verifiedUid

@@ -65,6 +65,30 @@ const OVERLAY_BUNDLE_FILES: Record<OverlayBundleName, string> = {
   askEveryTime: 'overlays/askEveryTime.js',
 };
 
+let lastRecordedHealthKey = '';
+
+async function recordAIRuntimeHealth(health: {
+  status: 'ok' | 'fail_open' | 'fallback';
+  source?: 'on_device' | 'in_cloud';
+  reason?: string;
+  errorCode?: string;
+}): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.session?.set) return;
+  const key = `${health.status}::${health.source || ''}::${health.errorCode || ''}::${health.reason || ''}`;
+  if (health.status === 'ok' && lastRecordedHealthKey === key) return;
+  lastRecordedHealthKey = key;
+  try {
+    await chrome.storage.session.set({
+      [SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]: {
+        ...health,
+        updatedAt: Date.now(),
+      },
+    });
+  } catch {
+    // Ignore session storage errors
+  }
+}
+
 function nextTabSeq(tabId: number, urlKey: string): number {
   const prev = tabEvalState.get(tabId)?.seq || 0;
   const next = prev + 1;
@@ -831,6 +855,26 @@ export async function evaluateTabForGuardian(
     const latestSession = raceResult.activeSession;
     const verdict: GuardianVerdictCode = decision.verdict;
 
+    if (decision.fallbackSafety) {
+      void recordAIRuntimeHealth({
+        status: 'fail_open',
+        source: decision.source,
+        reason: decision.error || decision.reason,
+        errorCode: decision.errorCode,
+      });
+    } else if (decision.fallbackUsed) {
+      void recordAIRuntimeHealth({
+        status: 'fallback',
+        source: decision.source,
+        reason: decision.fallbackReason,
+      });
+    } else if (decision.valid) {
+      void recordAIRuntimeHealth({
+        status: 'ok',
+        source: decision.source,
+      });
+    }
+
     // Persist valid non-Wait&Watch verdicts (never persist fallback safety errors)
     if (decision.valid && verdict !== 1 && typeof chrome !== 'undefined' && chrome.storage?.local) {
       const record: GuardianDecisionRecord = {
@@ -905,6 +949,10 @@ export async function evaluateTabForGuardian(
     }
   } catch (err) {
     console.error('[Guardian] AI1 evaluation failed safely (allowing tab):', err);
+    void recordAIRuntimeHealth({
+      status: 'fail_open',
+      reason: err instanceof Error ? err.message : String(err),
+    });
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
   } finally {
     inFlightKeys.delete(inflightKey);

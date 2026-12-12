@@ -45,6 +45,8 @@ export interface ChatMessage {
   error?: boolean;
   errorCode?: AIServiceErrorCode;
   source?: 'on_device' | 'in_cloud';
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
   contextAttachment?: ContextAttachment;
   actionCard?: GuardianActionCard;
   feedback?: 'up' | 'down' | null;

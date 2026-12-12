@@ -363,6 +363,8 @@ export function useGuardianChat() {
                             status: msg.status || 'complete',
                             toolStatus: undefined,
                             source: msg.source ?? m.source,
+                            fallbackUsed: msg.fallbackUsed ?? m.fallbackUsed,
+                            fallbackReason: msg.fallbackReason ?? m.fallbackReason,
                             actionCard: msg.actionCard ?? m.actionCard,
                             error: Boolean(msg.error),
                             errorCode: msg.errorCode,
@@ -840,6 +842,8 @@ export function useGuardianChat() {
                           content: result.text,
                           status: 'complete',
                           source: result.source,
+                          fallbackUsed: result.fallbackUsed,
+                          fallbackReason: result.fallbackReason,
                           actionCard: result.actionCard,
                         }
                       : m

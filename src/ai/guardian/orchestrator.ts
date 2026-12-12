@@ -352,6 +352,8 @@ export async function runGuardianOrchestratorTurn(
   const seenCalls = new Set<string>();
   let latestVisibleText = '';
   let lastSource: 'on_device' | 'in_cloud' = 'in_cloud';
+  let lastFallbackUsed = false;
+  let lastFallbackReason: string | undefined;
   let pendingActionCard: GuardianActionCard | undefined;
   let appealResolved: 'allowed' | 'blocked' | undefined;
 
@@ -410,6 +412,13 @@ export async function runGuardianOrchestratorTurn(
     }
 
     lastSource = streamResult.source;
+    if (
+      streamResult.fallbackUsed &&
+      streamResult.fallbackReason !== 'Native tool calling routed to cloud'
+    ) {
+      lastFallbackUsed = true;
+      lastFallbackReason = streamResult.fallbackReason;
+    }
     const aggregated = streamResult.rawResponse as any;
 
     const recordExecutionOutcome = (execRes: GuardianToolExecutionResult) => {
@@ -455,6 +464,8 @@ export async function runGuardianOrchestratorTurn(
         toolActions: executedSummaries,
         actionCard: pendingActionCard,
         appealResolved,
+        fallbackUsed: lastFallbackUsed || undefined,
+        fallbackReason: lastFallbackReason,
       };
     }
 
@@ -608,6 +619,8 @@ export async function runGuardianOrchestratorTurn(
     toolActions: executedSummaries,
     actionCard: pendingActionCard,
     appealResolved,
+    fallbackUsed: lastFallbackUsed || undefined,
+    fallbackReason: lastFallbackReason,
   };
 }
 
