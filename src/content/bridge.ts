@@ -26,6 +26,7 @@ export interface AIBlockOptionsBridge {
   goal?: string;
   strictMode?: boolean;
   autoTriggered?: boolean;
+  isStreaming?: boolean;
   onAppeal?: () => void;
   onMistake?: () => void;
 }
@@ -42,6 +43,7 @@ export interface OverlaysBridge {
     onWrapUpActivated?: (durationMs: number) => void,
     aiOptions?: AIBlockOptionsBridge
   ) => void;
+  updateBlockscreenReason?: (reason: string, done?: boolean) => void;
   showWrapUpBanner?: (domain: string, durationMs: number) => void;
   showPreBlockWarningToast?: (domain: string, secondsLeft: number) => void;
   showChallengeGate?: (domain: string) => void;

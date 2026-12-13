@@ -361,7 +361,7 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
       defaultInferenceMode: DEFAULT_INFERENCE_MODE,
       defaultCloudModel: 'gemini-3.5-flash-lite',
       defaultGenerationConfig: {
-        maxOutputTokens: 32,
+        maxOutputTokens: 64,
       },
       defaultTimeoutMs: 8_000,
       defaultOnDeviceTimeoutMs: 3_200,

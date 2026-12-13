@@ -40,6 +40,9 @@ let lastObservedTitle = typeof document !== 'undefined' ? normalizeTitleForCompa
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSpaNav = false;
 let isAIBlockedOnPage = false;
+let activeAIBlockStreamId: string | null = null;
+let activeAIBlockReason = '';
+let pendingStreamUpdate: { streamId: string | null; reason: string; done: boolean } | null = null;
 let isGrayscaleActive = false;
 let askEveryTimeExpiryTimer: ReturnType<typeof setTimeout> | null = null;
 let sitePolicyEvalSeq = 0;
@@ -384,6 +387,9 @@ function hideTransientCards() {
 function clearAIBlockOverlay() {
   const wasAIBlocked = isAIBlockedOnPage;
   isAIBlockedOnPage = false;
+  activeAIBlockStreamId = null;
+  activeAIBlockReason = '';
+  pendingStreamUpdate = null;
   const root = hasExistingShadowRoot();
   if (root) {
     root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => {
@@ -712,6 +718,9 @@ if (IS_EXTENSION) {
         lastEvaluatedUrlKey = nextUrlKey;
         lastObservedTitle = normalizeTitleForCompare(document.title || '');
         isAIBlockedOnPage = false;
+        activeAIBlockStreamId = null;
+        activeAIBlockReason = '';
+        pendingStreamUpdate = null;
         pendingSpaNav = true;
         void checkBlocking();
         evaluateSitePolicies();
@@ -804,17 +813,23 @@ if (IS_EXTENSION) {
       const overlayType = verdict === 2 ? 'ai-justify' : 'ai-block';
       const defaultMsg =
         verdict === 2
-          ? 'Guardian AI needs a quick justification before allowing this page during your focus session.'
-          : 'Guardian AI paused this page because it appears unrelated to your current focus goal.';
-      const resolvedReason = message.reason || defaultMsg;
+          ? 'This page looks like a detour — want to explain why you need it?'
+          : 'This page pulls attention away from your current focus goal.';
+      const isStreaming = Boolean(message.streaming);
+      const streamId = typeof message.streamId === 'string' ? message.streamId : null;
+      activeAIBlockStreamId = streamId;
+      const resolvedReason = isStreaming ? (message.reason || '') : (message.reason || defaultMsg);
+      activeAIBlockReason = resolvedReason;
+      pendingStreamUpdate = null;
       const strictMode = Boolean(message.strictMode);
 
       void ensureOverlayLoaded('blockscreen', () => Boolean(getOverlaysBridge().showBlockscreenOverlay)).then((ok) => {
         if (!ok || !isAIBlockedOnPage) return;
+        if (streamId && activeAIBlockStreamId !== streamId) return;
         dismissAskEveryTimeForBlock();
         getOverlaysBridge().showBlockscreenOverlay?.(
           blockedDomain,
-          resolvedReason,
+          activeAIBlockReason,
           overlayType,
           'Focus Guardian AI',
           [],
@@ -825,6 +840,7 @@ if (IS_EXTENSION) {
             goal: message.goal || '',
             strictMode,
             autoTriggered: Boolean(message.autoTriggered),
+            isStreaming,
             onAppeal: () => {
               const ctx = extractPageContext();
               chrome.runtime.sendMessage(
@@ -835,7 +851,7 @@ if (IS_EXTENSION) {
                   title: ctx.title,
                   snippet: ctx.snippet,
                   verdict,
-                  reason: resolvedReason,
+                  reason: activeAIBlockReason || defaultMsg,
                 },
                 () => {
                   void chrome.runtime?.lastError;
@@ -860,7 +876,42 @@ if (IS_EXTENSION) {
             },
           }
         );
+
+        if (pendingStreamUpdate && (!streamId || !pendingStreamUpdate.streamId || pendingStreamUpdate.streamId === streamId)) {
+          const finalText = pendingStreamUpdate.reason || (pendingStreamUpdate.done ? defaultMsg : '');
+          activeAIBlockReason = finalText;
+          getOverlaysBridge().updateBlockscreenReason?.(finalText, pendingStreamUpdate.done);
+          pendingStreamUpdate = null;
+        }
       });
+    } else if (message.type === 'GUARDIAN_UPDATE_BLOCK_REASON') {
+      if (!isAIBlockedOnPage || !isEligibleWebUrl(window.location.href)) return;
+      if (message.targetUrl) {
+        const currentKey = normalizeGuardianUrl(window.location.href, getDomain());
+        const targetKey = normalizeGuardianUrl(message.targetUrl, getDomainFromUrl(message.targetUrl) || '');
+        if (currentKey !== targetKey) {
+          return;
+        }
+      }
+      const streamId = typeof message.streamId === 'string' ? message.streamId : null;
+      if (streamId && activeAIBlockStreamId && streamId !== activeAIBlockStreamId) {
+        return;
+      }
+      const done = Boolean(message.done);
+      const nextReason = typeof message.reason === 'string' ? message.reason : '';
+      if (nextReason) {
+        activeAIBlockReason = nextReason;
+      } else if (done && !activeAIBlockReason) {
+        activeAIBlockReason = 'This page pulls attention away from your current focus goal.';
+      }
+
+      const overlayMounted = Boolean(hasExistingShadowRoot()?.getElementById('focus-blockscreen-overlay'));
+      if (overlayMounted && getOverlaysBridge().updateBlockscreenReason) {
+        getOverlaysBridge().updateBlockscreenReason?.(activeAIBlockReason, done);
+        pendingStreamUpdate = null;
+      } else {
+        pendingStreamUpdate = { streamId, reason: activeAIBlockReason, done };
+      }
     } else if (message.type === 'GUARDIAN_CLEAR_BLOCK') {
       clearAIBlockOverlay();
     } else if (message.type === 'GUARDIAN_REQUEST_DETAILS') {
@@ -879,6 +930,9 @@ if (IS_EXTENSION) {
       lastEvaluatedUrlKey = nextUrlKey;
       lastObservedTitle = normalizeTitleForCompare(document.title || '');
       isAIBlockedOnPage = false;
+      activeAIBlockStreamId = null;
+      activeAIBlockReason = '';
+      pendingStreamUpdate = null;
       pendingSpaNav = true;
       void checkBlocking();
       evaluateSitePolicies();

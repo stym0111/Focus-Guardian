@@ -21,6 +21,25 @@ export function injectFocusStyles(root: ShadowRoot) {
     @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
     @keyframes morph { 0% { border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; } 50% { border-radius: 30% 60% 70% 40%/50% 60% 30% 60%; } 100% { border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; } }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @keyframes fgCaretBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    @keyframes fgStreamPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
+
+    .fg-stream-caret {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      margin-left: 4px;
+      vertical-align: text-bottom;
+      border-radius: 1px;
+      background: rgba(16, 185, 129, 0.9);
+      animation: fgCaretBlink 0.9s steps(1) infinite;
+    }
+
+    .fg-stream-placeholder {
+      color: rgba(255, 255, 255, 0.56);
+      font-style: italic;
+      animation: fgStreamPulse 1.4s ease-in-out infinite;
+    }
 
     .overlay {
       all: initial;

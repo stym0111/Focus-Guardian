@@ -8,6 +8,7 @@ import {
   computeTitleFingerprint,
   evaluateFocusDecision,
   evaluateLocalFastPath,
+  evaluateObviousDistractionFallback,
   isEligibleWebUrl,
   normalizeGuardianUrl,
   prewarmFocusDecisionModel,
@@ -292,7 +293,10 @@ export async function openGoalPromptOnTab(
   });
 }
 
-function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null> {
+function requestTabContextSafe(
+  tabId: number,
+  includeDetails: boolean = false
+): Promise<TabContextPayload | null> {
   if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
     return Promise.resolve(null);
   }
@@ -306,16 +310,22 @@ function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null>
     }, 2500);
 
     try {
-      chrome.tabs.sendMessage(tabId, { type: 'GUARDIAN_REQUEST_DETAILS' }, (res) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (chrome.runtime?.lastError || !res?.url) {
-          resolve(null);
-        } else {
-          resolve(res as TabContextPayload);
+      chrome.tabs.sendMessage(
+        tabId,
+        includeDetails
+          ? { type: 'GUARDIAN_REQUEST_CONTEXT', includeDetails: true }
+          : { type: 'GUARDIAN_REQUEST_DETAILS' },
+        (res) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (chrome.runtime?.lastError || !res?.url) {
+            resolve(null);
+          } else {
+            resolve(res as TabContextPayload);
+          }
         }
-      });
+      );
     } catch {
       if (!settled) {
         settled = true;
@@ -324,6 +334,38 @@ function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null>
       }
     }
   });
+}
+
+function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null> {
+  return requestTabContextSafe(tabId, false);
+}
+
+/**
+ * Re-checks a tab for Wait & Watch (2-minute follow-up) or periodic checks,
+ * fetching full page details so unchanged URLs/titles still reflect new page content.
+ */
+export async function recheckTabForGuardian(
+  tabId: number,
+  options?: { isWaitRecheck?: boolean; requireActive?: boolean }
+): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.get) return;
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab?.url || tab.discarded || !isEligibleWebUrl(tab.url)) return;
+    if (options?.requireActive && !tab.active) return;
+
+    const ctx = await requestTabContextSafe(tabId, true);
+    const payload: TabContextPayload = ctx || {
+      url: tab.url,
+      domain: getDomainFromUrl(tab.url) || '',
+      title: tab.title || '',
+    };
+    await evaluateTabForGuardian(tabId, payload, true, {
+      isWaitRecheck: Boolean(options?.isWaitRecheck),
+    });
+  } catch {
+    // Tab closed or unavailable
+  }
 }
 
 export function sendTabMessageSafe(tabId: number, payload: any) {
@@ -554,7 +596,7 @@ export async function evaluateTabForGuardian(
   tabId: number,
   ctx: TabContextPayload,
   forceRecheck: boolean = false,
-  options?: { generateFn?: AIGenerateFn }
+  options?: { generateFn?: AIGenerateFn; isWaitRecheck?: boolean }
 ) {
   if (!isEligibleWebUrl(ctx.url)) {
     nextTabSeq(tabId, (ctx.url || '').toLowerCase());
@@ -687,9 +729,10 @@ export async function evaluateTabForGuardian(
     }
   }
 
+  let categoryIndex: number | undefined;
+
   // 0ms Local Fast-Path (only after checking session cache/overrides, skipped when mock generateFn is injected)
   if (!options?.generateFn) {
-    let categoryIndex: number | undefined;
     let hasManualBlockRule = false;
     try {
       const [cat, rules] = await Promise.all([
@@ -755,6 +798,7 @@ export async function evaluateTabForGuardian(
   if (inFlightKeys.has(inflightKey)) return;
   inFlightKeys.add(inflightKey);
   const mySeq = nextTabSeq(tabId, urlKey);
+  let streamLaunchPromise: Promise<void> | null = null;
 
   try {
     const inferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
@@ -767,6 +811,83 @@ export async function evaluateTabForGuardian(
       finalTitle.split(/\s+/).filter(Boolean).length < 2;
     const needsStage2SafetyNet = !hasDetailedContext && isGenericOrEmptyTitle;
 
+    let activeStreamId = '';
+    let streamedVerdictShown: (2 | 3) | null = null;
+    let streamOverlayReady = false;
+    let latestStreamedReason = '';
+
+    const createStreamPass = () => {
+      const streamId = `fg_stream_${tabId}_${mySeq}_${Date.now()}`;
+      activeStreamId = streamId;
+      streamedVerdictShown = null;
+      streamOverlayReady = false;
+      latestStreamedReason = '';
+      streamLaunchPromise = null;
+
+      const isPassCurrent = () => {
+        if (activeStreamId !== streamId) return false;
+        const latestSeq = tabEvalState.get(tabId);
+        return Boolean(latestSeq && latestSeq.seq === mySeq && latestSeq.urlKey === urlKey);
+      };
+
+      return {
+        streamId,
+        callbacks: {
+          onVerdictDetected: (v: 2 | 3) => {
+            if (!isPassCurrent()) return;
+            streamedVerdictShown = v;
+            const isStrict = Boolean(activeSession.strictMode);
+            streamLaunchPromise = (async () => {
+              const stillOnUrl = await verifyTabStillOnUrl(tabId, urlKey);
+              if (!stillOnUrl || !isPassCurrent()) {
+                streamedVerdictShown = null;
+                return;
+              }
+              await clearTabRecheckAlarm(tabId);
+              const sent = await sendOverlayMessage(tabId, ['blockscreen'], {
+                type: 'GUARDIAN_SHOW_BLOCK',
+                verdict: v,
+                goal: activeSession.goal,
+                reason: latestStreamedReason,
+                targetUrl: ctx.url,
+                strictMode: isStrict,
+                autoTriggered: v === 2 && isStrict,
+                streaming: true,
+                streamId,
+              });
+              if (sent && isPassCurrent()) {
+                streamOverlayReady = true;
+                if (latestStreamedReason) {
+                  sendTabMessageSafe(tabId, {
+                    type: 'GUARDIAN_UPDATE_BLOCK_REASON',
+                    streamId,
+                    targetUrl: ctx.url,
+                    reason: latestStreamedReason,
+                    done: false,
+                  });
+                }
+              }
+            })();
+          },
+          onReasonChunk: (partialReason: string) => {
+            if (!isPassCurrent()) return;
+            latestStreamedReason = partialReason;
+            if (streamOverlayReady) {
+              sendTabMessageSafe(tabId, {
+                type: 'GUARDIAN_UPDATE_BLOCK_REASON',
+                streamId,
+                targetUrl: ctx.url,
+                reason: partialReason,
+                done: false,
+              });
+            }
+          },
+        },
+      };
+    };
+
+    const stage1Stream = !options?.generateFn ? createStreamPass() : null;
+
     let decision = await evaluateFocusDecision(
       {
         goal: activeSession.goal,
@@ -776,14 +897,20 @@ export async function evaluateTabForGuardian(
         headings: finalHeadings,
         snippet: finalSnippet,
         strictMode: Boolean(activeSession.strictMode),
+        isWaitRecheck: Boolean(options?.isWaitRecheck),
       },
       {
         inferenceMode,
         cloudModel,
         allowMoreInfo: needsStage2SafetyNet,
         generateFn: options?.generateFn,
+        streamCallbacks: stage1Stream?.callbacks,
       }
     );
+
+    if (streamLaunchPromise) {
+      await streamLaunchPromise;
+    }
 
     const passesRaceChecks = async (): Promise<ReturnType<typeof resolveEffectiveSession> & { latestState?: Awaited<ReturnType<typeof getGuardianStorageState>> }> => {
       const latestSeq = tabEvalState.get(tabId);
@@ -830,6 +957,8 @@ export async function evaluateTabForGuardian(
           [finalHeadings, finalSnippet].filter(Boolean).join(' ')
         );
 
+        const stage2Stream = !options?.generateFn ? createStreamPass() : null;
+
         decision = await evaluateFocusDecision(
           {
             goal: activeSession.goal,
@@ -839,14 +968,20 @@ export async function evaluateTabForGuardian(
             headings: finalHeadings,
             snippet: finalSnippet,
             strictMode: Boolean(activeSession.strictMode),
+            isWaitRecheck: Boolean(options?.isWaitRecheck),
           },
           {
             inferenceMode,
             cloudModel,
             allowMoreInfo: false,
             generateFn: options?.generateFn,
+            streamCallbacks: stage2Stream?.callbacks,
           }
         );
+
+        if (streamLaunchPromise) {
+          await streamLaunchPromise;
+        }
 
         raceResult = await passesRaceChecks();
         if (!raceResult.activeSession || !raceResult.latestState) {
@@ -868,6 +1003,27 @@ export async function evaluateTabForGuardian(
 
     const latestState = raceResult.latestState;
     const latestSession = raceResult.activeSession;
+
+    // Safety floor: never fail open on unmistakable short-video feeds or bare distraction homepages
+    if (!options?.generateFn && (decision.fallbackSafety || decision.verdict === 0 || decision.verdict === 1)) {
+      const distractionFallback = evaluateObviousDistractionFallback({
+        goal: latestSession.goal,
+        url: ctx.url,
+        domain,
+        categoryIndex,
+      });
+      if (distractionFallback) {
+        decision = {
+          ...decision,
+          verdict: distractionFallback.verdict,
+          reason: distractionFallback.reason,
+          valid: true,
+          needsMoreInfo: false,
+          fallbackSafety: false,
+        };
+      }
+    }
+
     const verdict: GuardianVerdictCode = decision.verdict;
 
     if (decision.fallbackSafety) {
@@ -926,15 +1082,25 @@ export async function evaluateTabForGuardian(
       const isStrict = Boolean(latestSession.strictMode);
       const shouldAutoAppeal = verdict === 2 && isStrict;
 
-      await sendOverlayMessage(tabId, ['blockscreen'], {
-        type: 'GUARDIAN_SHOW_BLOCK',
-        verdict,
-        goal: latestSession.goal,
-        reason: decision.reason,
-        targetUrl: ctx.url,
-        strictMode: isStrict,
-        autoTriggered: shouldAutoAppeal,
-      });
+      if (streamOverlayReady && streamedVerdictShown === verdict && activeStreamId) {
+        sendTabMessageSafe(tabId, {
+          type: 'GUARDIAN_UPDATE_BLOCK_REASON',
+          streamId: activeStreamId,
+          targetUrl: ctx.url,
+          reason: decision.reason,
+          done: true,
+        });
+      } else {
+        await sendOverlayMessage(tabId, ['blockscreen'], {
+          type: 'GUARDIAN_SHOW_BLOCK',
+          verdict,
+          goal: latestSession.goal,
+          reason: decision.reason,
+          targetUrl: ctx.url,
+          strictMode: isStrict,
+          autoTriggered: shouldAutoAppeal,
+        });
+      }
 
       if (shouldAutoAppeal) {
         const existingPending = latestState.pendingAppeal;
@@ -963,6 +1129,9 @@ export async function evaluateTabForGuardian(
       }
     }
   } catch (err) {
+    if (streamLaunchPromise) {
+      await streamLaunchPromise.catch(() => {});
+    }
     console.error('[Guardian] AI1 evaluation failed safely (allowing tab):', err);
     void recordAIRuntimeHealth({
       status: 'fail_open',

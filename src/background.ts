@@ -29,6 +29,7 @@ import {
   injectOverlayBundles,
   openGoalPromptOnTab,
   openGuardianSidePanel,
+  recheckTabForGuardian,
   resolveEffectiveSession,
   restoreGuardianStateOnStartup,
   sendOverlayMessage,
@@ -1416,7 +1417,7 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
     // Guardian AI: Wait & Watch re-check alarm (2 min later)
     if (alarm.name.startsWith(GUARDIAN_RECHECK_PREFIX)) {
       const targetTabId = parseInt(alarm.name.slice(GUARDIAN_RECHECK_PREFIX.length), 10);
-      if (!isNaN(targetTabId) && chrome.tabs?.get && chrome.tabs?.sendMessage) {
+      if (!isNaN(targetTabId)) {
         const state = await getGuardianStorageState();
         const { activeSession, isOnBreak } = resolveEffectiveSession(
           state.session,
@@ -1426,17 +1427,10 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
         );
         if (!activeSession || isOnBreak) return;
 
-        try {
-          const tab = await chrome.tabs.get(targetTabId);
-          if (!tab?.url) return;
-          chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-            if (!chrome.runtime.lastError && ctx?.url) {
-              evaluateTabForGuardian(targetTabId, ctx, true);
-            }
-          });
-        } catch {
-          // Tab no longer exists
-        }
+        await recheckTabForGuardian(targetTabId, {
+          isWaitRecheck: true,
+          requireActive: true,
+        });
       }
     }
 
@@ -1450,16 +1444,11 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
         Date.now()
       );
       if (activeSession && !isOnBreak) {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-          const active = tabs[0];
-          if (active?.id !== undefined) {
-            chrome.tabs.sendMessage(active.id, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-              if (!chrome.runtime.lastError && ctx?.url) {
-                evaluateTabForGuardian(active.id!, ctx, true);
-              }
-            });
-          }
-        });
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const active = tabs[0];
+        if (active?.id !== undefined) {
+          await recheckTabForGuardian(active.id);
+        }
       } else {
         chrome.alarms.clear(ALARMS.GUARDIAN_PERIODIC_CHECK);
       }

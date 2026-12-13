@@ -25,6 +25,7 @@ import {
   type AICloudModel,
   type AIGenerateRequest,
   type AIGenerateResult,
+  type AIGenerateStreamCallbacks,
   type AIInferencePreference,
   type AIServiceErrorCode,
 } from './types';
@@ -56,10 +57,10 @@ export interface FocusDecisionResult {
 }
 
 const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
-  0: 'Page aligns with your active focus goal or is a neutral utility.',
-  1: 'Neutral starting page — allowing briefly before re-checking.',
-  2: 'This page looks like a detour from your current focus goal. Explain if needed.',
-  3: 'This page appears unrelated to your current focus goal.',
+  0: 'This page fits your focus goal or is an essential utility.',
+  1: 'Neutral starting page — giving you a moment before checking again.',
+  2: 'This page looks like a possible detour from your goal. Explain if you need it.',
+  3: 'This page pulls attention away from your current focus goal.',
 };
 
 const AUTH_DOMAIN_EXACT = new Set([
@@ -149,8 +150,8 @@ function goalMentionsAny(goalLower: string, keywords: string[]): boolean {
 /**
  * Instant 0ms local pre-filter before calling AI1.
  * Handles unmistakable utilities (auth/blank search/active allowlist) and
- * unmistakable distractions (short-form video feeds, bare distraction homepages,
- * hard adult/gambling categories, or active manual block rules).
+ * hard safety/manual blocks (adult/gambling/dating categories or active manual block rules).
+ * General distraction feeds & short videos are evaluated by AI1 so it can stream a contextual reason.
  */
 export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathResult | null {
   const domain = (input.domain || '').toLowerCase().replace(/^www\./, '');
@@ -200,7 +201,47 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
 
   const domainBase = domain.split('.')[0] || domain;
 
-  // 4. Short-form video feeds (Shorts, Reels, TikTok) -> instant BLOCK unless goal asks for them
+  // 4. Hard non-work categories (Adult / Gambling / Dating) -> instant BLOCK
+  if (
+    input.categoryIndex !== undefined &&
+    HARD_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
+    !goalMentionsAny(goalLower, [domain, domainBase])
+  ) {
+    return {
+      verdict: 3,
+      reason: `Keeping ${domain} paused so your focus session stays on track.`,
+    };
+  }
+
+  // 5. Active manual block rule -> instant BLOCK (no need to ask AI)
+  if (input.hasManualBlockRule) {
+    return { verdict: 3, reason: 'Blocked by your active focus rules.' };
+  }
+
+  return null;
+}
+
+/**
+ * Safety-net fallback for unmistakable short-video feeds & bare distraction homepages
+ * if AI1 is offline/errored or failed to block a non-goal distraction feed.
+ */
+export function evaluateObviousDistractionFallback(
+  input: LocalFastPathInput
+): LocalFastPathResult | null {
+  const domain = (input.domain || '').toLowerCase().replace(/^www\./, '');
+  const goalLower = (input.goal || '').toLowerCase();
+  if (!domain) return null;
+
+  let pathname = '/';
+  try {
+    const parsed = new URL(input.url);
+    pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/';
+  } catch {
+    pathname = '/';
+  }
+
+  const domainBase = domain.split('.')[0] || domain;
+
   const isShortVideo = DEFAULT_SHORT_VIDEO_PATTERNS.some(
     (pattern) => matchUrlAgainstPattern(input.url, pattern).matches
   );
@@ -208,24 +249,12 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
     isShortVideo &&
     !goalMentionsAny(goalLower, ['short', 'shorts', 'reel', 'reels', 'tiktok', 'video edit', 'social media'])
   ) {
-    return { verdict: 3, reason: 'Short-form video feed paused during focus.' };
+    return {
+      verdict: 3,
+      reason: `Short-form videos on ${domain} easily derail your "${(input.goal || 'focus').slice(0, 32)}" session.`,
+    };
   }
 
-  // 5. Hard non-work categories (Adult / Gambling / Dating) -> instant BLOCK
-  if (
-    input.categoryIndex !== undefined &&
-    HARD_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
-    !goalMentionsAny(goalLower, [domain, domainBase])
-  ) {
-    return { verdict: 3, reason: 'Distracting site category paused during focus.' };
-  }
-
-  // 6. Active manual block rule -> instant BLOCK (no need to ask AI)
-  if (input.hasManualBlockRule) {
-    return { verdict: 3, reason: 'Blocked by your active focus rules.' };
-  }
-
-  // 7. Bare distraction homepages/feeds (never block specific videos/threads here — let AI1 decide)
   const isBareFeedPath = BARE_FEED_PATHS.has(pathname.toLowerCase());
   const isWatchWithoutVideo =
     domain.includes('youtube.com') && pathname.toLowerCase() === '/watch' && !input.url.includes('v=');
@@ -250,7 +279,10 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
         'reddit',
       ])
     ) {
-      return { verdict: 3, reason: 'Distraction feed homepage paused during focus.' };
+      return {
+        verdict: 3,
+        reason: `The ${domain} home feed isn't helping you finish "${(input.goal || 'focus').slice(0, 32)}".`,
+      };
     }
   }
 
@@ -312,12 +344,40 @@ function cleanExtractedReason(rawReason?: string): string | undefined {
     .replace(/[\s*`"']+$/, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 96);
+    .slice(0, 160);
   if (cleaned.length < 4) return undefined;
   if (/^(?:ALLOW|WAIT|ASK|BLOCK|NEED_MORE_INFO|MORE_INFO)$/i.test(cleaned)) {
     return undefined;
   }
   return cleaned;
+}
+
+/**
+ * Extracts a streaming verdict (2 or 3) and partial reason as soon as the leading command
+ * digit appears in AI1's output stream, without waiting for the sentence to finish.
+ */
+export function parseStreamingVerdictPrefix(rawText: string): {
+  verdict: 2 | 3;
+  partialReason: string;
+} | null {
+  const trimmedStart = (rawText || '').replace(/^\s+/, '');
+  if (!trimmedStart) return null;
+
+  const match =
+    trimmedStart.match(
+      /^[`"'*(\s]*([23])(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/
+    ) ||
+    trimmedStart.match(
+      /^(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([23])(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/i
+    );
+
+  if (!match) return null;
+  const verdict = Number(match[1]) as 2 | 3;
+  const rawRest = (match[2] || '')
+    .replace(/^[\s|:\-–—*`"']+/, '')
+    .replace(/[`*]+$/g, '');
+  const partialReason = /^(?:ASK|BLOCK)$/i.test(rawRest.trim()) ? '' : rawRest.slice(0, 160);
+  return { verdict, partialReason };
 }
 
 /**
@@ -403,6 +463,15 @@ export function parseDecisionVerdict(
 }
 
 export type AIGenerateFn = (request: AIGenerateRequest) => Promise<AIGenerateResult>;
+export type AIGenerateStreamFn = (
+  request: AIGenerateRequest,
+  callbacks?: AIGenerateStreamCallbacks
+) => Promise<AIGenerateResult>;
+
+export interface FocusDecisionStreamCallbacks {
+  onVerdictDetected?: (verdict: 2 | 3) => void;
+  onReasonChunk?: (partialReason: string, verdict: 2 | 3) => void;
+}
 
 /**
  * Quietly pre-warms AI1's primary 1-pass on-device session when a focus session starts
@@ -422,7 +491,7 @@ export function prewarmFocusDecisionModel(
 
 /**
  * AI1 Contextual Focus Decision Engine.
- * Strictly routes all inference through centralized `aiService.generate`
+ * Strictly routes all inference through centralized `aiService.generate` / `aiService.generateStream`
  * (preferring on-device Gemini Nano with cloud Gemini fallback via Firebase AI Logic).
  */
 export async function evaluateFocusDecision(
@@ -432,31 +501,63 @@ export async function evaluateFocusDecision(
     cloudModel?: AICloudModel;
     allowMoreInfo?: boolean;
     generateFn?: AIGenerateFn;
+    generateStreamFn?: AIGenerateStreamFn;
+    streamCallbacks?: FocusDecisionStreamCallbacks;
+    signal?: AbortSignal;
   }
 ): Promise<FocusDecisionResult> {
   const inferenceMode = normalizeInferencePreference(options?.inferenceMode);
   const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const allowMoreInfo = Boolean(options?.allowMoreInfo);
+  const useStream = Boolean(options?.streamCallbacks && !options?.generateFn);
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
+  const generateStreamFn =
+    options?.generateStreamFn ||
+    ((req: AIGenerateRequest, cbs?: AIGenerateStreamCallbacks) => aiService.generateStream(req, cbs));
 
   const userPrompt = buildClassifierUserPrompt(input, allowMoreInfo);
   const systemInstruction = allowMoreInfo ? CLASSIFIER_STAGE1_SYSTEM_PROMPT : CLASSIFIER_SYSTEM_PROMPT;
 
+  const request: AIGenerateRequest = {
+    role: 'focus-decision',
+    systemInstruction,
+    prompt: userPrompt,
+    inferenceMode,
+    cloudModel,
+    signal: options?.signal,
+    generationConfig: {
+      maxOutputTokens: 64,
+      temperature: 0.1,
+      ...(supportsZeroThinkingBudget(cloudModel)
+        ? { thinkingConfig: { thinkingBudget: 0 } }
+        : {}),
+    },
+  };
+
   try {
-    const result = await generateFn({
-      role: 'focus-decision',
-      systemInstruction,
-      prompt: userPrompt,
-      inferenceMode,
-      cloudModel,
-      generationConfig: {
-        maxOutputTokens: 32,
-        temperature: 0.1,
-        ...(supportsZeroThinkingBudget(cloudModel)
-          ? { thinkingConfig: { thinkingBudget: 0 } }
-          : {}),
-      },
-    });
+    let detectedVerdict: (2 | 3) | null = null;
+    let lastEmittedReason = '';
+
+    const result = useStream
+      ? await generateStreamFn(request, {
+          onChunk: (_delta, accumulated) => {
+            const streamed = parseStreamingVerdictPrefix(accumulated);
+            if (!streamed) return;
+            if (detectedVerdict === null) {
+              detectedVerdict = streamed.verdict;
+              options?.streamCallbacks?.onVerdictDetected?.(detectedVerdict);
+            }
+            if (streamed.partialReason && streamed.partialReason !== lastEmittedReason) {
+              lastEmittedReason = streamed.partialReason;
+              options?.streamCallbacks?.onReasonChunk?.(streamed.partialReason, detectedVerdict);
+            }
+          },
+          onFallback: () => {
+            detectedVerdict = null;
+            lastEmittedReason = '';
+          },
+        })
+      : await generateFn(request);
 
     const rawText = (result.text || '').trim();
     const parsed = parseDecisionVerdict(rawText, allowMoreInfo);

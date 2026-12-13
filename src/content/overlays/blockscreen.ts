@@ -1,5 +1,6 @@
 import {
   getShadowRoot,
+  hasExistingShadowRoot,
   checkAndHideHost,
   lockScroll,
   setPrimaryOverlayInput,
@@ -12,8 +13,43 @@ export interface AIBlockOptions {
   goal?: string;
   strictMode?: boolean;
   autoTriggered?: boolean;
+  isStreaming?: boolean;
   onAppeal?: () => void;
   onMistake?: () => void;
+}
+
+function renderBlockReason(reasonEl: HTMLElement, text: string, isStreaming: boolean) {
+  reasonEl.textContent = '';
+  const trimmed = (text || '').trimStart();
+
+  if (!trimmed && isStreaming) {
+    const placeholder = document.createElement('span');
+    placeholder.className = 'fg-stream-placeholder';
+    placeholder.textContent = 'Checking why this pulls you off track';
+    const caret = document.createElement('span');
+    caret.className = 'fg-stream-caret';
+    reasonEl.append(placeholder, caret);
+    return;
+  }
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = trimmed;
+  reasonEl.appendChild(textSpan);
+
+  if (isStreaming) {
+    const caret = document.createElement('span');
+    caret.className = 'fg-stream-caret';
+    reasonEl.appendChild(caret);
+  }
+}
+
+export function updateBlockscreenReason(reason: string, done: boolean = true) {
+  const root = hasExistingShadowRoot();
+  if (!root) return;
+  const overlay = root.getElementById('focus-blockscreen-overlay');
+  const reasonEl = overlay?.querySelector('#fg-block-reason') as HTMLElement | null;
+  if (!reasonEl) return;
+  renderBlockReason(reasonEl, reason, !done);
 }
 
 function pauseActiveMedia() {
@@ -159,7 +195,7 @@ export function showBlockscreenOverlay(
     <div class="content-container">
       <img src="${faviconUrl}" class="domain-logo" alt="${domain} icon" onerror="this.style.display='none'">
       <h1 class="title">${domain}</h1>
-      <p class="subtitle" style="margin-bottom: 24px;">${primaryMessage}</p>
+      <p id="fg-block-reason" class="subtitle" style="margin-bottom: 24px; min-height: 1.6em;"></p>
       
       ${goalBannerHtml}
 
@@ -180,6 +216,11 @@ export function showBlockscreenOverlay(
   `;
 
   root.appendChild(overlay);
+
+  const reasonEl = overlay.querySelector('#fg-block-reason') as HTMLElement | null;
+  if (reasonEl) {
+    renderBlockReason(reasonEl, primaryMessage, Boolean(aiOptions?.isStreaming));
+  }
 
   const timerContainer = overlay.querySelector('#block-timer-container') as HTMLElement;
   const timerDisplay = overlay.querySelector('#block-timer-display') as HTMLElement;
