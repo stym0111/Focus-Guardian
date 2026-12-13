@@ -715,15 +715,15 @@ export async function evaluateTabForGuardian(
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
       return;
     }
-    if (cached.verdict === 2 || cached.verdict === 3) {
+    if (cached.verdict === 2) {
       await sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
-        verdict: cached.verdict,
+        verdict: 2,
         goal: activeSession.goal,
         reason: cached.reason,
         targetUrl: ctx.url,
         strictMode: activeSession.strictMode,
-        autoTriggered: Boolean(cached.verdict === 2 && activeSession.strictMode),
+        autoTriggered: false,
       });
       return;
     }
@@ -777,10 +777,10 @@ export async function evaluateTabForGuardian(
         sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
         return;
       }
-      if (fastPath.verdict === 3) {
+      if (fastPath.verdict === 2) {
         await sendOverlayMessage(tabId, ['blockscreen'], {
           type: 'GUARDIAN_SHOW_BLOCK',
-          verdict: 3,
+          verdict: 2,
           goal: activeSession.goal,
           reason: fastPath.reason,
           targetUrl: ctx.url,
@@ -812,7 +812,7 @@ export async function evaluateTabForGuardian(
     const needsStage2SafetyNet = !hasDetailedContext && isGenericOrEmptyTitle;
 
     let activeStreamId = '';
-    let streamedVerdictShown: (2 | 3) | null = null;
+    let streamedVerdictShown: 2 | null = null;
     let streamOverlayReady = false;
     let latestStreamedReason = '';
 
@@ -833,7 +833,7 @@ export async function evaluateTabForGuardian(
       return {
         streamId,
         callbacks: {
-          onVerdictDetected: (v: 2 | 3) => {
+          onVerdictDetected: (v: 2) => {
             if (!isPassCurrent()) return;
             streamedVerdictShown = v;
             const isStrict = Boolean(activeSession.strictMode);
@@ -851,7 +851,7 @@ export async function evaluateTabForGuardian(
                 reason: latestStreamedReason,
                 targetUrl: ctx.url,
                 strictMode: isStrict,
-                autoTriggered: v === 2 && isStrict,
+                autoTriggered: false,
                 streaming: true,
                 streamId,
               });
@@ -1064,7 +1064,7 @@ export async function evaluateTabForGuardian(
       await chrome.storage.local.set({ [STORAGE_KEYS.GUARDIAN_VERDICTS]: updatedVerdicts });
     }
 
-    // Execute Decision (0, 1, 2, 3)
+    // Execute Decision (0, 1, 2)
     if (verdict === 0) {
       await clearTabRecheckAlarm(tabId);
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
@@ -1077,10 +1077,9 @@ export async function evaluateTabForGuardian(
           delayInMinutes: WAIT_AND_WATCH_MINUTES,
         });
       }
-    } else if (verdict === 2 || verdict === 3) {
+    } else if (verdict === 2) {
       await clearTabRecheckAlarm(tabId);
       const isStrict = Boolean(latestSession.strictMode);
-      const shouldAutoAppeal = verdict === 2 && isStrict;
 
       if (streamOverlayReady && streamedVerdictShown === verdict && activeStreamId) {
         sendTabMessageSafe(tabId, {
@@ -1098,34 +1097,8 @@ export async function evaluateTabForGuardian(
           reason: decision.reason,
           targetUrl: ctx.url,
           strictMode: isStrict,
-          autoTriggered: shouldAutoAppeal,
+          autoTriggered: false,
         });
-      }
-
-      if (shouldAutoAppeal) {
-        const existingPending = latestState.pendingAppeal;
-        const alreadyPromptedRecently = Boolean(
-          existingPending &&
-            existingPending.sessionId === latestSession.id &&
-            normalizeGuardianUrl(existingPending.url || '', existingPending.domain || '') === urlKey &&
-            Date.now() - (existingPending.requestedAt || 0) < 20_000
-        );
-        if (!alreadyPromptedRecently) {
-          void handleOpenGuardianAppeal(
-            {
-              url: ctx.url,
-              domain,
-              title: finalTitle,
-              snippet: finalSnippet || finalHeadings,
-              verdict: 2,
-              reason: decision.reason,
-            },
-            { tabId },
-            // Never call sidePanel.open without a user gesture; pre-stage the appeal
-            // and let the user's click on "Explain to Guardian AI" open the panel reliably.
-            { skipSidePanelOpen: true, autoTriggered: true }
-          );
-        }
       }
     }
   } catch (err) {
@@ -1452,7 +1425,7 @@ export function handleTabClosedForGuardian(tabId: number) {
 }
 
 /**
- * Prepares the structured AI1 -> AI2 handoff payload when the user appeals a `2` or `3` decision,
+ * Prepares the structured AI1 -> AI2 handoff payload when the user appeals a `2` (BLOCK) decision,
  * opens the side panel, and directs it to the Guardian AI tab without starting any AI2 chat call.
  */
 export async function handleOpenGuardianAppeal(
@@ -1505,7 +1478,7 @@ export async function handleOpenGuardianAppeal(
     domain: targetDomain,
     title: payload.title || existingPending?.title || '',
     snippet: payload.snippet || existingPending?.snippet || '',
-    verdict: (payload.verdict === 2 ? 2 : 3) as GuardianVerdictCode,
+    verdict: 2 as GuardianVerdictCode,
     reason: payload.reason || existingPending?.reason || '',
     requestedAt: sameRecentAppeal && existingPending ? existingPending.requestedAt : now,
     autoTriggered: Boolean(options?.autoTriggered ?? (sameRecentAppeal ? existingPending?.autoTriggered : false)),
@@ -1557,7 +1530,7 @@ export async function applyGuardianOverrideInBackground(payload: {
   }
 
   const expiresAt = payload.durationMinutes ? Date.now() + payload.durationMinutes * 60_000 : undefined;
-  const verdict: GuardianVerdictCode = payload.allow ? 0 : 3;
+  const verdict: GuardianVerdictCode = payload.allow ? 0 : 2;
   const isUrlScoped = payload.scope === 'url' && Boolean(payload.url);
   const targetUrlKey = payload.url ? normalizeGuardianUrl(payload.url, payload.domain) : '';
 
@@ -1607,7 +1580,7 @@ export async function applyGuardianOverrideInBackground(payload: {
           } else {
             await sendOverlayMessage(tab.id, ['blockscreen'], {
               type: 'GUARDIAN_SHOW_BLOCK',
-              verdict: 3,
+              verdict: 2,
               goal: session.goal,
               reason: payload.reason || 'Blocked by Guardian AI for this focus session.',
               targetUrl: tab.url,

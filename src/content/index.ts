@@ -394,7 +394,7 @@ function clearAIBlockOverlay() {
   if (root) {
     root.querySelectorAll('#focus-blockscreen-overlay').forEach((el) => {
       const overlayType = (el as HTMLElement).dataset?.overlayType;
-      if (wasAIBlocked || overlayType === 'ai-block' || overlayType === 'ai-justify') {
+      if (wasAIBlocked || overlayType === 'ai-block') {
         el.remove();
       }
     });
@@ -809,12 +809,9 @@ if (IS_EXTENSION) {
       isAIBlockedOnPage = true;
       const blockedDomain = getDomain();
       const blockedUrl = window.location.href;
-      const verdict = message.verdict === 2 ? 2 : 3;
-      const overlayType = verdict === 2 ? 'ai-justify' : 'ai-block';
-      const defaultMsg =
-        verdict === 2
-          ? 'This page looks like a detour — want to explain why you need it?'
-          : 'This page pulls attention away from your current focus goal.';
+      const verdict = 2 as const;
+      const overlayType = 'ai-block' as const;
+      const defaultMsg = 'This page pulls attention away from your current focus goal.';
       const isStreaming = Boolean(message.streaming);
       const streamId = typeof message.streamId === 'string' ? message.streamId : null;
       activeAIBlockStreamId = streamId;

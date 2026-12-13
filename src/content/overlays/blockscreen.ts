@@ -80,7 +80,7 @@ export function showBlockscreenOverlay(
   const existing = root.getElementById('focus-blockscreen-overlay');
   if (existing) {
     // Allow upgrading an existing overlay when AI options change
-    if (type === 'ai-block' || type === 'ai-justify') {
+    if (type === 'ai-block') {
       existing.remove();
     } else {
       return;
@@ -152,7 +152,7 @@ export function showBlockscreenOverlay(
     </button>
   ` : '';
 
-  const isAIBlock = type === 'ai-block' || type === 'ai-justify';
+  const isAIBlock = type === 'ai-block';
   const isStrictAI = Boolean(aiOptions?.strictMode);
 
   const goalBannerHtml = (isAIBlock && aiOptions?.goal) ? `
@@ -165,7 +165,6 @@ export function showBlockscreenOverlay(
     ? isStrictAI
       ? `
     <div style="display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 8px; width: 100%; max-width: 440px;">
-      ${type === 'ai-justify' ? `<p style="margin:0;font-size:13px;color:rgba(255,255,255,0.68);">This page looks borderline for your goal. Open Guardian AI to explain why you need it.</p>` : ''}
       <div style="display: flex; flex-wrap: wrap; gap: 10px; width: 100%;">
         <button id="btn-guardian-back" type="button" class="btn btn-secondary" style="flex: 1; padding: 15px 16px; font-size: 14px;">
           Go Back
@@ -174,7 +173,7 @@ export function showBlockscreenOverlay(
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
-          ${type === 'ai-justify' ? 'Explain to Guardian AI' : 'Appeal with Guardian AI'}
+          Appeal with Guardian AI
         </button>
       </div>
     </div>
@@ -340,7 +339,7 @@ export function showBlockscreenOverlay(
       let remainingSeconds = 0;
       const now = Date.now();
 
-      if (type === 'focus' || type === 'ai-block' || type === 'ai-justify') {
+      if (type === 'focus' || type === 'ai-block') {
         const session = (res.guardianSession || res.focusSession) as any;
         const endTs = session?.endsAt || session?.endTime;
         if (session && session.isActive && endTs) {

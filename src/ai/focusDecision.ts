@@ -59,8 +59,7 @@ export interface FocusDecisionResult {
 const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
   0: 'This page fits your focus goal or is an essential utility.',
   1: 'Neutral starting page — giving you a moment before checking again.',
-  2: 'This page looks like a possible detour from your goal. Explain if you need it.',
-  3: 'This page pulls attention away from your current focus goal.',
+  2: 'This page pulls attention away from your current focus goal.',
 };
 
 const AUTH_DOMAIN_EXACT = new Set([
@@ -208,14 +207,14 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
     !goalMentionsAny(goalLower, [domain, domainBase])
   ) {
     return {
-      verdict: 3,
+      verdict: 2,
       reason: `Keeping ${domain} paused so your focus session stays on track.`,
     };
   }
 
   // 5. Active manual block rule -> instant BLOCK (no need to ask AI)
   if (input.hasManualBlockRule) {
-    return { verdict: 3, reason: 'Blocked by your active focus rules.' };
+    return { verdict: 2, reason: 'Blocked by your active focus rules.' };
   }
 
   return null;
@@ -250,7 +249,7 @@ export function evaluateObviousDistractionFallback(
     !goalMentionsAny(goalLower, ['short', 'shorts', 'reel', 'reels', 'tiktok', 'video edit', 'social media'])
   ) {
     return {
-      verdict: 3,
+      verdict: 2,
       reason: `Short-form videos on ${domain} easily derail your "${(input.goal || 'focus').slice(0, 32)}" session.`,
     };
   }
@@ -280,7 +279,7 @@ export function evaluateObviousDistractionFallback(
       ])
     ) {
       return {
-        verdict: 3,
+        verdict: 2,
         reason: `The ${domain} home feed isn't helping you finish "${(input.goal || 'focus').slice(0, 32)}".`,
       };
     }
@@ -346,18 +345,18 @@ function cleanExtractedReason(rawReason?: string): string | undefined {
     .trim()
     .slice(0, 160);
   if (cleaned.length < 4) return undefined;
-  if (/^(?:ALLOW|WAIT|ASK|BLOCK|NEED_MORE_INFO|MORE_INFO)$/i.test(cleaned)) {
+  if (/^(?:ALLOW|WAIT|BLOCK|NEED_MORE_INFO|MORE_INFO)$/i.test(cleaned)) {
     return undefined;
   }
   return cleaned;
 }
 
 /**
- * Extracts a streaming verdict (2 or 3) and partial reason as soon as the leading command
+ * Extracts a streaming BLOCK verdict (2) and partial reason as soon as the leading command
  * digit appears in AI1's output stream, without waiting for the sentence to finish.
  */
 export function parseStreamingVerdictPrefix(rawText: string): {
-  verdict: 2 | 3;
+  verdict: 2;
   partialReason: string;
 } | null {
   const trimmedStart = (rawText || '').replace(/^\s+/, '');
@@ -365,26 +364,26 @@ export function parseStreamingVerdictPrefix(rawText: string): {
 
   const match =
     trimmedStart.match(
-      /^[`"'*(\s]*([23])(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/
+      /^[`"'*(\s]*(2)(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/
     ) ||
     trimmedStart.match(
-      /^(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([23])(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/i
+      /^(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*(2)(?:\*{0,2}|[`"')]*)(?:\s*\|\s*|\s*[-:–—]\s*|\s+|$)([\s\S]*)$/i
     );
 
   if (!match) return null;
-  const verdict = Number(match[1]) as 2 | 3;
+  const verdict = 2 as const;
   const rawRest = (match[2] || '')
     .replace(/^[\s|:\-–—*`"']+/, '')
     .replace(/[`*]+$/g, '');
-  const partialReason = /^(?:ASK|BLOCK)$/i.test(rawRest.trim()) ? '' : rawRest.slice(0, 160);
+  const partialReason = /^BLOCK$/i.test(rawRest.trim()) ? '' : rawRest.slice(0, 160);
   return { verdict, partialReason };
 }
 
 /**
- * Parses AI1's verdict (0 | 1 | 2 | 3) or Stage-1 `4` / `NEED_MORE_INFO`,
- * plus optional `|<short reason>` rationale for 2 (ASK) and 3 (BLOCK).
+ * Parses AI1's verdict (0 | 1 | 2) or Stage-1 `3` / `NEED_MORE_INFO`,
+ * plus optional `|<short reason>` rationale for 2 (BLOCK).
  * Tolerates single-digit responses, trailing rationale, punctuation, markdown, or keyword labels
- * so valid BLOCK (3) / ASK (2) verdicts are never silently discarded.
+ * so valid BLOCK (2) verdicts are never silently discarded.
  */
 export function parseDecisionVerdict(
   rawText: string,
@@ -402,54 +401,51 @@ export function parseDecisionVerdict(
 
   if (allowMoreInfo) {
     if (
-      /^[`"'*(\s]*4(?:\b|[^0-9])/.test(cleaned) ||
+      /^[`"'*(\s]*3(?:\b|[^0-9])/.test(cleaned) ||
       /\b(?:NEED_MORE_INFO|MORE_INFO)\b/i.test(cleaned) ||
-      /(?:verdict|decision|code)\s*[:=-]\s*4\b/i.test(cleaned)
+      /(?:verdict|decision|code)\s*[:=-]\s*3\b/i.test(cleaned)
     ) {
       return { verdict: 0, needsMoreInfo: true, valid: true };
     }
   }
 
   // Exact single digit match
-  if (/^[0-3]$/.test(cleaned)) {
+  if (/^[0-2]$/.test(cleaned)) {
     return { verdict: Number(cleaned) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
-  // Pipe-delimited format: "3|Gaming stream unrelated to studying"
-  const pipeMatch = cleaned.match(/^[`"'*(\s]*([0-3])\s*\|\s*(.+)$/);
+  // Pipe-delimited format: "2|Gaming stream unrelated to studying"
+  const pipeMatch = cleaned.match(/^[`"'*(\s]*([0-2])\s*\|\s*(.+)$/);
   if (pipeMatch) {
     const verdict = Number(pipeMatch[1]) as GuardianVerdictCode;
     return {
       verdict,
       needsMoreInfo: false,
       valid: true,
-      reason: verdict === 2 || verdict === 3 ? cleanExtractedReason(pipeMatch[2]) : undefined,
+      reason: verdict === 2 ? cleanExtractedReason(pipeMatch[2]) : undefined,
     };
   }
 
-  // Leading digit with optional markdown/punctuation/rationale (e.g. "3 - Unrelated", "**3**", "3\nReason...")
-  const leadingMatch = cleaned.match(/^[`"'*(\s]*([0-3])(?:\b|[^0-9])([\s\S]*)$/);
+  // Leading digit with optional markdown/punctuation/rationale (e.g. "2 - Unrelated", "**2**", "2\nReason...")
+  const leadingMatch = cleaned.match(/^[`"'*(\s]*([0-2])(?:\b|[^0-9])([\s\S]*)$/);
   if (leadingMatch) {
     const verdict = Number(leadingMatch[1]) as GuardianVerdictCode;
     return {
       verdict,
       needsMoreInfo: false,
       valid: true,
-      reason: verdict === 2 || verdict === 3 ? cleanExtractedReason(leadingMatch[2]) : undefined,
+      reason: verdict === 2 ? cleanExtractedReason(leadingMatch[2]) : undefined,
     };
   }
 
-  // Labeled digit anywhere (e.g. "Decision: 3", "Verdict: 2 (ASK)")
-  const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([0-3])\b/i);
+  // Labeled digit anywhere (e.g. "Decision: 2", "Verdict: 2 (BLOCK)")
+  const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([0-2])\b/i);
   if (labelMatch) {
     return { verdict: Number(labelMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
   }
 
   // Keyword fallback if model answered with word instead of digit
   if (/\bBLOCK\b/i.test(cleaned)) {
-    return { verdict: 3, needsMoreInfo: false, valid: true };
-  }
-  if (/\bASK\b/i.test(cleaned)) {
     return { verdict: 2, needsMoreInfo: false, valid: true };
   }
   if (/\bWAIT\b/i.test(cleaned)) {
@@ -469,8 +465,8 @@ export type AIGenerateStreamFn = (
 ) => Promise<AIGenerateResult>;
 
 export interface FocusDecisionStreamCallbacks {
-  onVerdictDetected?: (verdict: 2 | 3) => void;
-  onReasonChunk?: (partialReason: string, verdict: 2 | 3) => void;
+  onVerdictDetected?: (verdict: 2) => void;
+  onReasonChunk?: (partialReason: string, verdict: 2) => void;
 }
 
 /**
@@ -535,7 +531,7 @@ export async function evaluateFocusDecision(
   };
 
   try {
-    let detectedVerdict: (2 | 3) | null = null;
+    let detectedVerdict: 2 | null = null;
     let lastEmittedReason = '';
 
     const result = useStream
@@ -567,7 +563,7 @@ export async function evaluateFocusDecision(
       const finishReason = rawResp?.candidates?.[0]?.finishReason;
       const blockReason = rawResp?.promptFeedback?.blockReason;
       if (finishReason === 'SAFETY' || Boolean(blockReason)) {
-        const safetyVerdict: GuardianVerdictCode = input.strictMode ? 3 : 2;
+        const safetyVerdict: GuardianVerdictCode = 2;
         console.warn(
           `[AI1] Cloud response blocked by safety filter (${blockReason || finishReason}); returning verdict ${safetyVerdict}.`
         );

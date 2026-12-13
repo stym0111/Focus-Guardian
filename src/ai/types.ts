@@ -6,7 +6,7 @@ import type {
   TypedSchema,
 } from 'firebase/ai';
 
-export type AIVerdictCode = 0 | 1 | 2 | 3;
+export type AIVerdictCode = 0 | 1 | 2;
 
 export type AIInferencePreference =
   | 'prefer_on_device'

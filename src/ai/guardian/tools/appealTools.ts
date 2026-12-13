@@ -131,7 +131,7 @@ export const appealTools: GuardianToolSpec[] = [
   {
     name: 'block_site',
     description:
-      'Uphold or apply a strict BLOCK on a domain or URL for the current focus session (never returns Ask/2).',
+      'Uphold or apply a strict BLOCK on a domain or URL for the current focus session.',
     categories: ['appeal', 'focus'],
     riskLevel: 'reversible',
     localSignature: 'block_site(domain: string, url?: string, reason?: string)',

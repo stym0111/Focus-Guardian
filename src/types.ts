@@ -172,7 +172,7 @@ export interface Settings {
   aiCloudModel?: AICloudModel;
 }
 
-export type GuardianVerdictCode = 0 | 1 | 2 | 3;
+export type GuardianVerdictCode = 0 | 1 | 2;
 
 export interface GuardianGoalSession {
   id: string;
