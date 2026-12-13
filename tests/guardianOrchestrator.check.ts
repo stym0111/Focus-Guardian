@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { runGuardianOrchestratorTurn } from '../src/ai/guardian/orchestrator.ts';
+import { guardianToolRegistry } from '../src/ai/guardian/toolRegistry.ts';
 import type { AIGenerateRequest, AIGenerateResult } from '../src/ai/types.ts';
 import type { GuardianToolEnv } from '../src/ai/guardian/types.ts';
 
@@ -257,6 +258,124 @@ async function main() {
     ['get_focus_status', 'get_usage_stats', 'grant_controlled_break']
   );
   console.log('5. Cloud break tool isolation passed');
+
+  // 6. All Cloud FunctionDeclaration schemas serialize cleanly for Gemini API
+  const serializedDecls = JSON.parse(JSON.stringify(guardianToolRegistry.getAllDeclarations())) as Array<{
+    name: string;
+    parameters?: { type?: string; properties?: Record<string, any>; required?: string[]; optionalProperties?: string[] };
+  }>;
+  const zeroArgTools = new Set([
+    'get_focus_status',
+    'get_settings',
+    'get_pending_appeal_context',
+    'get_blocking_rules',
+  ]);
+  for (const decl of serializedDecls) {
+    if (zeroArgTools.has(decl.name)) {
+      assert.equal(decl.parameters, undefined, `${decl.name} must omit empty parameters`);
+    } else {
+      assert.ok(decl.parameters, `${decl.name} must define parameters`);
+      assert.ok(
+        decl.parameters.properties && Object.keys(decl.parameters.properties).length > 0,
+        `${decl.name} must have non-empty properties`
+      );
+      assert.equal(
+        decl.parameters.optionalProperties,
+        undefined,
+        `${decl.name} must not leak optionalProperties after toJSON()`
+      );
+    }
+  }
+  const byName = new Map(serializedDecls.map((d) => [d.name, d]));
+  assert.equal(byName.get('update_settings')?.parameters?.required, undefined);
+  assert.equal(byName.get('get_usage_stats')?.parameters?.required, undefined);
+  assert.equal(byName.get('get_open_tabs')?.parameters?.required, undefined);
+  assert.equal(byName.get('get_focus_history')?.parameters?.required, undefined);
+  assert.equal(byName.get('end_focus_session')?.parameters?.required, undefined);
+  assert.deepEqual(byName.get('start_focus_session')?.parameters?.required, ['goal', 'durationMinutes']);
+  assert.deepEqual(byName.get('manage_site_rule')?.parameters?.required, ['operation', 'target']);
+  assert.deepEqual(byName.get('allow_site')?.parameters?.required, ['domain']);
+  assert.deepEqual(byName.get('block_site')?.parameters?.required, ['domain']);
+  assert.deepEqual(byName.get('grant_controlled_break')?.parameters?.required, ['minutes']);
+  assert.deepEqual(byName.get('search_settings')?.parameters?.required, ['query']);
+  console.log('6. Cloud tool schema serialization passed');
+
+  // 7. Cloud native function calling round-trip uses role: 'user', preserves call.id & thoughtSignature, and omits temperature
+  const cloudReqs: AIGenerateRequest[] = [];
+  let cloudRound = 0;
+  const cloudUpdates: Array<Record<string, any>> = [];
+  const cloudToolEnv = createActiveSessionEnv({
+    updateSettings: (patches) => {
+      cloudUpdates.push(patches as Record<string, any>);
+    },
+  });
+  const cloudRes = await runGuardianOrchestratorTurn(
+    {
+      history: [{ role: 'assistant', text: 'How can I help with your settings?' }],
+      userMessage: 'Switch theme to light',
+      mode: 'balanced',
+      env: cloudToolEnv,
+      inferenceMode: 'prefer_in_cloud',
+    },
+    {
+      streamFn: async (req): Promise<AIGenerateResult<unknown>> => {
+        cloudReqs.push({
+          ...req,
+          contents: req.contents ? JSON.parse(JSON.stringify(req.contents)) : undefined,
+        });
+        cloudRound++;
+        if (cloudRound === 1) {
+          const fakeCall = { id: 'call_theme_1', name: 'update_settings', args: { theme: 'light' } };
+          return {
+            text: '',
+            source: 'in_cloud',
+            role: 'guardian-chat',
+            model: 'gemini-3.5-flash-lite',
+            backend: 'google_ai',
+            latencyMs: 10,
+            fallbackUsed: false,
+            rawResponse: {
+              functionCalls: () => [fakeCall],
+              candidates: [
+                {
+                  content: {
+                    role: 'model',
+                    parts: [{ functionCall: fakeCall, thoughtSignature: 'sig_abc' }],
+                  },
+                },
+              ],
+            },
+          };
+        }
+        return {
+          text: 'Switched your theme to light.',
+          source: 'in_cloud',
+          role: 'guardian-chat',
+          model: 'gemini-3.5-flash-lite',
+          backend: 'google_ai',
+          latencyMs: 10,
+          fallbackUsed: false,
+          rawResponse: {
+            functionCalls: () => [],
+            candidates: [{ content: { role: 'model', parts: [{ text: 'Switched your theme to light.' }] } }],
+          },
+        };
+      },
+    }
+  );
+  assert.equal(cloudRes.text, 'Switched your theme to light.');
+  assert.deepEqual(cloudUpdates, [{ theme: 'light' }]);
+  assert.equal(cloudReqs[0].generationConfig?.temperature, undefined);
+  assert.equal(cloudReqs[0].contents?.[0]?.role, 'user');
+  const round2Contents = cloudReqs[1].contents || [];
+  const fnRespTurn = round2Contents[round2Contents.length - 1];
+  assert.equal(fnRespTurn.role, 'user');
+  assert.equal((fnRespTurn.parts[0] as any).functionResponse?.id, 'call_theme_1');
+  assert.equal((fnRespTurn.parts[0] as any).functionResponse?.name, 'update_settings');
+  const modelCallTurn = round2Contents[round2Contents.length - 2];
+  assert.equal(modelCallTurn.role, 'model');
+  assert.equal((modelCallTurn.parts[0] as any).thoughtSignature, 'sig_abc');
+  console.log('7. Cloud native functionResponse & generationConfig passed');
 }
 
 main()

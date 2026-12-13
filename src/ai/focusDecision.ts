@@ -523,7 +523,6 @@ export async function evaluateFocusDecision(
     signal: options?.signal,
     generationConfig: {
       maxOutputTokens: 64,
-      temperature: 0.1,
       ...(supportsZeroThinkingBudget(cloudModel)
         ? { thinkingConfig: { thinkingBudget: 0 } }
         : {}),
@@ -743,7 +742,6 @@ export async function validateFocusGoal(
       cloudModel,
       generationConfig: {
         maxOutputTokens: 96,
-        temperature: 0.1,
         responseJsonSchema: GOAL_VALIDATION_RESPONSE_SCHEMA,
         ...(supportsZeroThinkingBudget(cloudModel)
           ? { thinkingConfig: { thinkingBudget: 0 } }

@@ -332,7 +332,7 @@ function buildConversationContents(params: {
       });
     }
     contents.push(currentUserTurn);
-    return contents;
+    return normalizeConversationTurnOrder(contents);
   }
 
   let usedTokens = estimateOnDeviceTokens(userTurnText) + 4;
@@ -369,7 +369,31 @@ function buildConversationContents(params: {
   }
 
   contents.push(...keptHistory, currentUserTurn);
-  return contents;
+  return normalizeConversationTurnOrder(contents);
+}
+
+/**
+ * Ensures `contents` starts with a `user` turn and alternates `user` / `model`
+ * so Cloud Gemini 3.x/4.x models never reject appeal threads or gap-filtered histories.
+ */
+function normalizeConversationTurnOrder(contents: Content[]): Content[] {
+  if (contents.length === 0) return contents;
+  const merged: Content[] = [];
+  for (const item of contents) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === item.role) {
+      merged[merged.length - 1] = {
+        role: prev.role,
+        parts: [...prev.parts, ...item.parts],
+      };
+    } else {
+      merged.push(item);
+    }
+  }
+  if (merged[0]?.role === 'model') {
+    merged.unshift({ role: 'user', parts: [{ text: 'Continue.' }] });
+  }
+  return merged;
 }
 
 function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
@@ -603,9 +627,6 @@ export async function runGuardianOrchestratorTurn(
           inferenceMode: effectiveInferenceMode,
           cloudModel,
           signal: input.signal,
-          generationConfig: {
-            temperature: 0.4,
-          },
         },
         {
           onChunk: (_delta, accumulated) => {
@@ -756,7 +777,11 @@ export async function runGuardianOrchestratorTurn(
     }
 
     if (nativeCalls.length > 0) {
-      const modelParts: Part[] = aggregated.candidates?.[0]?.content?.parts || [];
+      const rawModelParts: Part[] = aggregated?.candidates?.[0]?.content?.parts || [];
+      const modelParts: Part[] =
+        rawModelParts.length > 0
+          ? rawModelParts
+          : nativeCalls.map((call) => ({ functionCall: call }));
       contents.push({ role: 'model', parts: modelParts });
 
       const responseParts: Part[] = [];
@@ -785,13 +810,14 @@ export async function runGuardianOrchestratorTurn(
 
         responseParts.push({
           functionResponse: {
+            ...(call.id ? { id: call.id } : {}),
             name: call.name,
             response: execRes.data,
           },
         });
       }
 
-      contents.push({ role: 'function', parts: responseParts });
+      contents.push({ role: 'user', parts: responseParts });
       if (latestVisibleText) {
         latestVisibleText = '';
         input.onTextUpdate?.('');

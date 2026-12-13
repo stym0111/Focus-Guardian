@@ -78,6 +78,7 @@ export const tabTools: GuardianToolSpec[] = [
             description: 'Optional site name, domain, or title keyword filter (e.g. "instagram")',
           }),
         },
+        optionalProperties: ['query'],
       }),
     },
     validateArgs: (raw) => {

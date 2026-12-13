@@ -83,7 +83,6 @@ export const focusTools: GuardianToolSpec[] = [
       name: 'get_focus_status',
       description:
         'Get current focus session status, active goal, remaining minutes, strict mode, break state, and Stay in Control setting.',
-      parameters: Schema.object({ properties: {} }),
     },
     validateArgs: () => ({ ok: true, args: {} }),
     execute: async (_args, env) => {
@@ -122,10 +121,12 @@ export const focusTools: GuardianToolSpec[] = [
         'Fetch focus session history and completed focus minutes for today, this week, or all time.',
       parameters: Schema.object({
         properties: {
-          period: Schema.string({
+          period: Schema.enumString({
+            enum: ['today', 'week', 'all'],
             description: 'One of: today, week, all (defaults to week)',
           }),
         },
+        optionalProperties: ['period'],
       }),
     },
     validateArgs: (raw) => {
@@ -195,7 +196,7 @@ export const focusTools: GuardianToolSpec[] = [
             description: 'Optional strict mode lock for this session',
           }),
         },
-        required: ['goal', 'durationMinutes'],
+        optionalProperties: ['strictMode'],
       }),
     },
     validateArgs: (raw) => {
@@ -252,7 +253,6 @@ export const focusTools: GuardianToolSpec[] = [
         properties: {
           minutes: Schema.integer({ description: 'Additional minutes to add (1 to 180)' }),
         },
-        required: ['minutes'],
       }),
     },
     validateArgs: (raw) => {
@@ -301,7 +301,6 @@ export const focusTools: GuardianToolSpec[] = [
         properties: {
           goal: Schema.string({ description: 'Updated focus task goal' }),
         },
-        required: ['goal'],
       }),
     },
     validateArgs: (raw) => {
@@ -348,6 +347,7 @@ export const focusTools: GuardianToolSpec[] = [
         properties: {
           reason: Schema.string({ description: 'Optional reason for ending the session' }),
         },
+        optionalProperties: ['reason'],
       }),
     },
     validateArgs: (raw) => ({

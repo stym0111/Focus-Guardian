@@ -294,12 +294,22 @@ export const settingsTools: GuardianToolSpec[] = [
             description:
               'Keywords describing the setting(s), e.g. "theme", "cloud model", "pomodoro break", "sound", "incognito", "reset", or "all".',
           }),
-          category: Schema.string({
+          category: Schema.enumString({
+            enum: [
+              'all',
+              'guardian-ai',
+              'general',
+              'protection',
+              'deep-work',
+              'audio',
+              'account',
+              'data',
+            ],
             description:
               'Optional category filter: all, guardian-ai, general, protection, deep-work, audio, account, data',
           }),
         },
-        required: ['query'],
+        optionalProperties: ['category'],
       }),
     },
     validateArgs: (raw) => {
@@ -342,7 +352,6 @@ export const settingsTools: GuardianToolSpec[] = [
     declaration: {
       name: 'get_settings',
       description: 'Read all current Focus Guardian extension settings.',
-      parameters: Schema.object({ properties: {} }),
     },
     validateArgs: () => ({ ok: true, args: {} }),
     execute: async (_args, env) => ({
@@ -368,7 +377,6 @@ export const settingsTools: GuardianToolSpec[] = [
               'Setting ID or name, e.g. strict-mode, appearance-theme, ai-cloud-model, stay-in-control',
           }),
         },
-        required: ['settingName'],
       }),
     },
     validateArgs: (raw) => {
@@ -433,7 +441,6 @@ export const settingsTools: GuardianToolSpec[] = [
               'Array of 1 to 4 setting IDs (from search_settings), e.g. ["ai-cloud-model"], ["safe-search"], ["reset-all-data"].',
           }),
         },
-        required: ['settingIds'],
       }),
     },
     validateArgs: (raw) => {
@@ -552,11 +559,15 @@ export const settingsTools: GuardianToolSpec[] = [
           shortBreakMinutes: Schema.integer({ description: 'Short break duration in minutes (1-720)' }),
           longBreakMinutes: Schema.integer({ description: 'Long break duration in minutes (1-720)' }),
           longBreakInterval: Schema.integer({ description: 'Sessions before long break (1-20)' }),
-          theme: Schema.string({ description: 'One of: light, dark, system' }),
+          theme: Schema.enumString({
+            enum: ['light', 'dark', 'system'],
+            description: 'One of: light, dark, system',
+          }),
           language: Schema.string({
             description: 'App language code or name, e.g. en, es, de, fr, hi, ja, ko',
           }),
-          aiInferenceMode: Schema.string({
+          aiInferenceMode: Schema.enumString({
+            enum: ['prefer_on_device', 'prefer_in_cloud', 'only_on_device'],
             description: 'One of: prefer_on_device, prefer_in_cloud, only_on_device',
           }),
           soundVolume: Schema.number({ description: 'Ambient sound volume from 0 to 1' }),
@@ -564,6 +575,34 @@ export const settingsTools: GuardianToolSpec[] = [
           selectedSound: Schema.string({ description: 'Sound ID: rain, fire, breeze, or custom ID' }),
           voiceURI: Schema.string({ description: 'System TTS voice URI' }),
         },
+        optionalProperties: [
+          'settingId',
+          'value',
+          'strictMode',
+          'stayInControl',
+          'askEveryTime',
+          'grayscaleMode',
+          'notifications',
+          'autoStartBreaks',
+          'autoStartFocus',
+          'safeSearch',
+          'isSoundEnabled',
+          'isVoiceEnabled',
+          'isBlockAllExceptEnabled',
+          'wakeHour',
+          'sleepHour',
+          'workMinutes',
+          'shortBreakMinutes',
+          'longBreakMinutes',
+          'longBreakInterval',
+          'theme',
+          'language',
+          'aiInferenceMode',
+          'soundVolume',
+          'voiceVolume',
+          'selectedSound',
+          'voiceURI',
+        ],
       }),
     },
     validateArgs: (raw) => {

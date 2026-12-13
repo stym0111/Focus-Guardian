@@ -99,7 +99,8 @@ export const usageStatsTools: GuardianToolSpec[] = [
         'Fetch compact browsing usage statistics (total screen time, distracting time, short videos, top sites, focus time) for today, week, month, custom date range, or a specific domain.',
       parameters: Schema.object({
         properties: {
-          period: Schema.string({
+          period: Schema.enumString({
+            enum: ['today', 'week', 'month', 'custom'],
             description: 'One of: today, week, month, custom (defaults to today)',
           }),
           domain: Schema.string({
@@ -112,6 +113,7 @@ export const usageStatsTools: GuardianToolSpec[] = [
             description: 'Optional end date YYYY-MM-DD when period is custom',
           }),
         },
+        optionalProperties: ['period', 'domain', 'startDate', 'endDate'],
       }),
     },
     validateArgs: (raw) => {

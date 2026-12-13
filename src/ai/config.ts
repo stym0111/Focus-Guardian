@@ -498,9 +498,7 @@ export function getAIRoleConfig(role: AIRoleName): AIRoleConfig {
     role,
     defaultInferenceMode: DEFAULT_INFERENCE_MODE,
     defaultCloudModel: getDefaultCloudModel(),
-    defaultGenerationConfig: {
-      temperature: 0.3,
-    },
+    defaultGenerationConfig: {},
     defaultTimeoutMs: 30_000,
     onDeviceTemperature: 0.3,
     onDeviceTopK: 8,

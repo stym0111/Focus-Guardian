@@ -15,7 +15,6 @@ export const rulesTools: GuardianToolSpec[] = [
     declaration: {
       name: 'get_blocking_rules',
       description: 'List configured website blocking rules and daily time limits.',
-      parameters: Schema.object({ properties: {} }),
     },
     validateArgs: () => ({ ok: true, args: {} }),
     execute: async (_args, env) => {
@@ -57,7 +56,8 @@ export const rulesTools: GuardianToolSpec[] = [
         'Permanently block a website, remove a block rule, or set/remove a daily usage limit on a domain.',
       parameters: Schema.object({
         properties: {
-          operation: Schema.string({
+          operation: Schema.enumString({
+            enum: ['block', 'unblock', 'set_daily_limit', 'remove_daily_limit'],
             description: 'One of: block, unblock, set_daily_limit, remove_daily_limit',
           }),
           target: Schema.string({
@@ -67,7 +67,7 @@ export const rulesTools: GuardianToolSpec[] = [
             description: 'Required for set_daily_limit: allowed daily minutes (1 to 600)',
           }),
         },
-        required: ['operation', 'target'],
+        optionalProperties: ['dailyLimitMinutes'],
       }),
     },
     validateArgs: (raw) => {

@@ -172,9 +172,6 @@ function buildSDKGenerationConfig(
   responseMode?: 'text' | 'json'
 ): GenerationConfig {
   const cfg: GenerationConfig = {};
-  if (merged.temperature !== undefined) cfg.temperature = merged.temperature;
-  if (merged.topP !== undefined) cfg.topP = merged.topP;
-  if (merged.topK !== undefined) cfg.topK = merged.topK;
   if (merged.maxOutputTokens !== undefined) cfg.maxOutputTokens = merged.maxOutputTokens;
   if (merged.stopSequences !== undefined) cfg.stopSequences = merged.stopSequences;
   if (merged.responseSchema !== undefined) cfg.responseSchema = merged.responseSchema;
@@ -205,8 +202,6 @@ function getOrCreateGenerativeModel(params: {
   generationConfig: GenerationConfig;
   tools?: AIGenerateRequest['tools'];
   outputLanguage: OnDeviceOutputLanguage;
-  onDeviceTemperature?: number;
-  onDeviceTopK?: number;
 }): GenerativeModel {
   const {
     backend,
@@ -217,8 +212,6 @@ function getOrCreateGenerativeModel(params: {
     generationConfig,
     tools,
     outputLanguage,
-    onDeviceTemperature,
-    onDeviceTopK,
   } = params;
 
   const key = buildModelCacheKey([
@@ -230,8 +223,6 @@ function getOrCreateGenerativeModel(params: {
     generationConfig,
     tools?.map((t) => t.name) || [],
     outputLanguage,
-    onDeviceTemperature,
-    onDeviceTopK,
   ]);
 
   const cached = modelCache.get(key);
@@ -239,6 +230,7 @@ function getOrCreateGenerativeModel(params: {
 
   const ai = getOrCreateAIClient(backend);
   const expectedLangOpts = buildLanguageModelExpectedOptions(outputLanguage);
+  const includeOnDeviceParams = sdkMode !== InferenceMode.ONLY_IN_CLOUD;
 
   const model = getGenerativeModel(ai, {
     mode: sdkMode,
@@ -246,23 +238,24 @@ function getOrCreateGenerativeModel(params: {
       model: cloudModel,
       ...(systemInstruction ? { systemInstruction } : {}),
       ...(tools && tools.length > 0 ? { tools: [{ functionDeclarations: tools }] } : {}),
-      generationConfig,
+      ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
     },
-    onDeviceParams: {
-      createOptions: {
-        ...expectedLangOpts,
-        ...(systemInstruction
-          ? {
-              initialPrompts: [
-                { role: 'system', content: [{ type: 'text', value: systemInstruction }] },
-              ],
-            }
-          : {}),
-        ...(onDeviceTemperature !== undefined && onDeviceTopK !== undefined
-          ? { temperature: onDeviceTemperature, topK: onDeviceTopK }
-          : {}),
-      },
-    },
+    ...(includeOnDeviceParams
+      ? {
+          onDeviceParams: {
+            createOptions: {
+              ...expectedLangOpts,
+              ...(systemInstruction
+                ? {
+                    initialPrompts: [
+                      { role: 'system', content: [{ type: 'text', value: systemInstruction }] },
+                    ],
+                  }
+                : {}),
+            },
+          },
+        }
+      : {}),
   });
 
   if (modelCache.size >= MAX_MODEL_CACHE_SIZE) {
@@ -587,8 +580,6 @@ export const aiService = {
         generationConfig: resolved.sdkGenConfig,
         tools: request.tools,
         outputLanguage: resolved.outputLanguage,
-        onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
-        onDeviceTopK: resolved.roleCfg.onDeviceTopK,
       });
 
       const result = await runWithAbortableTimeout(
@@ -833,8 +824,6 @@ export const aiService = {
         generationConfig: resolved.sdkGenConfig,
         tools: request.tools,
         outputLanguage: resolved.outputLanguage,
-        onDeviceTemperature: resolved.roleCfg.onDeviceTemperature,
-        onDeviceTopK: resolved.roleCfg.onDeviceTopK,
       });
 
       const streamController = new AbortController();

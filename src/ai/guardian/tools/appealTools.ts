@@ -18,7 +18,6 @@ export const appealTools: GuardianToolSpec[] = [
     declaration: {
       name: 'get_pending_appeal_context',
       description: 'Read details of the current site appeal handed off from the blocking overlay.',
-      parameters: Schema.object({ properties: {} }),
     },
     validateArgs: () => ({ ok: true, args: {} }),
     execute: async (_args, env) => {
@@ -65,7 +64,7 @@ export const appealTools: GuardianToolSpec[] = [
           }),
           reason: Schema.string({ description: 'Clear justification for allowing this site' }),
         },
-        required: ['domain'],
+        optionalProperties: ['url', 'durationMinutes', 'reason'],
       }),
     },
     validateArgs: (raw) => {
@@ -144,7 +143,7 @@ export const appealTools: GuardianToolSpec[] = [
           url: Schema.string({ description: 'Optional exact URL to block' }),
           reason: Schema.string({ description: 'Brief explanation for blocking' }),
         },
-        required: ['domain'],
+        optionalProperties: ['url', 'reason'],
       }),
     },
     validateArgs: (raw) => {
@@ -191,7 +190,7 @@ export const appealTools: GuardianToolSpec[] = [
           minutes: Schema.integer({ description: 'Break length in minutes (1 to 45)' }),
           reason: Schema.string({ description: 'Short explanation of the granted break' }),
         },
-        required: ['minutes'],
+        optionalProperties: ['reason'],
       }),
     },
     validateArgs: (raw) => {
