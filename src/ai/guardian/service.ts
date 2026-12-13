@@ -1,5 +1,8 @@
 import type { GuardianAppealContext } from '../../types';
+import { aiService } from '../service';
+import { normalizeInferencePreference } from '../config';
 import { buildModelConversationWindow } from './contextManager';
+import { CORE_GENERAL_PROMPT } from './promptManager';
 import {
   executeConfirmedToolAction,
   runGuardianOrchestratorTurn,
@@ -71,6 +74,16 @@ export const guardianAIService = {
     env: GuardianToolEnv
   ): Promise<GuardianToolExecutionResult> {
     return executeConfirmedToolAction(pendingTool, env);
+  },
+
+  async prewarmGeneralSession(
+    inferenceMode: AIInferencePreference = 'prefer_on_device'
+  ): Promise<boolean> {
+    const normalized = normalizeInferencePreference(inferenceMode);
+    if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
+      return false;
+    }
+    return aiService.prewarmRole('guardian-chat', CORE_GENERAL_PROMPT).catch(() => false);
   },
 
   formatAppealPromptMessage(appeal: GuardianAppealContext): string {

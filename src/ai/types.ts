@@ -92,6 +92,7 @@ export interface AIGenerateRequest {
   outputLanguage?: OnDeviceOutputLanguage;
   tools?: FunctionDeclaration[];
   timeoutMs?: number;
+  firstChunkTimeoutMs?: number;
   signal?: AbortSignal;
 }
 

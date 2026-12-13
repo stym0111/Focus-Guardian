@@ -2043,6 +2043,9 @@ export async function restoreGuardianStateOnStartup(isBrowserStartup: boolean = 
         }
       });
     }
+    void prewarmFocusDecisionModel(
+      normalizeInferencePreference(state.settings?.aiInferenceMode)
+    );
     return;
   }
 

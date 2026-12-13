@@ -625,6 +625,14 @@ export async function runGuardianOrchestratorTurn(
           contents,
           ...(useNativeCloudTools ? { tools: declarations } : {}),
           inferenceMode: effectiveInferenceMode,
+          ...(useLocalTextTools && allowToolRouteFallback
+            ? {
+                firstChunkTimeoutMs: aiService.getAdaptiveOnDeviceTimeoutMs(
+                  'guardian-chat',
+                  systemInstruction
+                ),
+              }
+            : {}),
           cloudModel,
           signal: input.signal,
         },

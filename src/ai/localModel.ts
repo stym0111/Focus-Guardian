@@ -1,5 +1,13 @@
 import type { Content } from 'firebase/ai';
 import { detectExecutionContext, resolveOnDeviceOutputLanguage } from './config';
+import {
+  clearRemoteWarmKeys,
+  hasRemoteWarmKey,
+  markRemoteWarmKey,
+  prewarmSessionInOffscreen,
+  runPromptInOffscreen,
+  runStreamInOffscreen,
+} from './offscreenBridge';
 import type { AIExecutionContext, OnDeviceOutputLanguage, OnDeviceStatus } from './types';
 
 export interface LocalModelCapabilities {
@@ -9,8 +17,8 @@ export interface LocalModelCapabilities {
   supportsServiceWorker: boolean;
 }
 
-const MAX_BASE_SESSION_CACHE = 4;
-const BASE_CREATE_SAFETY_TIMEOUT_MS = 15_000;
+const MAX_BASE_SESSION_CACHE = 10;
+const BASE_CREATE_SAFETY_TIMEOUT_MS = 20_000;
 const MODEL_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 export const DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET = 3_000;
 const cachedBaseSessions = new Map<string, any>();
@@ -189,22 +197,11 @@ export function initializeLocalModel(
 
     return Promise.resolve(createPromise)
       .then((session) => {
-        const cacheKey = buildBaseSessionCacheKey({ outputLanguage: opts.outputLanguage });
-        if (session) {
-          if (!cachedBaseSessions.has(cacheKey)) {
-            if (cachedBaseSessions.size >= MAX_BASE_SESSION_CACHE) {
-              const oldestKey = cachedBaseSessions.keys().next().value;
-              if (oldestKey !== undefined) {
-                evictBaseSession(oldestKey);
-              }
-            }
-            cachedBaseSessions.set(cacheKey, session);
-          } else if (typeof session.destroy === 'function') {
-            try {
-              session.destroy();
-            } catch {
-              // Ignore cleanup errors
-            }
+        if (session && typeof session.destroy === 'function') {
+          try {
+            session.destroy();
+          } catch {
+            // Ignore cleanup errors
           }
         }
         emitProgress(1);
@@ -248,6 +245,7 @@ export function hasDirectLanguageModelApi(): boolean {
 }
 
 export function clearOnDeviceSessionCache(): void {
+  clearRemoteWarmKeys();
   for (const session of cachedBaseSessions.values()) {
     try {
       session?.destroy?.();
@@ -267,7 +265,13 @@ export function clearOnDeviceSessionCache(): void {
   inFlightBaseCreates.clear();
 }
 
+function touchBaseSession(cacheKey: string, session: any): void {
+  cachedBaseSessions.delete(cacheKey);
+  cachedBaseSessions.set(cacheKey, session);
+}
+
 function evictBaseSession(cacheKey: string): void {
+  markRemoteWarmKey(cacheKey, false);
   const existing = cachedBaseSessions.get(cacheKey);
   if (existing) {
     cachedBaseSessions.delete(cacheKey);
@@ -449,7 +453,9 @@ export function buildBaseSessionCacheKey(params: BaseSessionKeyParams): string {
 }
 
 export function hasWarmBaseSession(params: BaseSessionKeyParams): boolean {
-  return cachedBaseSessions.has(buildBaseSessionCacheKey(params));
+  const key = buildBaseSessionCacheKey(params);
+  if (cachedBaseSessions.has(key)) return true;
+  return detectExecutionContext() === 'service_worker' && hasRemoteWarmKey(key);
 }
 
 export function evictBaseSessionByParams(params: BaseSessionKeyParams): void {
@@ -465,6 +471,7 @@ async function getOrCreateBaseSession(
 ): Promise<any> {
   const cached = cachedBaseSessions.get(cacheKey);
   if (cached) {
+    touchBaseSession(cacheKey, cached);
     return cached;
   }
 
@@ -522,19 +529,30 @@ async function getOrCreateBaseSession(
  * (never triggers a background download without user activation).
  */
 export async function warmUpBaseSession(params: BaseSessionKeyParams): Promise<boolean> {
+  const cacheKey = buildBaseSessionCacheKey(params);
+
+  if (detectExecutionContext() === 'service_worker') {
+    const offscreenWarmed = await prewarmSessionInOffscreen(cacheKey, params);
+    if (offscreenWarmed !== null) {
+      return offscreenWarmed;
+    }
+  }
+
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
     return false;
   }
 
-  const cacheKey = buildBaseSessionCacheKey(params);
-  if (cachedBaseSessions.has(cacheKey)) {
+  const existing = cachedBaseSessions.get(cacheKey);
+  if (existing) {
+    touchBaseSession(cacheKey, existing);
     return true;
   }
 
+  const expectedOpts = buildLanguageModelExpectedOptions(params.outputLanguage);
   const createOptions = buildCreateOptions(params);
   try {
-    const rawStatus = await api.availability(createOptions);
+    const rawStatus = await api.availability(expectedOpts);
     if (normalizeAvailability(rawStatus) !== 'available') {
       return false;
     }
@@ -607,6 +625,20 @@ export async function runOnDeviceLanguageModel(params: {
   signal?: AbortSignal;
   keepWarmingOnCallerAbort?: boolean;
 }): Promise<DirectOnDeviceResult> {
+  const cacheKey = buildBaseSessionCacheKey({
+    outputLanguage: params.outputLanguage,
+    systemInstruction: params.systemInstruction,
+    temperature: params.temperature,
+    topK: params.topK,
+  });
+
+  if (detectExecutionContext() === 'service_worker') {
+    const offscreenResult = await runPromptInOffscreen(cacheKey, params);
+    if (offscreenResult !== null) {
+      return offscreenResult;
+    }
+  }
+
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
     return { ok: false, reason: 'unavailable', status: 'unavailable' };
@@ -617,6 +649,7 @@ export async function runOnDeviceLanguageModel(params: {
     return { ok: false, reason: 'unsupported' };
   }
 
+  const expectedOpts = buildLanguageModelExpectedOptions(params.outputLanguage);
   const createOptions = buildCreateOptions({
     outputLanguage: params.outputLanguage,
     systemInstruction: params.systemInstruction,
@@ -625,7 +658,7 @@ export async function runOnDeviceLanguageModel(params: {
   });
 
   const availabilityRaw = await raceWithAbort(
-    api.availability(createOptions),
+    api.availability(expectedOpts),
     params.signal
   );
   const status = normalizeAvailability(availabilityRaw);
@@ -633,12 +666,6 @@ export async function runOnDeviceLanguageModel(params: {
     return { ok: false, reason: 'unavailable', status };
   }
 
-  const cacheKey = buildBaseSessionCacheKey({
-    outputLanguage: params.outputLanguage,
-    systemInstruction: params.systemInstruction,
-    temperature: params.temperature,
-    topK: params.topK,
-  });
   const wasWarm = cachedBaseSessions.has(cacheKey);
   const keepWarming = params.keepWarmingOnCallerAbort ?? true;
 
@@ -713,12 +740,27 @@ export async function runOnDeviceLanguageModelStream(params: {
   temperature?: number;
   topK?: number;
   responseConstraint?: Record<string, unknown>;
+  acquireTimeoutMs?: number;
   firstChunkTimeoutMs?: number;
   totalTimeoutMs?: number;
   signal?: AbortSignal;
   keepWarmingOnCallerAbort?: boolean;
   onChunk?: (delta: string, accumulated: string) => void;
 }): Promise<DirectOnDeviceResult> {
+  const cacheKey = buildBaseSessionCacheKey({
+    outputLanguage: params.outputLanguage,
+    systemInstruction: params.systemInstruction,
+    temperature: params.temperature,
+    topK: params.topK,
+  });
+
+  if (detectExecutionContext() === 'service_worker') {
+    const offscreenResult = await runStreamInOffscreen(cacheKey, params);
+    if (offscreenResult !== null) {
+      return offscreenResult;
+    }
+  }
+
   const { api, apiSource } = getPromptApiProvider();
   if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
     return { ok: false, reason: 'unavailable', status: 'unavailable' };
@@ -729,6 +771,7 @@ export async function runOnDeviceLanguageModelStream(params: {
     return { ok: false, reason: 'unsupported' };
   }
 
+  const expectedOpts = buildLanguageModelExpectedOptions(params.outputLanguage);
   const createOptions = buildCreateOptions({
     outputLanguage: params.outputLanguage,
     systemInstruction: params.systemInstruction,
@@ -736,13 +779,26 @@ export async function runOnDeviceLanguageModelStream(params: {
     topK: params.topK,
   });
 
-  const controller = new AbortController();
-  let timedOutReason: 'first_chunk' | 'total' | null = null;
-  const onExternalAbort = () => controller.abort();
+  const acquireController = new AbortController();
+  const streamController = new AbortController();
+  let timedOutReason: 'acquire' | 'first_chunk' | 'total' | null = null;
+  const onExternalAbort = () => {
+    acquireController.abort();
+    streamController.abort();
+  };
   params.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
+  const effectiveAcquireTimeoutMs = params.acquireTimeoutMs ?? params.firstChunkTimeoutMs;
+  let acquireTimer: ReturnType<typeof setTimeout> | undefined;
   let firstChunkTimer: ReturnType<typeof setTimeout> | undefined;
   let totalTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearAcquireTimer = () => {
+    if (acquireTimer !== undefined) {
+      clearTimeout(acquireTimer);
+      acquireTimer = undefined;
+    }
+  };
   const clearFirstChunkTimer = () => {
     if (firstChunkTimer !== undefined) {
       clearTimeout(firstChunkTimer);
@@ -750,27 +806,16 @@ export async function runOnDeviceLanguageModelStream(params: {
     }
   };
 
-  if (params.firstChunkTimeoutMs && params.firstChunkTimeoutMs > 0) {
-    firstChunkTimer = setTimeout(() => {
-      timedOutReason = 'first_chunk';
-      controller.abort();
-    }, params.firstChunkTimeoutMs);
-  }
   if (params.totalTimeoutMs && params.totalTimeoutMs > 0) {
     totalTimer = setTimeout(() => {
       timedOutReason = 'total';
-      controller.abort();
+      acquireController.abort();
+      streamController.abort();
     }, params.totalTimeoutMs);
   }
 
   let activeSession: any = null;
   let shouldDestroyActive = false;
-  const cacheKey = buildBaseSessionCacheKey({
-    outputLanguage: params.outputLanguage,
-    systemInstruction: params.systemInstruction,
-    temperature: params.temperature,
-    topK: params.topK,
-  });
 
   try {
     if (params.signal?.aborted) {
@@ -779,12 +824,20 @@ export async function runOnDeviceLanguageModelStream(params: {
       throw abortErr;
     }
 
+    if (effectiveAcquireTimeoutMs && effectiveAcquireTimeoutMs > 0) {
+      acquireTimer = setTimeout(() => {
+        timedOutReason = 'acquire';
+        acquireController.abort();
+      }, effectiveAcquireTimeoutMs);
+    }
+
     const availabilityRaw = await raceWithAbort(
-      api.availability(createOptions),
-      controller.signal
+      api.availability(expectedOpts),
+      acquireController.signal
     );
     const status = normalizeAvailability(availabilityRaw);
     if (status !== 'available') {
+      clearAcquireTimer();
       return { ok: false, reason: 'unavailable', status };
     }
 
@@ -793,9 +846,10 @@ export async function runOnDeviceLanguageModelStream(params: {
       api,
       cacheKey,
       createOptions,
-      signal: controller.signal,
+      signal: acquireController.signal,
       keepWarmingOnCallerAbort: params.keepWarmingOnCallerAbort ?? true,
     });
+    clearAcquireTimer();
     activeSession = acquired.activeSession;
     shouldDestroyActive = acquired.shouldDestroyActive;
 
@@ -805,11 +859,20 @@ export async function runOnDeviceLanguageModelStream(params: {
       activeSession
     );
 
+    // Start the first-token timer ONLY after the session is acquired so cold model load
+    // never consumes the firstChunkTimeoutMs budget.
+    if (params.firstChunkTimeoutMs && params.firstChunkTimeoutMs > 0) {
+      firstChunkTimer = setTimeout(() => {
+        timedOutReason = 'first_chunk';
+        streamController.abort();
+      }, params.firstChunkTimeoutMs);
+    }
+
     const promptStart = Date.now();
     let accumulated = '';
 
     const runStreaming = (useConstraint: boolean) => {
-      const promptOpts: Record<string, unknown> = { signal: controller.signal };
+      const promptOpts: Record<string, unknown> = { signal: streamController.signal };
       if (useConstraint && params.responseConstraint) {
         promptOpts.responseConstraint = params.responseConstraint;
       }
@@ -822,7 +885,7 @@ export async function runOnDeviceLanguageModelStream(params: {
         try {
           stream = runStreaming(true);
         } catch (constraintErr) {
-          if (controller.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
+          if (streamController.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
             throw constraintErr;
           }
           stream = runStreaming(false);
@@ -868,7 +931,7 @@ export async function runOnDeviceLanguageModelStream(params: {
         if (
           params.responseConstraint &&
           !accumulated &&
-          !controller.signal.aborted &&
+          !streamController.signal.aborted &&
           isUnsupportedConstraintError(streamErr)
         ) {
           await consumeStream(runStreaming(false));
@@ -881,17 +944,17 @@ export async function runOnDeviceLanguageModelStream(params: {
       if (params.responseConstraint) {
         try {
           text = await activeSession.prompt(boundedMessages, {
-            signal: controller.signal,
+            signal: streamController.signal,
             responseConstraint: params.responseConstraint,
           });
         } catch (constraintErr) {
-          if (controller.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
+          if (streamController.signal.aborted || !isUnsupportedConstraintError(constraintErr)) {
             throw constraintErr;
           }
-          text = await activeSession.prompt(boundedMessages, { signal: controller.signal });
+          text = await activeSession.prompt(boundedMessages, { signal: streamController.signal });
         }
       } else {
-        text = await activeSession.prompt(boundedMessages, { signal: controller.signal });
+        text = await activeSession.prompt(boundedMessages, { signal: streamController.signal });
       }
       clearFirstChunkTimer();
       accumulated = typeof text === 'string' ? text : String(text ?? '');
@@ -909,7 +972,9 @@ export async function runOnDeviceLanguageModelStream(params: {
   } catch (err) {
     if (timedOutReason && !params.signal?.aborted) {
       const timeoutErr = new Error(
-        timedOutReason === 'first_chunk'
+        timedOutReason === 'acquire'
+          ? `On-device session warmup timed out after ${effectiveAcquireTimeoutMs}ms`
+          : timedOutReason === 'first_chunk'
           ? `On-device stream first token timed out after ${params.firstChunkTimeoutMs}ms`
           : `On-device stream timed out after ${params.totalTimeoutMs}ms`
       );
@@ -921,6 +986,7 @@ export async function runOnDeviceLanguageModelStream(params: {
     }
     throw err;
   } finally {
+    clearAcquireTimer();
     clearFirstChunkTimer();
     if (totalTimer !== undefined) clearTimeout(totalTimer);
     params.signal?.removeEventListener('abort', onExternalAbort);

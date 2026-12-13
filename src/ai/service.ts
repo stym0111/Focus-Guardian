@@ -772,7 +772,8 @@ export const aiService = {
         : undefined);
 
     const runDirectOnDeviceStream = async (
-      firstChunkTimeoutMs?: number
+      firstChunkTimeoutMs?: number,
+      acquireTimeoutMs?: number
     ): Promise<string | null> => {
       if ((request.tools && request.tools.length > 0) || !hasDirectLanguageModelApi()) {
         return null;
@@ -784,6 +785,7 @@ export const aiService = {
         temperature: resolved.roleCfg.onDeviceTemperature,
         topK: resolved.roleCfg.onDeviceTopK,
         responseConstraint,
+        acquireTimeoutMs,
         firstChunkTimeoutMs,
         totalTimeoutMs: resolved.timeoutMs,
         signal: request.signal,
@@ -948,10 +950,14 @@ export const aiService = {
         }
       } else {
         try {
-          directOnDeviceText = await runDirectOnDeviceStream(
-            resolved.inferenceMode === 'prefer_on_device'
+          const effectiveFirstChunkTimeoutMs =
+            request.firstChunkTimeoutMs ??
+            (resolved.inferenceMode === 'prefer_on_device'
               ? resolved.onDeviceTimeoutMs
-              : undefined
+              : Math.max(resolved.onDeviceTimeoutMs * 2, 15_000));
+          directOnDeviceText = await runDirectOnDeviceStream(
+            effectiveFirstChunkTimeoutMs,
+            effectiveFirstChunkTimeoutMs
           );
           if (directOnDeviceText !== null) {
             accumulated = directOnDeviceText;
@@ -1032,7 +1038,8 @@ export const aiService = {
               fallbackReason
             );
             try {
-              directOnDeviceText = await runDirectOnDeviceStream(resolved.onDeviceTimeoutMs);
+              const fallbackTimeoutMs = request.firstChunkTimeoutMs ?? resolved.onDeviceTimeoutMs;
+              directOnDeviceText = await runDirectOnDeviceStream(fallbackTimeoutMs, fallbackTimeoutMs);
               if (directOnDeviceText !== null) {
                 accumulated = directOnDeviceText;
               } else {
@@ -1115,6 +1122,24 @@ export const aiService = {
       systemInstruction: systemInstruction ?? roleCfg.defaultSystemInstruction,
       temperature: roleCfg.onDeviceTemperature,
       topK: roleCfg.onDeviceTopK,
+    });
+  },
+
+  getAdaptiveOnDeviceTimeoutMs(
+    role: AIRoleName,
+    systemInstruction?: string,
+    outputLanguage?: OnDeviceOutputLanguage
+  ): number {
+    const roleCfg = getAIRoleConfig(role);
+    const isWarm = hasWarmBaseSession({
+      outputLanguage: resolveOnDeviceOutputLanguage(outputLanguage),
+      systemInstruction: systemInstruction ?? roleCfg.defaultSystemInstruction,
+      temperature: roleCfg.onDeviceTemperature,
+      topK: roleCfg.onDeviceTopK,
+    });
+    return computeAdaptiveOnDeviceTimeoutMs(role, {
+      isWarm,
+      emaLatencyMs: onDeviceLatencyEmaByRole.get(role),
     });
   },
 

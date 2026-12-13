@@ -44,6 +44,19 @@ async function buildContentScripts() {
     define: sharedDefine,
     logLevel: 'info',
   });
+
+  // 3. Offscreen document script (audio playback + persistent on-device AI session cache)
+  await esbuild.build({
+    entryPoints: [path.resolve('src/offscreen.ts')],
+    outfile: path.resolve('dist/offscreen.js'),
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    platform: 'browser',
+    target: ['chrome114'],
+    define: sharedDefine,
+    logLevel: 'info',
+  });
 }
 
 buildContentScripts().catch((err) => {

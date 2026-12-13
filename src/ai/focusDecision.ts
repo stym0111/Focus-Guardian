@@ -469,20 +469,41 @@ export interface FocusDecisionStreamCallbacks {
   onReasonChunk?: (partialReason: string, verdict: 2) => void;
 }
 
+let inFlightPrewarmPromise: Promise<void> | null = null;
+
 /**
- * Quietly pre-warms AI1's primary 1-pass on-device session when a focus session starts
- * (only if on-device inference is enabled and the local model is already available).
+ * Quietly pre-warms AI1's primary 1-pass, Stage-1, and goal-validation on-device sessions
+ * sequentially when on-device inference is enabled and the local model is already available.
  */
 export function prewarmFocusDecisionModel(
   inferenceMode: AIInferencePreference = 'prefer_on_device'
-): void {
+): Promise<void> {
   const normalized = normalizeInferencePreference(inferenceMode);
   if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
-    return;
+    return Promise.resolve();
   }
-  void aiService
-    .prewarmRole('focus-decision', CLASSIFIER_SYSTEM_PROMPT)
-    .catch(() => {});
+  if (inFlightPrewarmPromise) {
+    return inFlightPrewarmPromise;
+  }
+
+  inFlightPrewarmPromise = (async () => {
+    try {
+      const primaryOk = await aiService
+        .prewarmRole('focus-decision', CLASSIFIER_SYSTEM_PROMPT)
+        .catch(() => false);
+      if (!primaryOk) return;
+      await aiService
+        .prewarmRole('focus-decision', CLASSIFIER_STAGE1_SYSTEM_PROMPT)
+        .catch(() => false);
+      await aiService
+        .prewarmRole('goal-validation', GOAL_VALIDATION_SYSTEM_PROMPT)
+        .catch(() => false);
+    } finally {
+      inFlightPrewarmPromise = null;
+    }
+  })();
+
+  return inFlightPrewarmPromise;
 }
 
 /**

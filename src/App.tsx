@@ -66,6 +66,8 @@ import {
   subscribeToRemoteModelStorageChanges,
   syncAIRemoteConfig,
 } from './ai';
+import { prewarmFocusDecisionModel } from './ai/focusDecision';
+import { guardianAIService } from './ai/guardian';
 
 // --- Components ---
 // --- Main App ---
@@ -528,13 +530,18 @@ export default function App() {
             alreadyHandled = true;
           }
         }
-        if (cancelled || alreadyHandled) {
+        if (cancelled) {
           canAutoDownloadNanoRef.current = false;
           return;
         }
         const status = await checkOnDeviceAvailability();
         if (!cancelled) {
-          canAutoDownloadNanoRef.current = status === 'downloadable';
+          canAutoDownloadNanoRef.current = status === 'downloadable' && !alreadyHandled;
+          if (status === 'available') {
+            void guardianAIService
+              .prewarmGeneralSession(mode)
+              .then(() => prewarmFocusDecisionModel(mode));
+          }
         }
       } catch {
         if (!cancelled) canAutoDownloadNanoRef.current = false;
@@ -568,6 +575,9 @@ export default function App() {
           if (status === 'available') {
             setNanoBannerProgress(100);
             window.setTimeout(() => setShowNanoBanner(false), 1800);
+            void guardianAIService
+              .prewarmGeneralSession(mode)
+              .then(() => prewarmFocusDecisionModel(mode));
           } else if (status === 'unavailable') {
             setShowNanoBanner(false);
           }

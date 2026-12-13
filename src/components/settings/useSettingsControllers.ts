@@ -9,10 +9,13 @@ import {
   aiService,
   checkOnDeviceAvailability,
   getSupportedCloudModels,
+  normalizeInferencePreference,
   subscribeRemoteModelConfig,
   type CloudModelMetadata,
   type OnDeviceStatus,
 } from '../../ai';
+import { prewarmFocusDecisionModel } from '../../ai/focusDecision';
+import { guardianAIService } from '../../ai/guardian';
 import type { SettingsRuntimeSnapshot } from '../../settings/catalog';
 
 export interface UseSettingsControllersOptions {
@@ -208,6 +211,10 @@ export function useSettingsControllers(options?: UseSettingsControllersOptions) 
         if (nextStatus === 'available') {
           setNanoDownloadProgress(100);
           flashSaved('ai-inference-mode');
+          const mode = normalizeInferencePreference(settings?.aiInferenceMode);
+          void guardianAIService
+            .prewarmGeneralSession(mode)
+            .then(() => prewarmFocusDecisionModel(mode));
         } else if (nextStatus === 'unavailable') {
           reportError('On-device Gemini Nano is not supported on this device or Chrome build.');
         }

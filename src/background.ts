@@ -43,7 +43,8 @@ import {
   startGuardianChatTurnInBackground,
   stopGuardianChatTurnInBackground,
 } from './background/guardianChatRunner';
-import { isEligibleWebUrl, validateFocusGoal } from './ai/focusDecision';
+import { guardianAIService } from './ai/guardian';
+import { isEligibleWebUrl, prewarmFocusDecisionModel, validateFocusGoal } from './ai/focusDecision';
 import {
   hydrateRemoteModelConfigFromStorage,
   normalizeCloudModel,
@@ -438,6 +439,25 @@ let lastGentleNudgeNotificationTimes: { [domain: string]: number } = {};
 
 // --- Initialization ---
 let setupPromise: Promise<void> | null = null;
+let hasPrewarmedThisBoot = false;
+
+async function prewarmOnDeviceRolesInBackground(force = false): Promise<void> {
+  if (hasPrewarmedThisBoot && !force) return;
+  hasPrewarmedThisBoot = true;
+  try {
+    let rawMode = cachedSettings?.aiInferenceMode;
+    if (!rawMode && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const res = await chrome.storage.local.get([STORAGE_KEYS.SETTINGS]).catch(() => null);
+      rawMode = (res?.[STORAGE_KEYS.SETTINGS] as Settings | undefined)?.aiInferenceMode;
+    }
+    const mode = normalizeInferencePreference(rawMode);
+    if (mode !== 'prefer_on_device' && mode !== 'only_on_device') return;
+    await prewarmFocusDecisionModel(mode);
+    await guardianAIService.prewarmGeneralSession(mode);
+  } catch {
+    // Ignore warmup errors in constrained contexts
+  }
+}
 
 async function initializeExtension() {
   if (setupPromise) return setupPromise;
@@ -512,6 +532,9 @@ async function initializeExtension() {
 
     // Restore any active or recently finished focus session across browser restarts
     await restoreGuardianStateOnStartup(false);
+
+    // Quietly pre-warm on-device Nano role sessions when already downloaded & enabled
+    void prewarmOnDeviceRolesInBackground();
   })();
 
   return setupPromise;
@@ -2427,6 +2450,7 @@ async function syncAudioState() {
 
     try {
       await ensureOffscreenDocument();
+      void prewarmOnDeviceRolesInBackground(true);
       await chrome.runtime.sendMessage({
         target: 'offscreen',
         type: 'PLAY_AUDIO',
