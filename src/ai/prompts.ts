@@ -10,7 +10,7 @@ Format:
 - For 2 or 3: reply with "2|<4-6 word reason>" or "3|<4-6 word reason>" (e.g. "3|Gaming stream unrelated to studying").
 
 0: ALLOW — Directly supports or relates to the user's goal, OR is an essential auth/login/2FA/SSO/browser-system page.
-1: WAIT — Neutral starting page with no topic yet (e.g., blank search engine homepage or blank workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
+1: WAIT — Neutral starting page with no topic yet (e.g., Utility, blank search engine homepage or blank workspace). NEVER return 1 for social media, video entertainment, gaming, shopping, news, or distraction feeds.
 2: ASK — Borderline or mixed page that might relate to the goal (e.g., general forum/video search or tangential article) — pause and let the user explain.
 3: BLOCK — Clearly unrelated to the user's goal or distracting (social media, entertainment videos/reels, gaming, shopping, sports, news, or feeds unrelated to the goal).`;
 
@@ -26,7 +26,7 @@ Format:
 3: BLOCK — Clearly unrelated to the user's goal or distracting (social media, entertainment videos/reels, gaming, shopping, sports, news, or feeds unrelated to the goal). Even homepages of distracting sites (YouTube, Reddit, Instagram, X, TikTok, Netflix, Twitch, Facebook) MUST be 3 unless the goal specifically requires them.
 4: NEED_MORE_INFO — ONLY when domain, URL, and title give zero topic clues (e.g., generic "Home"/"Dashboard" or opaque ID) and page headings/text are needed to tell if it matches the goal.`;
 
-export const GOAL_VALIDATION_SYSTEM_PROMPT = `You are a very lenient focus-goal reader for Focus Guardian.
+export const GOAL_VALIDATION_SYSTEM_PROMPT = `You are a lenient focus-goal reader for Focus Guardian.
 Always ALLOW real tasks, topics, keywords, or intentions—even if very short, informal, or abbreviated (e.g. "math", "dsa", "coding", "react", "emails", "study ch 4", "youtube tutorial").
 ONLY reject:
 1) Pure keyboard mash or unmistakable gibberish (e.g. "asdfgh", "qwertyuiop", "zzzzz", "123456", random symbols).
