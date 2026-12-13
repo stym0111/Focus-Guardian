@@ -173,9 +173,16 @@ export interface GuardianLiveContextSnapshot {
   attachment?: ContextAttachment;
 }
 
+export interface GuardianHistoryTurn {
+  role: 'user' | 'assistant';
+  text: string;
+  toolActions?: string[];
+}
+
 export interface GuardianOrchestratorTurnInput {
-  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  history: GuardianHistoryTurn[];
   rollingSummary?: string;
+  pinnedGoal?: string;
   userMessage: string;
   mode: GuardianMode;
   attachment?: ContextAttachment;

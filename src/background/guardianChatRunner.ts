@@ -40,6 +40,8 @@ export interface GuardianChatTurnPayload {
   assistantMessageId: string;
   messagesBeforeTurn: ChatMessage[];
   rollingSummary?: string;
+  rollingSummaryCursorId?: string;
+  pinnedGoal?: string;
   userMessage: string;
   mode: GuardianMode;
   pendingAppeal?: GuardianAppealContext | null;
@@ -473,6 +475,8 @@ export async function startGuardianChatTurnInBackground(
     assistantMessageId,
     messagesBeforeTurn,
     rollingSummary,
+    rollingSummaryCursorId,
+    pinnedGoal,
     userMessage,
     mode,
     pendingAppeal,
@@ -511,6 +515,8 @@ export async function startGuardianChatTurnInBackground(
     const result = await guardianAIService.sendMessageStream({
       messagesBeforeTurn,
       rollingSummary,
+      rollingSummaryCursorId,
+      pinnedGoal,
       userMessage,
       mode,
       attachment,
@@ -580,7 +586,8 @@ export async function startGuardianChatTurnInBackground(
     await updateStoredThread(threadId, null, (t) => ({
       ...t,
       updatedAt: Date.now(),
-      rollingSummary: result.nextRollingSummary ?? t.rollingSummary,
+      rollingSummary: result.nextRollingSummary,
+      rollingSummaryCursorId: result.nextRollingSummaryCursorId,
       pendingAppeal: result.appealResolved ? null : t.pendingAppeal,
       messages: t.messages.map((m) =>
         m.id === assistantMessageId
@@ -593,6 +600,7 @@ export async function startGuardianChatTurnInBackground(
               fallbackReason: result.fallbackReason,
               actionCard: result.actionCard,
               settingWidgets: result.settingWidgets,
+              toolActions: result.toolActions?.length ? result.toolActions : undefined,
             }
           : m
       ),
@@ -609,7 +617,9 @@ export async function startGuardianChatTurnInBackground(
       fallbackReason: result.fallbackReason,
       actionCard: result.actionCard,
       settingWidgets: result.settingWidgets,
+      toolActions: result.toolActions?.length ? result.toolActions : undefined,
       nextRollingSummary: result.nextRollingSummary,
+      nextRollingSummaryCursorId: result.nextRollingSummaryCursorId,
       appealResolved: result.appealResolved,
     });
   } catch (err) {
@@ -717,6 +727,7 @@ export async function confirmGuardianActionInBackground(payload: {
       : execResult.error || 'Could not apply that change.',
     timestamp: Date.now(),
     status: 'complete',
+    ...(execResult.ok && execResult.summary ? { toolActions: [execResult.summary] } : {}),
     error: !execResult.ok,
   };
 

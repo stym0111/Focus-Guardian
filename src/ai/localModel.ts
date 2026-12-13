@@ -371,7 +371,23 @@ function trimLanguageModelMessagesForBudget(
     usedTokens += msgTokens;
   }
 
-  return kept;
+  // Enforce user-first alternating roles for Prompt API sessions
+  const normalized: LanguageModelMessage[] = [];
+  for (const msg of kept) {
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === msg.role) {
+      normalized[normalized.length - 1] = {
+        role: prev.role,
+        content: [...prev.content, ...msg.content],
+      };
+    } else {
+      normalized.push(msg);
+    }
+  }
+  while (normalized.length > 1 && normalized[0].role === 'assistant') {
+    normalized.shift();
+  }
+  return normalized;
 }
 
 function isUnsupportedConstraintError(err: unknown): boolean {

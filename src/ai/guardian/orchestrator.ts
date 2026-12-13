@@ -20,11 +20,14 @@ import {
 } from './promptManager';
 import type {
   GuardianConfirmationDescriptor,
+  GuardianHistoryTurn,
   GuardianOrchestratorTurnInput,
   GuardianOrchestratorTurnOutput,
   GuardianToolEnv,
   GuardianToolExecutionResult,
 } from './types';
+
+const MAX_CLOUD_CONVERSATION_TOKEN_BUDGET = 6_000;
 
 export type AIStreamFn = (
   request: AIGenerateRequest,
@@ -299,8 +302,17 @@ function toActionCard(desc: GuardianConfirmationDescriptor): GuardianActionCard 
   };
 }
 
+function formatHistoryTurnText(msg: GuardianHistoryTurn): string {
+  const base = msg.text.trim();
+  if (msg.role !== 'assistant' || !msg.toolActions?.length) {
+    return base;
+  }
+  const actionsText = msg.toolActions.join('; ').slice(0, 160);
+  return base ? `${base}\n[Tools run: ${actionsText}]` : `[Tools run: ${actionsText}]`;
+}
+
 function buildConversationContents(params: {
-  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  history: GuardianHistoryTurn[];
   rollingSummary?: string;
   userMessage: string;
   maxTokenBudget?: number;
@@ -325,10 +337,11 @@ function buildConversationContents(params: {
       });
     }
     for (const msg of params.history) {
-      if (!msg.text.trim()) continue;
+      const turnText = formatHistoryTurnText(msg);
+      if (!turnText) continue;
       contents.push({
         role: msg.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: msg.text }],
+        parts: [{ text: turnText }],
       });
     }
     contents.push(currentUserTurn);
@@ -336,40 +349,38 @@ function buildConversationContents(params: {
   }
 
   let usedTokens = estimateOnDeviceTokens(userTurnText) + 4;
-  const keptHistory: Content[] = [];
+  let summaryPrefix: Content[] = [];
+  if (params.rollingSummary && params.rollingSummary.trim()) {
+    const summaryText = `[Earlier conversation summary]\n${params.rollingSummary.trim()}`;
+    const summaryTokens = estimateOnDeviceTokens(summaryText) + 12;
+    const remainingAfterUser = Math.max(0, params.maxTokenBudget - usedTokens);
+    // Reserve budget for the rolling summary up front so recent turns don't crowd it out
+    if (summaryTokens <= Math.max(220, Math.floor(remainingAfterUser * 0.5))) {
+      usedTokens += summaryTokens;
+      summaryPrefix = [
+        { role: 'user', parts: [{ text: summaryText }] },
+        { role: 'model', parts: [{ text: 'Understood.' }] },
+      ];
+    }
+  }
 
+  const keptHistory: Content[] = [];
   for (let i = params.history.length - 1; i >= 0; i--) {
     const msg = params.history[i];
-    if (!msg.text.trim()) continue;
-    const msgTokens = estimateOnDeviceTokens(msg.text) + 4;
+    const turnText = formatHistoryTurnText(msg);
+    if (!turnText) continue;
+    const msgTokens = estimateOnDeviceTokens(turnText) + 4;
     if (usedTokens + msgTokens > params.maxTokenBudget) {
       break;
     }
     usedTokens += msgTokens;
     keptHistory.unshift({
       role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.text }],
+      parts: [{ text: turnText }],
     });
   }
 
-  const contents: Content[] = [];
-  if (params.rollingSummary && params.rollingSummary.trim()) {
-    const summaryText = `[Earlier conversation summary]\n${params.rollingSummary.trim()}`;
-    const summaryTokens = estimateOnDeviceTokens(summaryText) + 12;
-    if (usedTokens + summaryTokens <= params.maxTokenBudget) {
-      contents.push({
-        role: 'user',
-        parts: [{ text: summaryText }],
-      });
-      contents.push({
-        role: 'model',
-        parts: [{ text: 'Understood.' }],
-      });
-    }
-  }
-
-  contents.push(...keptHistory, currentUserTurn);
-  return normalizeConversationTurnOrder(contents);
+  return normalizeConversationTurnOrder([...summaryPrefix, ...keptHistory, currentUserTurn]);
 }
 
 /**
@@ -380,6 +391,7 @@ function normalizeConversationTurnOrder(contents: Content[]): Content[] {
   if (contents.length === 0) return contents;
   const merged: Content[] = [];
   for (const item of contents) {
+    if (!item.parts || item.parts.length === 0) continue;
     const prev = merged[merged.length - 1];
     if (prev && prev.role === item.role) {
       merged[merged.length - 1] = {
@@ -547,6 +559,9 @@ export async function runGuardianOrchestratorTurn(
     const contextParts: string[] = [];
     if (shouldIncludeSessionSnapshot(intents, snapshot)) {
       contextParts.push(buildGuardianContextBlock(snapshot, intents));
+      if (!snapshot.goal && input.pinnedGoal?.trim()) {
+        contextParts.push(`Pinned thread goal: "${input.pinnedGoal.trim().slice(0, 120)}"`);
+      }
     }
     if (preFetchedSettingsBlock) {
       contextParts.push(preFetchedSettingsBlock);
@@ -559,20 +574,16 @@ export async function runGuardianOrchestratorTurn(
     const targetsOnDevice =
       effectiveInferenceMode === 'only_on_device' ||
       effectiveInferenceMode === 'prefer_on_device';
-    const maxOnDeviceTokenBudget = targetsOnDevice
-      ? Math.max(
-          512,
-          DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET -
-            estimateOnDeviceTokens(systemInstruction) -
-            256
-        )
-      : undefined;
+    const sysTokens = estimateOnDeviceTokens(systemInstruction);
+    const maxTokenBudget = targetsOnDevice
+      ? Math.max(512, DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET - sysTokens - 256)
+      : Math.max(1_500, MAX_CLOUD_CONVERSATION_TOKEN_BUDGET - sysTokens);
 
     const contents = buildConversationContents({
       history: input.history,
       rollingSummary: input.rollingSummary,
       userMessage: effectiveUserMessage,
-      maxTokenBudget: maxOnDeviceTokenBudget,
+      maxTokenBudget,
     });
 
     return {

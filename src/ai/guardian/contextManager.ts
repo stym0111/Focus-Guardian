@@ -49,6 +49,7 @@ export function activateFreshConversation(
         mode: preferredMode,
         pinnedGoal: undefined,
         rollingSummary: undefined,
+        rollingSummaryCursorId: undefined,
       }
     : {
         ...createDefaultStarterThread(),
@@ -161,9 +162,62 @@ export async function savePersistedThreads(
   }
 }
 
+const MAX_ROLLING_SUMMARY_CHARS = 900;
+const FILLER_MESSAGE_RE =
+  /^(?:hi+|hello+|hey+|thanks?(?:\s+you)?|thx|ty|ok(?:ay)?|sure|got\s+it|done\.?|sounds\s+good)[!.\s]*$/i;
+
+function compactSnippet(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const sliced = text.slice(0, maxLen).trim();
+  const lastSpace = sliced.lastIndexOf(' ');
+  const boundary = lastSpace > Math.floor(maxLen * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.trim()}…`;
+}
+
+function formatSummaryEntry(msg: ChatMessage): string | null {
+  const clean = (msg.content || '').replace(/\s+/g, ' ').trim();
+  const actions = Array.isArray(msg.toolActions) ? msg.toolActions.filter(Boolean) : [];
+  if ((!clean && actions.length === 0) || msg.error) return null;
+  if (actions.length === 0 && FILLER_MESSAGE_RE.test(clean)) return null;
+
+  const prefix = msg.role === 'user' ? 'User' : 'Guardian';
+  const body = clean ? compactSnippet(clean, 130) : '';
+  const actionsSuffix =
+    actions.length > 0 ? ` [Actions: ${compactSnippet(actions.join('; '), 90)}]` : '';
+  return `${prefix}: ${body}${actionsSuffix}`.trim();
+}
+
+function trimSummaryItemsToBudget(items: string[], maxChars: number): string | undefined {
+  const cleanItems = items.map((s) => s.trim()).filter(Boolean);
+  if (cleanItems.length === 0) return undefined;
+
+  const full = cleanItems.join(' | ');
+  if (full.length <= maxChars) return full;
+
+  // Always anchor the first item (initial goal/context) and pack newest items from the end
+  const anchor = cleanItems[0];
+  if (cleanItems.length === 1) {
+    return compactSnippet(anchor, maxChars);
+  }
+
+  const tail: string[] = [];
+  let used = anchor.length;
+  for (let i = cleanItems.length - 1; i >= 1; i--) {
+    const item = cleanItems[i];
+    const addedLen = item.length + 3; // " | "
+    if (used + addedLen > maxChars) {
+      break;
+    }
+    tail.unshift(item);
+    used += addedLen;
+  }
+
+  return tail.length > 0 ? `${anchor} | ${tail.join(' | ')}` : compactSnippet(anchor, maxChars);
+}
+
 /**
- * Compresses older messages outside the active window into a compact rolling summary
- * so on-device Nano and cloud prompts stay bounded without losing key session context.
+ * Compresses older messages outside the active window into a compact, non-duplicating
+ * rolling summary so on-device Nano and cloud prompts stay bounded without losing key context.
  */
 export function buildRollingSummary(
   olderMessages: ChatMessage[],
@@ -171,52 +225,81 @@ export function buildRollingSummary(
 ): string | undefined {
   if (olderMessages.length === 0) return previousSummary;
 
-  const highlights: string[] = [];
-  if (previousSummary) {
-    highlights.push(previousSummary.trim());
+  const items: string[] = [];
+  if (previousSummary && previousSummary.trim()) {
+    for (const part of previousSummary.split(' | ')) {
+      const trimmed = part.trim();
+      if (trimmed) items.push(trimmed);
+    }
   }
 
   for (const msg of olderMessages) {
-    const clean = (msg.content || '').replace(/\s+/g, ' ').trim();
-    if (!clean || msg.error) continue;
-    const prefix = msg.role === 'user' ? 'User' : 'Guardian';
-    const snippet = clean.length > 90 ? `${clean.slice(0, 90).trim()}…` : clean;
-    highlights.push(`${prefix}: ${snippet}`);
+    const entry = formatSummaryEntry(msg);
+    if (entry && items[items.length - 1] !== entry) {
+      items.push(entry);
+    }
   }
 
-  const combined = highlights.join(' | ').trim();
-  if (!combined) return undefined;
-  return combined.length > 600 ? combined.slice(-600) : combined;
+  return trimSummaryItemsToBudget(items, MAX_ROLLING_SUMMARY_CHARS);
 }
 
 /**
- * Prepares bounded conversation turns + rolling summary for model input.
+ * Prepares bounded conversation turns + deduplicated rolling summary for model input.
  */
 export function buildModelConversationWindow(
   messages: ChatMessage[],
   existingSummary?: string,
-  maxRecent: number = MAX_RECENT_TURNS
+  maxRecent: number = MAX_RECENT_TURNS,
+  existingCursorId?: string
 ): {
-  recentHistory: Array<{ role: 'user' | 'assistant'; text: string }>;
+  recentHistory: Array<{ role: 'user' | 'assistant'; text: string; toolActions?: string[] }>;
   rollingSummary?: string;
+  nextRollingSummaryCursorId?: string;
 } {
   const usable = messages.filter(
     (m) => m.status !== 'streaming' && !m.error && Boolean((m.content || '').trim())
   );
 
+  const mapTurn = (m: ChatMessage) => ({
+    role: m.role,
+    text: m.content.trim(),
+    ...(m.toolActions?.length ? { toolActions: m.toolActions } : {}),
+  });
+
   if (usable.length <= maxRecent) {
     return {
-      recentHistory: usable.map((m) => ({ role: m.role, text: m.content.trim() })),
-      rollingSummary: existingSummary,
+      recentHistory: usable.map(mapTurn),
+      rollingSummary: undefined,
+      nextRollingSummaryCursorId: undefined,
     };
   }
 
   const cutoff = usable.length - maxRecent;
   const older = usable.slice(0, cutoff);
   const recent = usable.slice(cutoff);
+  const newestOlderId = older[older.length - 1]?.id;
+
+  let nextSummary: string | undefined;
+  if (existingSummary && existingCursorId) {
+    const cursorIdx = older.findIndex((m) => m.id === existingCursorId);
+    if (cursorIdx !== -1) {
+      const newlyEvicted = older.slice(cursorIdx + 1);
+      nextSummary =
+        newlyEvicted.length === 0
+          ? existingSummary
+          : buildRollingSummary(newlyEvicted, existingSummary);
+    } else {
+      // Regenerate/edit rolled back before cursor or legacy gap -> rebuild cleanly without duplication
+      nextSummary = buildRollingSummary(older, undefined);
+    }
+  } else {
+    // First-time summarization or legacy thread without cursor -> rebuild cleanly without duplication
+    nextSummary = buildRollingSummary(older, undefined);
+  }
 
   return {
-    recentHistory: recent.map((m) => ({ role: m.role, text: m.content.trim() })),
-    rollingSummary: buildRollingSummary(older, existingSummary),
+    recentHistory: recent.map(mapTurn),
+    rollingSummary: nextSummary,
+    nextRollingSummaryCursorId: newestOlderId,
   };
 }

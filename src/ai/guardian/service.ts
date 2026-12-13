@@ -19,6 +19,8 @@ import type { AICloudModel, AIInferencePreference } from '../types';
 export interface SendGuardianMessageParams {
   messagesBeforeTurn: ChatMessage[];
   rollingSummary?: string;
+  rollingSummaryCursorId?: string;
+  pinnedGoal?: string;
   userMessage: string;
   mode: GuardianMode;
   attachment?: ContextAttachment;
@@ -33,6 +35,7 @@ export interface SendGuardianMessageParams {
 
 export interface SendGuardianMessageResult extends GuardianOrchestratorTurnOutput {
   nextRollingSummary?: string;
+  nextRollingSummaryCursorId?: string;
 }
 
 export const guardianAIService = {
@@ -40,15 +43,19 @@ export const guardianAIService = {
     params: SendGuardianMessageParams,
     deps?: { streamFn?: AIStreamFn }
   ): Promise<SendGuardianMessageResult> {
-    const { recentHistory, rollingSummary } = buildModelConversationWindow(
-      params.messagesBeforeTurn,
-      params.rollingSummary
-    );
+    const { recentHistory, rollingSummary, nextRollingSummaryCursorId } =
+      buildModelConversationWindow(
+        params.messagesBeforeTurn,
+        params.rollingSummary,
+        undefined,
+        params.rollingSummaryCursorId
+      );
 
     const output = await runGuardianOrchestratorTurn(
       {
         history: recentHistory,
         rollingSummary,
+        pinnedGoal: params.pinnedGoal,
         userMessage: params.userMessage,
         mode: params.mode,
         attachment: params.attachment,
@@ -66,6 +73,7 @@ export const guardianAIService = {
     return {
       ...output,
       nextRollingSummary: rollingSummary,
+      nextRollingSummaryCursorId,
     };
   },
 

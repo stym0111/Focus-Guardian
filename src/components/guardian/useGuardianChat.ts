@@ -360,7 +360,12 @@ export function useGuardianChat() {
                 : {
                     ...thread,
                     updatedAt: Date.now(),
-                    rollingSummary: msg.nextRollingSummary ?? thread.rollingSummary,
+                    ...('nextRollingSummary' in msg
+                      ? { rollingSummary: msg.nextRollingSummary }
+                      : {}),
+                    ...('nextRollingSummaryCursorId' in msg
+                      ? { rollingSummaryCursorId: msg.nextRollingSummaryCursorId }
+                      : {}),
                     pendingAppeal: msg.appealResolved ? null : thread.pendingAppeal,
                     messages: thread.messages.map((m) =>
                       m.id === msg.messageId
@@ -374,6 +379,7 @@ export function useGuardianChat() {
                             fallbackReason: msg.fallbackReason ?? m.fallbackReason,
                             actionCard: msg.actionCard ?? m.actionCard,
                             settingWidgets: msg.settingWidgets ?? m.settingWidgets,
+                            toolActions: msg.toolActions ?? m.toolActions,
                             error: Boolean(msg.error),
                             errorCode: msg.errorCode,
                           }
@@ -750,7 +756,9 @@ export function useGuardianChat() {
       mode: GuardianMode,
       threadAppeal: GuardianAppealContext | null | undefined,
       attachment?: ContextAttachment,
-      threadsSnapshotOverride?: ChatThread[]
+      threadsSnapshotOverride?: ChatThread[],
+      rollingSummaryCursorId?: string,
+      pinnedGoal?: string
     ) => {
       const assistantId = createChatId();
       const placeholderMessage: ChatMessage = {
@@ -786,6 +794,8 @@ export function useGuardianChat() {
             assistantMessageId: assistantId,
             messagesBeforeTurn,
             rollingSummary,
+            rollingSummaryCursorId,
+            pinnedGoal,
             userMessage: userText,
             mode,
             pendingAppeal: threadAppeal,
@@ -807,6 +817,8 @@ export function useGuardianChat() {
         const result = await guardianAIService.sendMessageStream({
           messagesBeforeTurn,
           rollingSummary,
+          rollingSummaryCursorId,
+          pinnedGoal,
           userMessage: userText,
           mode,
           attachment,
@@ -880,7 +892,8 @@ export function useGuardianChat() {
               : {
                   ...thread,
                   updatedAt: Date.now(),
-                  rollingSummary: result.nextRollingSummary ?? thread.rollingSummary,
+                  rollingSummary: result.nextRollingSummary,
+                  rollingSummaryCursorId: result.nextRollingSummaryCursorId,
                   pendingAppeal: result.appealResolved ? null : thread.pendingAppeal,
                   messages: thread.messages.map((m) =>
                     m.id === assistantId
@@ -893,6 +906,7 @@ export function useGuardianChat() {
                           fallbackReason: result.fallbackReason,
                           actionCard: result.actionCard,
                           settingWidgets: result.settingWidgets,
+                          toolActions: result.toolActions?.length ? result.toolActions : undefined,
                         }
                       : m
                   ),
@@ -974,7 +988,9 @@ export function useGuardianChat() {
         activeThread.mode,
         activeThread.pendingAppeal,
         attachment,
-        nextSnapshot
+        nextSnapshot,
+        activeThread.rollingSummaryCursorId,
+        activeThread.pinnedGoal
       );
     },
     [activeThread, isGenerating, streamAssistantReply]
@@ -1239,7 +1255,9 @@ export function useGuardianChat() {
       activeThread.mode,
       activeThread.pendingAppeal,
       lastUserMsg.contextAttachment,
-      nextSnapshot
+      nextSnapshot,
+      activeThread.rollingSummaryCursorId,
+      activeThread.pinnedGoal
     );
   }, [activeThread, isGenerating, streamAssistantReply]);
 
@@ -1281,7 +1299,9 @@ export function useGuardianChat() {
         activeThread.mode,
         activeThread.pendingAppeal,
         original.contextAttachment,
-        nextSnapshot
+        nextSnapshot,
+        activeThread.rollingSummaryCursorId,
+        activeThread.pinnedGoal
       );
     },
     [activeThread, isGenerating, streamAssistantReply]

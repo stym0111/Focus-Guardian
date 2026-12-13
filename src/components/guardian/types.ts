@@ -50,6 +50,7 @@ export interface ChatMessage {
   contextAttachment?: ContextAttachment;
   actionCard?: GuardianActionCard;
   settingWidgets?: string[];
+  toolActions?: string[];
   feedback?: 'up' | 'down' | null;
   edited?: boolean;
 }
@@ -61,6 +62,7 @@ export interface ChatThread {
   mode: GuardianMode;
   pinnedGoal?: string;
   rollingSummary?: string;
+  rollingSummaryCursorId?: string;
   pendingAppeal?: GuardianAppealContext | null;
   messages: ChatMessage[];
 }
