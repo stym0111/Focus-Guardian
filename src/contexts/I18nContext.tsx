@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
+import { SUPPORTED_LANGUAGES } from '../lib/languages';
+
 // Import our existing Chrome _locales JSON files natively
 import enMessages from '../../_locales/en/messages.json';
 import esMessages from '../../_locales/es/messages.json';
@@ -46,23 +48,9 @@ interface I18nContextType {
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
-export const availableLanguages: { code: LanguageCode; label: string }[] = [
-  { code: 'en', label: 'English' },
-  { code: 'es', label: 'Español' },
-  { code: 'de', label: 'Deutsch' },
-  { code: 'fr', label: 'Français' },
-  { code: 'pt', label: 'Português' },
-  { code: 'it', label: 'Italiano' },
-  { code: 'nl', label: 'Nederlands' },
-  { code: 'pl', label: 'Polski' },
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'hi', label: 'हिन्दी' },
-  { code: 'ja', label: '日本語' },
-  { code: 'ko', label: '한국어' },
-  { code: 'zh_TW', label: '繁體中文' },
-  { code: 'ru', label: 'Русский' },
-  { code: 'pt_BR', label: 'Br Português' },
-];
+export const availableLanguages: { code: LanguageCode; label: string }[] = SUPPORTED_LANGUAGES.map(
+  (lang) => ({ code: lang.code as LanguageCode, label: lang.label })
+);
 
 export const I18nProvider: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const [language, setLanguageState] = useState<LanguageCode>('en');

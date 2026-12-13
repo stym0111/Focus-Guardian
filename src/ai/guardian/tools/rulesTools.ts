@@ -9,7 +9,7 @@ export const rulesTools: GuardianToolSpec[] = [
     name: 'get_blocking_rules',
     description:
       'List all configured website blocking rules and daily usage time limits (domains, rule type, limit minutes, strict mode, enabled state).',
-    categories: ['rules', 'appeal', 'settings'],
+    categories: ['rules'],
     riskLevel: 'read_only',
     localSignature: 'get_blocking_rules()',
     declaration: {
@@ -47,7 +47,7 @@ export const rulesTools: GuardianToolSpec[] = [
     name: 'manage_site_rule',
     description:
       'Add, remove, or update permanent website blocking rules or daily time limits (works even outside focus sessions). Use operation="block", "unblock", "set_daily_limit", or "remove_daily_limit".',
-    categories: ['rules', 'appeal'],
+    categories: ['rules'],
     riskLevel: 'consequential',
     localSignature:
       'manage_site_rule(operation: "block"|"unblock"|"set_daily_limit"|"remove_daily_limit", target: string, dailyLimitMinutes?: number)',

@@ -1,7 +1,8 @@
 import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../constants';
 import { dbService } from '../services/db';
 import { isDomainMatch } from '../lib/utils';
-import type { GuardianAppealContext, Settings, UsageRule } from '../types';
+import { auth } from '../firebase';
+import type { FocusSession, GuardianAppealContext, Settings, UsageRule } from '../types';
 import {
   createChatId,
   guardianAIService,
@@ -10,7 +11,11 @@ import {
   savePersistedThreads,
   type GuardianToolEnv,
 } from '../ai/guardian';
-import { formatFriendlyAIError, normalizeInferencePreference } from '../ai';
+import {
+  checkOnDeviceAvailability,
+  formatFriendlyAIError,
+  normalizeInferencePreference,
+} from '../ai';
 import {
   applyGuardianOverrideInBackground,
   deactivateGuardianSessionState,
@@ -107,10 +112,37 @@ async function buildBackgroundToolEnv(
   env: GuardianToolEnv;
   settings: Settings | null;
 }> {
-  const [dbSettings, guardianState] = await Promise.all([
-    dbService.getSettings().catch(() => null),
-    getGuardianStorageState(),
-  ]);
+  const [dbSettings, guardianState, localMeta, onDeviceStatus, isIncognitoAllowed, isAdminInstalled] =
+    await Promise.all([
+      dbService.getSettings().catch(() => null),
+      getGuardianStorageState(),
+      typeof chrome !== 'undefined' && chrome.storage?.local
+        ? chrome.storage.local.get(['app_language']).catch(() => ({ app_language: 'en' }))
+        : Promise.resolve({ app_language: 'en' }),
+      checkOnDeviceAvailability().catch(() => 'unavailable' as const),
+      new Promise<boolean | undefined>((resolve) => {
+        if (typeof chrome !== 'undefined' && chrome.extension?.isAllowedIncognitoAccess) {
+          try {
+            chrome.extension.isAllowedIncognitoAccess((allowed) => resolve(Boolean(allowed)));
+          } catch {
+            resolve(undefined);
+          }
+        } else {
+          resolve(undefined);
+        }
+      }),
+      new Promise<boolean>((resolve) => {
+        if (typeof chrome !== 'undefined' && chrome.management?.getSelf) {
+          try {
+            chrome.management.getSelf((info) => resolve(info?.installType === 'admin'));
+          } catch {
+            resolve(false);
+          }
+        } else {
+          resolve(false);
+        }
+      }),
+    ]);
 
   // Memoized lazy database loaders so casual/simple messages start instantly without scanning IDB
   let sitesPromise: Promise<any[]> | null = null;
@@ -162,6 +194,18 @@ async function buildBackgroundToolEnv(
     getRules: getRulesLazy,
     settings: mergedSettings,
     focusSession: guardianState.focusSession,
+    breakDuration: mergedSettings?.shortBreakDuration ?? guardianState.focusSession?.breakDuration ?? 5 * 60,
+    language: String((localMeta as any)?.app_language || 'en'),
+    user: auth?.currentUser
+      ? {
+          uid: auth.currentUser.uid,
+          email: auth.currentUser.email,
+          displayName: auth.currentUser.displayName,
+        }
+      : null,
+    isIncognitoAllowed,
+    isAdminInstalled,
+    onDeviceStatus,
     guardianSession: activeSession ?? guardianState.session,
     pendingAppeal: effectiveAppeal,
     getOpenTabs: queryChromeOpenTabsFallback,
@@ -169,10 +213,67 @@ async function buildBackgroundToolEnv(
     updateSettings: async (patches: Partial<Settings>) => {
       const current = (await dbService.getSettings().catch(() => ({}))) || {};
       const next = { ...current, ...patches } as Settings;
+      env.settings = next;
       await dbService.saveSettings(next).catch(() => {});
       if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-        await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: next }).catch(() => {});
+        const storagePatch: Record<string, any> = { [STORAGE_KEYS.SETTINGS]: next };
+        if (patches.wakeHour !== undefined) storagePatch[STORAGE_KEYS.WAKE_HOUR] = next.wakeHour;
+        if (patches.sleepHour !== undefined) storagePatch[STORAGE_KEYS.SLEEP_HOUR] = next.sleepHour;
+        if (patches.focusAllowedSites !== undefined) {
+          storagePatch[STORAGE_KEYS.FOCUS_ALLOWED_SITES] = next.focusAllowedSites;
+        }
+        if (patches.isBlockAllExceptEnabled !== undefined) {
+          storagePatch[STORAGE_KEYS.IS_BLOCK_ALL_EXCEPT_ENABLED] = next.isBlockAllExceptEnabled;
+        }
+        if (patches.selectedSound !== undefined) {
+          storagePatch[STORAGE_KEYS.SELECTED_SOUND] = next.selectedSound;
+        }
+        if (patches.isSoundEnabled !== undefined) {
+          storagePatch[STORAGE_KEYS.IS_SOUND_ENABLED] = next.isSoundEnabled;
+        }
+        if (patches.soundVolume !== undefined) {
+          storagePatch[STORAGE_KEYS.SOUND_VOLUME] = next.soundVolume;
+        }
+        if (patches.isVoiceEnabled !== undefined) {
+          storagePatch[STORAGE_KEYS.IS_VOICE_ENABLED] = next.isVoiceEnabled;
+        }
+        if (patches.voiceURI !== undefined) {
+          storagePatch[STORAGE_KEYS.VOICE_URI] = next.voiceURI;
+        }
+        await chrome.storage.local.set(storagePatch).catch(() => {});
       }
+    },
+    updateLanguage: async (lang: string) => {
+      env.language = lang;
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        await chrome.storage.local.set({ app_language: lang }).catch(() => {});
+      }
+    },
+    updateWorkDuration: async (minutes: number) => {
+      const duration = Math.max(1, Math.min(720, minutes)) * 60;
+      const base: FocusSession = env.focusSession || {
+        isActive: false,
+        startTime: null,
+        endTime: null,
+        duration: 25 * 60,
+        remainingTime: 25 * 60,
+        mode: 'Focus',
+      };
+      const inProgress = base.isActive || base.remainingTime < base.duration;
+      const nextSession: FocusSession = {
+        ...base,
+        duration,
+        remainingTime: inProgress ? base.remainingTime : duration,
+      };
+      env.focusSession = nextSession;
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        await chrome.storage.local.set({ [STORAGE_KEYS.FOCUS_SESSION]: nextSession }).catch(() => {});
+      }
+    },
+    updateShortBreakDuration: async (minutes: number) => {
+      const duration = Math.max(1, Math.min(720, minutes)) * 60;
+      env.breakDuration = duration;
+      await env.updateSettings({ shortBreakDuration: duration });
     },
     onStartGuardianSession: async (goal: string, durationMinutes: number, strictMode: boolean) => {
       await startGuardianSessionInBackground(goal, durationMinutes, strictMode);
@@ -491,6 +592,7 @@ export async function startGuardianChatTurnInBackground(
               fallbackUsed: result.fallbackUsed,
               fallbackReason: result.fallbackReason,
               actionCard: result.actionCard,
+              settingWidgets: result.settingWidgets,
             }
           : m
       ),
@@ -506,6 +608,7 @@ export async function startGuardianChatTurnInBackground(
       fallbackUsed: result.fallbackUsed,
       fallbackReason: result.fallbackReason,
       actionCard: result.actionCard,
+      settingWidgets: result.settingWidgets,
       nextRollingSummary: result.nextRollingSummary,
       appealResolved: result.appealResolved,
     });

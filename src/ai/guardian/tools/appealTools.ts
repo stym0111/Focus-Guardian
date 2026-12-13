@@ -12,7 +12,7 @@ export const appealTools: GuardianToolSpec[] = [
     name: 'get_pending_appeal_context',
     description:
       'Read the active site appeal context (URL, domain, page title, excerpt, focus goal, and strict mode) if an appeal was handed off.',
-    categories: ['appeal', 'focus'],
+    categories: ['appeal'],
     riskLevel: 'read_only',
     localSignature: 'get_pending_appeal_context()',
     declaration: {
@@ -48,7 +48,7 @@ export const appealTools: GuardianToolSpec[] = [
     name: 'allow_site',
     description:
       'Allow a domain or exact URL for the current focus session (or a bounded number of minutes) and clear its block screen.',
-    categories: ['appeal', 'focus'],
+    categories: ['appeal'],
     riskLevel: 'reversible',
     localSignature:
       'allow_site(domain: string, durationMinutes?: number, url?: string, reason?: string)',
@@ -132,7 +132,7 @@ export const appealTools: GuardianToolSpec[] = [
     name: 'block_site',
     description:
       'Uphold or apply a strict BLOCK on a domain or URL for the current focus session.',
-    categories: ['appeal', 'focus'],
+    categories: ['appeal'],
     riskLevel: 'reversible',
     localSignature: 'block_site(domain: string, url?: string, reason?: string)',
     declaration: {
@@ -179,7 +179,7 @@ export const appealTools: GuardianToolSpec[] = [
     name: 'grant_controlled_break',
     description:
       'Grant a bounded break (1 to 45 minutes) after checking focus/usage stats, temporarily pausing AI blocking.',
-    categories: ['break', 'focus'],
+    categories: ['break'],
     riskLevel: 'reversible',
     localSignature: 'grant_controlled_break(minutes: number, reason?: string)',
     declaration: {

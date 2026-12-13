@@ -74,6 +74,7 @@ export const guardianToolExecutor = {
         riskLevel: spec.riskLevel,
         summary: result.summary,
         data: result.data,
+        ...(result.renderSettingIds?.length ? { renderSettingIds: result.renderSettingIds } : {}),
         ...(isOk ? {} : { error: result.data?.error }),
       };
     } catch (err) {

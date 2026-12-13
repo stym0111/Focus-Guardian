@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActionCardStatus, ChatMessage, GuardianActionCard } from './types';
+import { ChatSettingWidgets } from '../settings/ChatSettingWidgets';
 import { cn } from '../../lib/utils';
 
 interface MessageBubbleProps {
@@ -466,6 +467,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             card={message.actionCard}
             onDecision={(status) => onActionCardDecision(message.id, status)}
           />
+        )}
+
+        {/* Interactive setting widgets rendered directly in chat */}
+        {message.settingWidgets && message.settingWidgets.length > 0 && (
+          <ChatSettingWidgets settingIds={message.settingWidgets} />
         )}
 
         {/* Subtle message utility bar */}

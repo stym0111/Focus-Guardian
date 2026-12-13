@@ -160,6 +160,7 @@ export interface Settings {
   hasSeenRatingModal: boolean;
   appUsageScore: number;
   uninstallProtection?: boolean;
+  shortBreakDuration?: number;
   longBreakDuration?: number;
   longBreakInterval?: number;
   autoStartBreaks?: boolean;

@@ -113,7 +113,7 @@ export const focusTools: GuardianToolSpec[] = [
     name: 'get_focus_history',
     description:
       'Fetch completed and partial deep work / focus sessions for today, this week, or all recorded history.',
-    categories: ['focus', 'stats', 'break'],
+    categories: ['focus', 'stats'],
     riskLevel: 'read_only',
     localSignature: 'get_focus_history(period?: "today"|"week"|"all")',
     declaration: {

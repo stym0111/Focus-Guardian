@@ -49,6 +49,7 @@ export interface ChatMessage {
   fallbackReason?: string;
   contextAttachment?: ContextAttachment;
   actionCard?: GuardianActionCard;
+  settingWidgets?: string[];
   feedback?: 'up' | 'down' | null;
   edited?: boolean;
 }

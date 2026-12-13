@@ -89,7 +89,7 @@ export const usageStatsTools: GuardianToolSpec[] = [
     name: 'get_usage_stats',
     description:
       'Fetch compact browsing usage stats, top sites, distracting site minutes, short videos watched, and deep work focus minutes for today, week, month, custom dates, or a specific domain.',
-    categories: ['stats', 'break', 'appeal'],
+    categories: ['stats', 'break'],
     riskLevel: 'read_only',
     localSignature:
       'get_usage_stats(period?: "today"|"week"|"month"|"custom", domain?: string, startDate?: string, endDate?: string)',

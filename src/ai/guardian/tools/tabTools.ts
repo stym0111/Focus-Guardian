@@ -65,7 +65,7 @@ export const tabTools: GuardianToolSpec[] = [
     name: 'get_open_tabs',
     description:
       'List currently open browser tabs (URL, domain, title, active/focused state) and identify the active focused tab. Use when asked about open tabs, the current/focused tab, or to look up the exact domain/URL of a site mentioned by name (e.g. "instagram").',
-    categories: ['tabs', 'appeal', 'focus'],
+    categories: ['tabs', 'appeal'],
     riskLevel: 'read_only',
     localSignature: 'get_open_tabs(query?: string)',
     declaration: {

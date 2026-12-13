@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
+import { useTranslation } from '../../contexts/I18nContext';
 import { IS_EXTENSION, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../../constants';
 import { dbService } from '../../services/db';
 import {
@@ -68,6 +69,7 @@ function sendRuntimeMessageSafe<T = any>(payload: Record<string, any>): Promise<
 // Uses shared formatFriendlyAIError from ../../ai
 
 export function useGuardianChat() {
+  const { language, setLanguage } = useTranslation();
   const {
     sites = [],
     history = [],
@@ -77,6 +79,11 @@ export function useGuardianChat() {
     updateSettings: appUpdateSettings,
     focusSession = null,
     setFocusSession,
+    breakDuration = 5 * 60,
+    setBreakDuration,
+    customSounds = [],
+    user = null,
+    userProfile = null,
     resetSession,
   } = useAppContext() as any;
 
@@ -366,6 +373,7 @@ export function useGuardianChat() {
                             fallbackUsed: msg.fallbackUsed ?? m.fallbackUsed,
                             fallbackReason: msg.fallbackReason ?? m.fallbackReason,
                             actionCard: msg.actionCard ?? m.actionCard,
+                            settingWidgets: msg.settingWidgets ?? m.settingWidgets,
                             error: Boolean(msg.error),
                             errorCode: msg.errorCode,
                           }
@@ -452,7 +460,7 @@ export function useGuardianChat() {
     (threadMode: GuardianMode, threadAppeal?: GuardianAppealContext | null): GuardianToolEnv => {
       const effectiveAppeal = threadAppeal ?? pendingAppeal;
 
-      return {
+      const env: GuardianToolEnv = {
         mode: threadMode,
         sites,
         history,
@@ -460,11 +468,19 @@ export function useGuardianChat() {
         rules,
         settings,
         focusSession,
+        breakDuration: settings?.shortBreakDuration ?? breakDuration ?? 5 * 60,
+        language,
+        customSounds,
+        user: user
+          ? { uid: user.uid, email: user.email, displayName: user.displayName }
+          : null,
+        userProfile,
         guardianSession,
         pendingAppeal: effectiveAppeal,
         getOpenTabs: queryChromeOpenTabsFallback,
         getCategory: (domain: string) => dbService.getCategory(domain),
         updateSettings: async (patches: Partial<Settings>) => {
+          env.settings = { ...(env.settings || {}), ...patches } as Settings;
           appUpdateSettings(patches);
           if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
             const current = await dbService.getSettings();
@@ -472,6 +488,29 @@ export function useGuardianChat() {
               [STORAGE_KEYS.SETTINGS]: { ...current, ...patches },
             });
           }
+        },
+        updateLanguage: async (lang: string) => {
+          env.language = lang;
+          setLanguage(lang as any);
+        },
+        updateWorkDuration: async (minutes: number) => {
+          const duration = Math.max(1, Math.min(720, minutes)) * 60;
+          setFocusSession?.((prev: FocusSession) => {
+            const inProgress = prev.isActive || prev.remainingTime < prev.duration;
+            const next = {
+              ...prev,
+              duration,
+              remainingTime: inProgress ? prev.remainingTime : duration,
+            };
+            env.focusSession = next;
+            return next;
+          });
+        },
+        updateShortBreakDuration: async (minutes: number) => {
+          const duration = Math.max(1, Math.min(720, minutes)) * 60;
+          env.breakDuration = duration;
+          setBreakDuration?.(duration);
+          await env.updateSettings({ shortBreakDuration: duration });
         },
         onStartGuardianSession: async (
           goal: string,
@@ -639,19 +678,27 @@ export function useGuardianChat() {
           );
         },
       };
+      return env;
     },
     [
       appUpdateSettings,
+      breakDuration,
+      customSounds,
       focusHistory,
       focusSession,
       guardianSession,
       history,
+      language,
       pendingAppeal,
       resetSession,
       rules,
+      setBreakDuration,
       setFocusSession,
+      setLanguage,
       settings,
       sites,
+      user,
+      userProfile,
     ]
   );
 
@@ -845,6 +892,7 @@ export function useGuardianChat() {
                           fallbackUsed: result.fallbackUsed,
                           fallbackReason: result.fallbackReason,
                           actionCard: result.actionCard,
+                          settingWidgets: result.settingWidgets,
                         }
                       : m
                   ),

@@ -9,7 +9,7 @@ export interface LocalModelCapabilities {
   supportsServiceWorker: boolean;
 }
 
-const MAX_BASE_SESSION_CACHE = 2;
+const MAX_BASE_SESSION_CACHE = 4;
 const BASE_CREATE_SAFETY_TIMEOUT_MS = 15_000;
 const MODEL_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 export const DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET = 3_000;

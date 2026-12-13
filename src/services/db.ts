@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS: Settings = {
   hasSeenRatingModal: false,
   appUsageScore: 0,
   uninstallProtection: false,
+  shortBreakDuration: 5 * 60,
   longBreakDuration: 15 * 60,
   longBreakInterval: 4,
   autoStartBreaks: false,

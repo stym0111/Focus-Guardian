@@ -49,8 +49,14 @@ export function useFocusTimer({
   });
   
   const [countdownPhase, setCountdownPhase] = useState<'READY?' | 'SET' | 'GO!!' | 'ACTIVE' | 'PAUSED'>('READY?');
-  const [breakDuration, setBreakDuration] = useState(5 * 60);
+  const [breakDuration, setBreakDuration] = useState(settings?.shortBreakDuration ?? 5 * 60);
   const [isBreak, setIsBreak] = useState(false);
+
+  useEffect(() => {
+    if (typeof settings?.shortBreakDuration === 'number' && settings.shortBreakDuration >= 60) {
+      setBreakDuration(settings.shortBreakDuration);
+    }
+  }, [settings?.shortBreakDuration]);
   
   const soundRef = useRef<HTMLAudioElement | null>(null);
   const isFocusSessionLoaded = useRef(false);

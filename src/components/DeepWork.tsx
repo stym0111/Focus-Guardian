@@ -392,6 +392,7 @@ const renderSettings = () => {
                 if (!rawVal) return;
                 const val = Math.max(1, Math.min(720, parseInt(rawVal, 10)));
                 setBreakDuration(val * 60);
+                updateSettings({ shortBreakDuration: val * 60 });
                 triggerSavedBadge();
               }}
               onBlur={(e) => {
@@ -399,6 +400,7 @@ const renderSettings = () => {
                 if (isNaN(val) || val < 1) val = 1;
                 if (val > 720) val = 720;
                 setBreakDuration(val * 60);
+                updateSettings({ shortBreakDuration: val * 60 });
               }}
               className="w-full bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 dark:text-zinc-100 outline-none focus:border-emerald-500 transition-colors"
             />

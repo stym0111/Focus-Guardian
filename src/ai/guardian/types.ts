@@ -1,5 +1,6 @@
 import type { FunctionDeclaration } from 'firebase/ai';
 import type {
+  CustomSound,
   FocusHistory,
   FocusSession,
   GuardianAppealContext,
@@ -8,6 +9,7 @@ import type {
   TrackedSite,
   UsageHistory,
   UsageRule,
+  UserProfile,
 } from '../../types';
 import type {
   ActionCardKind,
@@ -15,7 +17,7 @@ import type {
   GuardianActionCard,
   GuardianMode,
 } from '../../components/guardian/types';
-import type { AICloudModel, AIInferencePreference } from '../types';
+import type { AICloudModel, AIInferencePreference, OnDeviceStatus } from '../types';
 
 export type GuardianIntentCategory =
   | 'general'
@@ -74,11 +76,22 @@ export interface GuardianToolEnv {
   getRules?: () => Promise<UsageRule[]>;
   settings: Settings | null;
   focusSession?: FocusSession | null;
+  breakDuration?: number;
+  language?: string;
+  customSounds?: CustomSound[];
+  user?: { uid: string; email?: string | null; displayName?: string | null } | null;
+  userProfile?: UserProfile | null;
+  isIncognitoAllowed?: boolean;
+  isAdminInstalled?: boolean;
+  onDeviceStatus?: OnDeviceStatus;
   guardianSession: GuardianGoalSession | null;
   pendingAppeal?: GuardianAppealContext | null;
   getOpenTabs?: () => Promise<OpenTabInfo[]>;
   getCategory?: (domain: string) => Promise<number | undefined>;
   updateSettings: (patches: Partial<Settings>) => void | Promise<void>;
+  updateLanguage?: (lang: string) => void | Promise<void>;
+  updateWorkDuration?: (minutes: number) => void | Promise<void>;
+  updateShortBreakDuration?: (minutes: number) => void | Promise<void>;
   onStartGuardianSession: (
     goal: string,
     durationMinutes: number,
@@ -102,6 +115,7 @@ export interface GuardianToolEnv {
 export interface GuardianToolHandlerResult {
   summary: string;
   data: Record<string, any>;
+  renderSettingIds?: string[];
 }
 
 export interface GuardianToolValidationSuccess {
@@ -145,6 +159,7 @@ export interface GuardianToolExecutionResult {
   error?: string;
   requiresConfirmation?: boolean;
   confirmationAction?: GuardianConfirmationDescriptor;
+  renderSettingIds?: string[];
 }
 
 export interface GuardianLiveContextSnapshot {
@@ -179,6 +194,7 @@ export interface GuardianOrchestratorTurnOutput {
   source: 'on_device' | 'in_cloud';
   toolActions: string[];
   actionCard?: GuardianActionCard;
+  settingWidgets?: string[];
   aborted?: boolean;
   appealResolved?: 'allowed' | 'blocked';
   fallbackUsed?: boolean;
