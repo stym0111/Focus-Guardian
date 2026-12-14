@@ -43,6 +43,7 @@ export interface TabContextPayload {
   title?: string;
   headings?: string;
   snippet?: string;
+  isDocumentLoading?: boolean;
 }
 
 interface TabEvalState {
@@ -57,9 +58,23 @@ interface TabRetryState {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface ActiveTabEval {
+  seq: number;
+  sessionId: string;
+  urlKey: string;
+  fingerprintKey: string;
+  controller: AbortController;
+  pendingFollowUp: {
+    ctx: TabContextPayload;
+    forceRecheck: boolean;
+    options?: EvaluateTabOptions;
+  } | null;
+}
+
 const tabEvalState = new Map<number, TabEvalState>();
 const tabRetryState = new Map<number, TabRetryState>();
-const inFlightKeys = new Set<string>();
+const activeTabEvals = new Map<number, ActiveTabEval>();
+const tabConfirmedBlockUrlKey = new Map<number, string>();
 let consecutiveAI1Failures = 0;
 let notifiedAI1FailureSessionId: string | null = null;
 let startSessionPromise: Promise<GuardianGoalSession> | null = null;
@@ -124,14 +139,32 @@ function clearAllTabRetryTimers() {
   tabRetryState.clear();
 }
 
+function abortActiveTabEval(tabId: number) {
+  const active = activeTabEvals.get(tabId);
+  if (active) {
+    active.pendingFollowUp = null;
+    try {
+      active.controller.abort();
+    } catch {
+      // Ignore abort errors
+    }
+    activeTabEvals.delete(tabId);
+  }
+}
+
 function resetAI1FailureTracking(clearSessionFlag: boolean = false) {
   clearAllTabRetryTimers();
   consecutiveAI1Failures = 0;
   if (clearSessionFlag) {
     notifiedAI1FailureSessionId = null;
+    lastRecordedHealthKey = '';
+    tabConfirmedBlockUrlKey.clear();
     if (typeof chrome !== 'undefined' && chrome.storage?.session?.remove) {
       void chrome.storage.session
-        .remove([SESSION_STORAGE_KEYS.AI1_OUTAGE_NOTIFIED_SESSION])
+        .remove([
+          SESSION_STORAGE_KEYS.AI1_OUTAGE_NOTIFIED_SESSION,
+          SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH,
+        ])
         .catch(() => {});
     }
   }
@@ -140,9 +173,19 @@ function resetAI1FailureTracking(clearSessionFlag: boolean = false) {
 export function resetGuardianRuntimeStateForTests() {
   tabEvalState.clear();
   clearAllTabRetryTimers();
-  inFlightKeys.clear();
+  for (const active of activeTabEvals.values()) {
+    active.pendingFollowUp = null;
+    try {
+      active.controller.abort();
+    } catch {
+      // Ignore abort errors
+    }
+  }
+  activeTabEvals.clear();
+  tabConfirmedBlockUrlKey.clear();
   consecutiveAI1Failures = 0;
   notifiedAI1FailureSessionId = null;
+  lastRecordedHealthKey = '';
   startSessionPromise = null;
   completeSessionPromise = null;
   fallbackSessionPromptDismissed = false;
@@ -753,17 +796,35 @@ async function handleAI1EvaluationFailure(params: {
   session: GuardianGoalSession;
   ctx: TabContextPayload;
   urlKey: string;
+  source?: 'on_device' | 'in_cloud';
+  failureReason?: string;
   errorCode?: string;
   notificationsEnabled: boolean;
   options?: EvaluateTabOptions;
 }) {
-  const { tabId, session, ctx, urlKey, errorCode, notificationsEnabled, options } = params;
+  const {
+    tabId,
+    session,
+    ctx,
+    urlKey,
+    source,
+    failureReason,
+    errorCode,
+    notificationsEnabled,
+    options,
+  } = params;
   const currentAttempt = options?.retryAttempt ?? 0;
 
   consecutiveAI1Failures += 1;
 
   const isContinuousFailure = consecutiveAI1Failures >= AI1_CONTINUOUS_FAILURE_THRESHOLD;
   if (isContinuousFailure) {
+    void recordAIRuntimeHealth({
+      status: 'fail_open',
+      source,
+      reason: failureReason,
+      errorCode,
+    });
     await notifyUserOfAI1OutageIfNeeded({
       tabId,
       sessionId: session.id,
@@ -805,6 +866,8 @@ export async function evaluateTabForGuardian(
 ) {
   if (!isEligibleWebUrl(ctx.url)) {
     nextTabSeq(tabId, (ctx.url || '').toLowerCase());
+    abortActiveTabEval(tabId);
+    tabConfirmedBlockUrlKey.delete(tabId);
     clearTabRetryState(tabId);
     await clearTabRecheckAlarm(tabId);
     hideTransientCardsOnTab(tabId);
@@ -859,6 +922,8 @@ export async function evaluateTabForGuardian(
   // Active break -> supersede any older eval and never block or prompt
   if (isOnBreak) {
     nextTabSeq(tabId, urlKey);
+    abortActiveTabEval(tabId);
+    tabConfirmedBlockUrlKey.delete(tabId);
     clearTabRetryState(tabId);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
@@ -871,6 +936,8 @@ export async function evaluateTabForGuardian(
   // Completed session waiting for user to Finish or Extend -> show completion card on single focused active tab
   if (!activeSession && completedPending) {
     nextTabSeq(tabId, urlKey);
+    abortActiveTabEval(tabId);
+    tabConfirmedBlockUrlKey.delete(tabId);
     clearTabRetryState(tabId);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
@@ -887,6 +954,8 @@ export async function evaluateTabForGuardian(
   // No active focus session -> show non-intrusive invite card only on the single focused active tab
   if (!activeSession) {
     nextTabSeq(tabId, urlKey);
+    abortActiveTabEval(tabId);
+    tabConfirmedBlockUrlKey.delete(tabId);
     clearTabRetryState(tabId);
     await clearTabRecheckAlarm(tabId);
     sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
@@ -918,14 +987,17 @@ export async function evaluateTabForGuardian(
 
   if (cached) {
     nextTabSeq(tabId, urlKey);
+    abortActiveTabEval(tabId);
     clearTabRetryState(tabId);
     await clearTabRecheckAlarm(tabId);
 
     if (cached.verdict === 0) {
+      tabConfirmedBlockUrlKey.delete(tabId);
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
       return;
     }
     if (cached.verdict === 2) {
+      tabConfirmedBlockUrlKey.set(tabId, urlKey);
       await sendOverlayMessage(tabId, ['blockscreen'], {
         type: 'GUARDIAN_SHOW_BLOCK',
         verdict: 2,
@@ -982,13 +1054,16 @@ export async function evaluateTabForGuardian(
 
     if (fastPath) {
       nextTabSeq(tabId, urlKey);
+      abortActiveTabEval(tabId);
       clearTabRetryState(tabId);
       await clearTabRecheckAlarm(tabId);
       if (fastPath.verdict === 0) {
+        tabConfirmedBlockUrlKey.delete(tabId);
         sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
         return;
       }
       if (fastPath.verdict === 2) {
+        tabConfirmedBlockUrlKey.set(tabId, urlKey);
         await sendOverlayMessage(tabId, ['blockscreen'], {
           type: 'GUARDIAN_SHOW_BLOCK',
           verdict: 2,
@@ -1003,16 +1078,64 @@ export async function evaluateTabForGuardian(
     }
   }
 
-  // Deduplicate concurrent identical in-flight evaluations BEFORE advancing tab sequence
-  // so duplicate triggers never self-cancel the running request's verdict.
-  const inflightKey = `${tabId}::${activeSession.id}::${urlKey}::${contentFingerprint || titleFingerprint}`;
-  if (inFlightKeys.has(inflightKey)) return;
-  inFlightKeys.add(inflightKey);
+  // Coalesce concurrent evaluations for the same tab + session + urlKey so overlapping triggers
+  // (onActivated, onFocusChanged, DOMContentLoaded, titleObserver) never race or self-cancel.
+  const fingerprintKey = contentFingerprint || titleFingerprint;
+  const existingEval = activeTabEvals.get(tabId);
+  if (existingEval) {
+    if (existingEval.sessionId === activeSession.id && existingEval.urlKey === urlKey) {
+      const pendingCtx = existingEval.pendingFollowUp?.ctx;
+      const pendingFp = pendingCtx
+        ? computeContentFingerprint(
+            pendingCtx.title,
+            [pendingCtx.headings, pendingCtx.snippet].filter(Boolean).join(' ')
+          ) || computeTitleFingerprint(pendingCtx.title)
+        : '';
+      if (
+        !forceRecheck &&
+        (existingEval.fingerprintKey === fingerprintKey ||
+          (Boolean(pendingCtx) && pendingFp === fingerprintKey))
+      ) {
+        return;
+      }
+      existingEval.pendingFollowUp = {
+        ctx: {
+          url: ctx.url,
+          domain,
+          title: finalTitle,
+          headings: finalHeadings,
+          snippet: finalSnippet,
+        },
+        forceRecheck,
+        options,
+      };
+      return;
+    }
+    existingEval.pendingFollowUp = null;
+    try {
+      existingEval.controller.abort();
+    } catch {
+      // Ignore abort errors
+    }
+    activeTabEvals.delete(tabId);
+  }
+
   if (options?.retryAttempt === undefined) {
     clearTabRetryState(tabId);
   }
   const mySeq = nextTabSeq(tabId, urlKey);
+  const controller = new AbortController();
+  const activeEval: ActiveTabEval = {
+    seq: mySeq,
+    sessionId: activeSession.id,
+    urlKey,
+    fingerprintKey,
+    controller,
+    pendingFollowUp: null,
+  };
+  activeTabEvals.set(tabId, activeEval);
   let streamLaunchPromise: Promise<void> | null = null;
+  let shouldRunFollowUp = false;
 
   try {
     const inferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
@@ -1119,11 +1242,15 @@ export async function evaluateTabForGuardian(
         allowMoreInfo: needsStage2SafetyNet,
         generateFn: options?.generateFn,
         streamCallbacks: stage1Stream?.callbacks,
+        signal: controller.signal,
       }
     );
 
     if (streamLaunchPromise) {
       await streamLaunchPromise;
+    }
+    if (controller.signal.aborted) {
+      return;
     }
 
     const passesRaceChecks = async (): Promise<ReturnType<typeof resolveEffectiveSession> & { latestState?: Awaited<ReturnType<typeof getGuardianStorageState>> }> => {
@@ -1190,11 +1317,15 @@ export async function evaluateTabForGuardian(
             allowMoreInfo: false,
             generateFn: options?.generateFn,
             streamCallbacks: stage2Stream?.callbacks,
+            signal: controller.signal,
           }
         );
 
         if (streamLaunchPromise) {
           await streamLaunchPromise;
+        }
+        if (controller.signal.aborted) {
+          return;
         }
 
         raceResult = await passesRaceChecks();
@@ -1220,13 +1351,12 @@ export async function evaluateTabForGuardian(
 
     if (decision.fallbackSafety) {
       await clearTabRecheckAlarm(tabId);
-      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
-      void recordAIRuntimeHealth({
-        status: 'fail_open',
-        source: decision.source,
-        reason: decision.error || decision.reason,
-        errorCode: decision.errorCode,
-      });
+      const hasConfirmedBlockForUrl =
+        tabConfirmedBlockUrlKey.get(tabId) === urlKey ||
+        latestState.verdicts?.[latestSession.id]?.[urlKey]?.verdict === 2;
+      if (!hasConfirmedBlockForUrl) {
+        sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
+      }
       await handleAI1EvaluationFailure({
         tabId,
         session: latestSession,
@@ -1238,6 +1368,8 @@ export async function evaluateTabForGuardian(
           snippet: finalSnippet,
         },
         urlKey,
+        source: decision.source,
+        failureReason: decision.error || decision.reason,
         errorCode: decision.errorCode,
         notificationsEnabled: Boolean(latestState.settings?.notifications ?? true),
         options,
@@ -1247,6 +1379,7 @@ export async function evaluateTabForGuardian(
 
     clearTabRetryState(tabId);
     consecutiveAI1Failures = 0;
+    shouldRunFollowUp = Boolean(activeEval.pendingFollowUp);
 
     const verdict: GuardianVerdictCode = decision.verdict;
 
@@ -1283,10 +1416,12 @@ export async function evaluateTabForGuardian(
 
     // Execute Decision (0, 1, 2)
     if (verdict === 0) {
+      tabConfirmedBlockUrlKey.delete(tabId);
       await clearTabRecheckAlarm(tabId);
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     } else if (verdict === 1) {
       // Wait & Watch: allow provisionally and schedule a single deduplicated re-check alarm (2 min)
+      tabConfirmedBlockUrlKey.delete(tabId);
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
       await clearTabRecheckAlarm(tabId);
       if (typeof chrome !== 'undefined' && chrome.alarms?.create) {
@@ -1295,6 +1430,7 @@ export async function evaluateTabForGuardian(
         });
       }
     } else if (verdict === 2) {
+      tabConfirmedBlockUrlKey.set(tabId, urlKey);
       await clearTabRecheckAlarm(tabId);
       const isStrict = Boolean(latestSession.strictMode);
 
@@ -1322,12 +1458,13 @@ export async function evaluateTabForGuardian(
     if (streamLaunchPromise) {
       await streamLaunchPromise.catch(() => {});
     }
+    if (controller.signal.aborted) {
+      return;
+    }
     console.error('[Guardian] AI1 evaluation failed safely (allowing tab):', err);
-    void recordAIRuntimeHealth({
-      status: 'fail_open',
-      reason: err instanceof Error ? err.message : String(err),
-    });
-    sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
+    if (tabConfirmedBlockUrlKey.get(tabId) !== urlKey) {
+      sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
+    }
     const latestSeq = tabEvalState.get(tabId);
     if (latestSeq && latestSeq.seq === mySeq && latestSeq.urlKey === urlKey) {
       await handleAI1EvaluationFailure({
@@ -1341,12 +1478,33 @@ export async function evaluateTabForGuardian(
           snippet: finalSnippet,
         },
         urlKey,
+        failureReason: err instanceof Error ? err.message : String(err),
         notificationsEnabled: Boolean(settings?.notifications ?? true),
         options,
       });
     }
   } finally {
-    inFlightKeys.delete(inflightKey);
+    const followUp = activeEval.pendingFollowUp;
+    if (activeTabEvals.get(tabId) === activeEval) {
+      activeTabEvals.delete(tabId);
+    }
+    if (
+      shouldRunFollowUp &&
+      followUp &&
+      !controller.signal.aborted &&
+      tabEvalState.get(tabId)?.seq === mySeq &&
+      tabEvalState.get(tabId)?.urlKey === urlKey
+    ) {
+      const followUpFp =
+        computeContentFingerprint(
+          followUp.ctx.title,
+          [followUp.ctx.headings, followUp.ctx.snippet].filter(Boolean).join(' ')
+        ) || computeTitleFingerprint(followUp.ctx.title);
+      const currentFp = contentFingerprint || titleFingerprint;
+      if (followUp.forceRecheck || (followUpFp && followUpFp !== currentFp)) {
+        void evaluateTabForGuardian(tabId, followUp.ctx, followUp.forceRecheck, followUp.options);
+      }
+    }
   }
 }
 
@@ -1644,6 +1802,8 @@ export function handleTabNavigatedForGuardian(tabId: number, newUrl?: string) {
   const current = tabEvalState.get(tabId);
   if (!current || current.urlKey !== urlKey) {
     nextTabSeq(tabId, urlKey);
+    abortActiveTabEval(tabId);
+    tabConfirmedBlockUrlKey.delete(tabId);
     clearTabRetryState(tabId);
     void clearTabRecheckAlarm(tabId);
   }
@@ -1651,12 +1811,9 @@ export function handleTabNavigatedForGuardian(tabId: number, newUrl?: string) {
 
 export function handleTabClosedForGuardian(tabId: number) {
   tabEvalState.delete(tabId);
+  abortActiveTabEval(tabId);
+  tabConfirmedBlockUrlKey.delete(tabId);
   clearTabRetryState(tabId);
-  for (const key of inFlightKeys) {
-    if (key.startsWith(`${tabId}::`)) {
-      inFlightKeys.delete(key);
-    }
-  }
   if (activeCardOwnerTabId === tabId) {
     void setActiveCardOwnerTabId(null);
   }
@@ -1813,10 +1970,14 @@ export async function applyGuardianOverrideInBackground(payload: {
           if (isUrlScoped && tabUrlKey !== targetUrlKey) return;
 
           nextTabSeq(tab.id, tabUrlKey);
+          abortActiveTabEval(tab.id);
+          clearTabRetryState(tab.id);
           await clearTabRecheckAlarm(tab.id);
           if (payload.allow) {
+            tabConfirmedBlockUrlKey.delete(tab.id);
             sendTabMessageSafe(tab.id, { type: 'GUARDIAN_CLEAR_BLOCK' });
           } else {
+            tabConfirmedBlockUrlKey.set(tab.id, tabUrlKey);
             await sendOverlayMessage(tab.id, ['blockscreen'], {
               type: 'GUARDIAN_SHOW_BLOCK',
               verdict: 2,
@@ -1995,9 +2156,13 @@ export async function handleActiveFocusChangeForGuardian(
     if (chrome.tabs.sendMessage) {
       chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
         if (!chrome.runtime?.lastError && ctx?.url) {
+          if (ctx.isDocumentLoading) {
+            return;
+          }
           void evaluateTabForGuardian(targetTabId, ctx);
-        } else {
-          // Fallback if content script is still initializing so invite/completion cards still resolve cleanly
+        } else if (tab.status !== 'loading') {
+          // Fallback for already-loaded tabs whose content script isn't responding yet;
+          // loading tabs will trigger DOMContentLoaded -> EVALUATE_TAB_GUARDIAN with full metadata.
           void evaluateTabForGuardian(targetTabId, {
             url: tab.url!,
             domain: getDomainFromUrl(tab.url!) || '',

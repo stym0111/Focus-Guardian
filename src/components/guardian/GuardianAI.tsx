@@ -60,8 +60,8 @@ export const GuardianAI: React.FC = () => {
 
     const onChanged = (changes: Record<string, any>, areaName?: string) => {
       if (areaName !== 'session') return;
-      if (changes[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.newValue) {
-        setAiHealthNotice(changes[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH].newValue);
+      if (Object.prototype.hasOwnProperty.call(changes, SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH)) {
+        setAiHealthNotice(changes[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.newValue || null);
       }
     };
     chrome.storage.onChanged?.addListener(onChanged);

@@ -431,6 +431,8 @@ export async function evaluateFocusDecision(
   const userPrompt = buildClassifierUserPrompt(input, allowMoreInfo);
   const systemInstruction = allowMoreInfo ? CLASSIFIER_STAGE1_SYSTEM_PROMPT : CLASSIFIER_SYSTEM_PROMPT;
 
+  const zeroThinkingSupported = supportsZeroThinkingBudget(cloudModel);
+
   const request: AIGenerateRequest = {
     role: 'focus-decision',
     systemInstruction,
@@ -439,17 +441,19 @@ export async function evaluateFocusDecision(
     cloudModel,
     signal: options?.signal,
     generationConfig: {
-      maxOutputTokens: 64,
-      ...(supportsZeroThinkingBudget(cloudModel)
+      // Models that cannot disable thinking (e.g. gemini-4-hydrogen) count thinking
+      // tokens toward maxOutputTokens, so a 64-token cap can yield empty visible text.
+      maxOutputTokens: zeroThinkingSupported ? 64 : 512,
+      ...(zeroThinkingSupported
         ? { thinkingConfig: { thinkingBudget: 0 } }
         : {}),
     },
   };
 
-  try {
-    let detectedVerdict: 2 | null = null;
-    let lastEmittedReason = '';
+  let detectedVerdict: 2 | null = null;
+  let lastEmittedReason = '';
 
+  try {
     const result = useStream
       ? await generateStreamFn(request, {
           onChunk: (_delta, accumulated) => {
@@ -532,6 +536,19 @@ export async function evaluateFocusDecision(
       reason: parsed.reason || DEFAULT_VERDICT_REASONS[parsed.verdict],
     };
   } catch (err) {
+    if (!options?.signal?.aborted && detectedVerdict === 2) {
+      // The leading BLOCK digit (2) was already streamed cleanly before the trailing reason stalled;
+      // finalize the confirmed BLOCK verdict rather than failing open and flickering the overlay.
+      return {
+        verdict: 2,
+        source: inferenceMode === 'only_on_device' ? 'on_device' : 'in_cloud',
+        rawText: lastEmittedReason ? `2|${lastEmittedReason}` : '2',
+        valid: true,
+        needsMoreInfo: false,
+        fallbackSafety: false,
+        reason: lastEmittedReason || DEFAULT_VERDICT_REASONS[2],
+      };
+    }
     const errMsg = err instanceof Error ? err.message : String(err);
     const errorCode = err instanceof AIServiceError ? err.code : undefined;
     console.warn('[AI1] Evaluation failed, failing safe to ALLOW:', errMsg);
@@ -649,6 +666,8 @@ export async function validateFocusGoal(
   const cloudModel = normalizeCloudModel(options?.cloudModel || getDefaultCloudModel());
   const generateFn = options?.generateFn || ((req: AIGenerateRequest) => aiService.generate(req));
 
+  const zeroThinkingSupported = supportsZeroThinkingBudget(cloudModel);
+
   try {
     const result = await generateFn({
       role: 'goal-validation',
@@ -658,9 +677,9 @@ export async function validateFocusGoal(
       inferenceMode,
       cloudModel,
       generationConfig: {
-        maxOutputTokens: 96,
+        maxOutputTokens: zeroThinkingSupported ? 96 : 512,
         responseJsonSchema: GOAL_VALIDATION_RESPONSE_SCHEMA,
-        ...(supportsZeroThinkingBudget(cloudModel)
+        ...(zeroThinkingSupported
           ? { thinkingConfig: { thinkingBudget: 0 } }
           : {}),
       },

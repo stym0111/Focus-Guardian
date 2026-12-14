@@ -371,3 +371,254 @@ test('cancels pending AI1 retry if tab navigates away before retry fires', async
     mock.cleanup();
   }
 });
+
+test('coalesces overlapping evaluations for the same URL and preserves confirmed block on transient re-eval error', async () => {
+  const mock = setupMockChrome({
+    goal: 'watch physics lecture on yt',
+    tabUrl: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+    tabTitle: 'YouTube',
+  });
+
+  let callCount = 0;
+  let releaseFirstCall!: () => void;
+
+  try {
+    const firstEvalPromise = evaluateTabForGuardian(
+      101,
+      {
+        url: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+        domain: 'youtube.com',
+        title: 'YouTube',
+      },
+      false,
+      {
+        generateFn: async (): Promise<AIGenerateResult> => {
+          callCount += 1;
+          await new Promise<void>((resolve) => {
+            releaseFirstCall = resolve;
+          });
+          return {
+            text: '2|Unrelated entertainment video',
+            source: 'in_cloud',
+            role: 'focus-decision',
+            model: 'gemini-3.5-flash-lite',
+            backend: 'google_ai',
+            latencyMs: 10,
+            fallbackUsed: false,
+          };
+        },
+      }
+    );
+
+    // Wait a microtask for first call to enter generateFn
+    await sleep(10);
+    assert.equal(callCount, 1);
+
+    // Duplicate trigger with identical context should be ignored
+    await evaluateTabForGuardian(
+      101,
+      {
+        url: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+        domain: 'youtube.com',
+        title: 'YouTube',
+      },
+      false,
+      {
+        generateFn: async (): Promise<AIGenerateResult> => {
+          callCount += 1;
+          return {
+            text: '0',
+            source: 'in_cloud',
+            role: 'focus-decision',
+            model: 'gemini-3.5-flash-lite',
+            backend: 'google_ai',
+            latencyMs: 5,
+            fallbackUsed: false,
+          };
+        },
+      }
+    );
+    assert.equal(callCount, 1);
+
+    // Updated title arrives while first call is still running -> queued as follow-up, not racing in parallel
+    let followUpRan = false;
+    await evaluateTabForGuardian(
+      101,
+      {
+        url: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+        domain: 'youtube.com',
+        title: 'Funny Cat Compilation - YouTube',
+      },
+      false,
+      {
+        retryDelayMs: 5000,
+        generateFn: async (): Promise<AIGenerateResult> => {
+          callCount += 1;
+          followUpRan = true;
+          throw new Error('Transient re-eval failure');
+        },
+      }
+    );
+    assert.equal(callCount, 1);
+
+    releaseFirstCall();
+    await firstEvalPromise;
+    await sleep(25);
+
+    assert.equal(followUpRan, true);
+    assert.equal(callCount, 2);
+
+    // First call showed block; transient failure on follow-up must NOT clear the block or trip fail_open
+    const blockMsgs = mock.sentTabMessages.filter((m) => m.payload?.type === 'GUARDIAN_SHOW_BLOCK');
+    const clearMsgs = mock.sentTabMessages.filter((m) => m.payload?.type === 'GUARDIAN_CLEAR_BLOCK');
+    assert.equal(blockMsgs.length, 1);
+    assert.equal(clearMsgs.length, 0);
+    assert.notEqual(mock.sessionStore[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.status, 'fail_open');
+  } finally {
+    mock.cleanup();
+  }
+});
+
+test('aborts stale evaluation when navigating to a distinct video URL and caches each URL independently', async () => {
+  const urlA = 'https://www.youtube.com/watch?v=ydLjigyxpvU';
+  const urlB = 'https://www.youtube.com/watch?v=2y1nyNnW89I';
+  let currentTabUrl = urlA;
+
+  const mock = setupMockChrome({
+    goal: 'watch physics lecture on yt',
+    tabUrl: urlA,
+    tabTitle: 'Video A',
+  });
+  // Override tabs.get so URL reflects currentTabUrl
+  (globalThis as any).chrome.tabs.get = async (tabId: number) => ({
+    id: tabId,
+    url: currentTabUrl,
+    title: currentTabUrl === urlA ? 'Video A' : 'Physics Lecture B',
+    active: true,
+    discarded: false,
+    windowId: 1,
+  });
+
+  let releaseUrlACall!: () => void;
+  let urlAAborted = false;
+
+  try {
+    const evalA = evaluateTabForGuardian(
+      101,
+      { url: urlA, domain: 'youtube.com', title: 'Video A' },
+      false,
+      {
+        generateFn: async (req): Promise<AIGenerateResult> => {
+          req.signal?.addEventListener('abort', () => {
+            urlAAborted = true;
+          });
+          await new Promise<void>((resolve) => {
+            releaseUrlACall = resolve;
+          });
+          return {
+            text: '2|Entertainment video',
+            source: 'in_cloud',
+            role: 'focus-decision',
+            model: 'gemini-3.5-flash-lite',
+            backend: 'google_ai',
+            latencyMs: 10,
+            fallbackUsed: false,
+          };
+        },
+      }
+    );
+
+    await sleep(10);
+    currentTabUrl = urlB;
+    await evaluateTabForGuardian(
+      101,
+      { url: urlB, domain: 'youtube.com', title: 'Physics Lecture B' },
+      false,
+      {
+        generateFn: async (): Promise<AIGenerateResult> => ({
+          text: '0',
+          source: 'in_cloud',
+          role: 'focus-decision',
+          model: 'gemini-3.5-flash-lite',
+          backend: 'google_ai',
+          latencyMs: 8,
+          fallbackUsed: false,
+        }),
+      }
+    );
+
+    assert.equal(urlAAborted, true);
+    releaseUrlACall();
+    await evalA;
+
+    const verdicts = mock.localStore[STORAGE_KEYS.GUARDIAN_VERDICTS]['gs_test_1'];
+    assert.equal(verdicts['youtube.com/watch?v=2y1nyNnW89I']?.verdict, 0);
+    assert.equal(verdicts['youtube.com/watch?v=ydLjigyxpvU'], undefined);
+  } finally {
+    mock.cleanup();
+  }
+});
+
+test('evaluateFocusDecision gives non-zero-thinking cloud models headroom and preserves streamed BLOCK on mid-stream stall', async () => {
+  let capturedMaxTokens: number | undefined;
+  let capturedThinkingConfig: unknown;
+
+  const nonZeroThinkingRes = await focusDecisionModule.evaluateFocusDecision(
+    {
+      goal: 'study algorithms',
+      domain: 'youtube.com',
+      url: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+      title: 'Gaming Stream',
+    },
+    {
+      inferenceMode: 'prefer_in_cloud',
+      cloudModel: 'gemini-4-hydrogen',
+      generateFn: async (req): Promise<AIGenerateResult> => {
+        capturedMaxTokens = req.generationConfig?.maxOutputTokens;
+        capturedThinkingConfig = req.generationConfig?.thinkingConfig;
+        return {
+          text: '2|Gaming stream distracts from algorithms',
+          source: 'in_cloud',
+          role: 'focus-decision',
+          model: 'gemini-4-hydrogen',
+          backend: 'google_ai',
+          latencyMs: 15,
+          fallbackUsed: false,
+        };
+      },
+    }
+  );
+
+  assert.equal(nonZeroThinkingRes.verdict, 2);
+  assert.ok((capturedMaxTokens ?? 0) >= 512);
+  assert.equal(capturedThinkingConfig, undefined);
+
+  let detectedVerdictCalls = 0;
+  const midStreamStallRes = await focusDecisionModule.evaluateFocusDecision(
+    {
+      goal: 'study algorithms',
+      domain: 'youtube.com',
+      url: 'https://www.youtube.com/watch?v=ydLjigyxpvU',
+      title: 'Gaming Stream',
+    },
+    {
+      inferenceMode: 'prefer_in_cloud',
+      cloudModel: 'gemini-3.5-flash-lite',
+      streamCallbacks: {
+        onVerdictDetected: () => {
+          detectedVerdictCalls += 1;
+        },
+      },
+      generateStreamFn: async (_req, cbs) => {
+        cbs?.onChunk?.('2|Gaming ', '2|Gaming ');
+        throw new Error('Stream timed out after emitting verdict');
+      },
+    }
+  );
+
+  assert.equal(detectedVerdictCalls, 1);
+  assert.equal(midStreamStallRes.verdict, 2);
+  assert.equal(midStreamStallRes.valid, true);
+  assert.equal(midStreamStallRes.fallbackSafety, false);
+  assert.equal(midStreamStallRes.reason, 'Gaming ');
+});

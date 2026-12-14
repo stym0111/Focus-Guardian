@@ -984,7 +984,7 @@ export const aiService = {
           if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
           const primaryNormalized = normalizeError(primaryErr, request.role);
 
-          if (resolved.inferenceMode === 'prefer_on_device' && !accumulated) {
+          if (resolved.inferenceMode === 'prefer_on_device' && !accumulated.trim()) {
             tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
             fallbackUsed = true;
             fallbackReason = primaryNormalized.message;
@@ -1025,7 +1025,7 @@ export const aiService = {
         if (
           resolved.inferenceMode === 'prefer_in_cloud' &&
           !hasTools &&
-          !accumulated &&
+          !accumulated.trim() &&
           hasDirectLanguageModelApi()
         ) {
           const nanoStatus = await checkOnDeviceAvailability(resolved.outputLanguage);

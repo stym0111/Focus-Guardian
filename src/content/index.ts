@@ -39,6 +39,10 @@ let lastEvaluatedUrlKey =
 let lastObservedTitle = typeof document !== 'undefined' ? normalizeTitleForCompare(document.title || '') : '';
 let guardianEvalTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSpaNav = false;
+let hasSpaNavigated = false;
+let spaPreNavTitle = '';
+let spaPreNavHeading = '';
+let initialPageMetaDesc: string | null = null;
 let isAIBlockedOnPage = false;
 let activeAIBlockStreamId: string | null = null;
 let activeAIBlockReason = '';
@@ -186,6 +190,49 @@ function isElementVisible(el: Element | null): el is HTMLElement {
   return true;
 }
 
+function readMetaDescription(): string {
+  return (
+    document.querySelector('meta[name="description"]')?.getAttribute('content') ||
+    document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
+    ''
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+}
+
+function readPrimaryHeading(): string {
+  const h1Candidates = document.querySelectorAll('ytd-watch-metadata h1, #title h1, article h1, main h1, h1');
+  for (const el of Array.from(h1Candidates)) {
+    if (!isElementVisible(el)) continue;
+    const h1Text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (h1Text.length >= 3) {
+      return h1Text.slice(0, 110);
+    }
+  }
+  return '';
+}
+
+function isTransientSpaTitle(normalizedTitle: string, urlStr: string): boolean {
+  if (!normalizedTitle) return true;
+  const lower = normalizedTitle.toLowerCase();
+  if (/^(loading\.{0,3}|new tab|untitled)$/i.test(lower)) return true;
+  try {
+    const parsed = new URL(urlStr);
+    if (
+      parsed.hostname.includes('youtube.com') &&
+      lower === 'youtube' &&
+      parsed.pathname !== '/' &&
+      parsed.pathname !== ''
+    ) {
+      return true;
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+  return false;
+}
+
 /**
  * Fast, zero-reflow context (URL, domain, title, plus cheap h1 & meta description)
  * so ~90% of pages resolve in a single AI1 pass without needing a Stage-2 round-trip.
@@ -193,30 +240,31 @@ function isElementVisible(el: Element | null): el is HTMLElement {
 function extractQuickPageContext() {
   const url = window.location.href;
   const domain = getDomain();
-  const title = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const rawTitle = (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const normTitle = normalizeTitleForCompare(rawTitle);
+  const isStaleSpaTitle =
+    pendingSpaNav && Boolean(spaPreNavTitle) && normTitle === spaPreNavTitle;
+  const title = isStaleSpaTitle ? '' : rawTitle;
 
   let headings = '';
   let snippet = '';
   try {
-    const h1Candidates = document.querySelectorAll('ytd-watch-metadata h1, #title h1, article h1, main h1, h1');
-    for (const el of Array.from(h1Candidates)) {
-      if (!isElementVisible(el)) continue;
-      const h1Text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (h1Text.length >= 3 && h1Text.toLowerCase() !== title.toLowerCase()) {
-        headings = h1Text.slice(0, 110);
-        break;
+    if (!isStaleSpaTitle) {
+      const h1Text = readPrimaryHeading();
+      const isStaleSpaHeading =
+        hasSpaNavigated && Boolean(spaPreNavHeading) && h1Text === spaPreNavHeading;
+      if (h1Text && !isStaleSpaHeading && h1Text.toLowerCase() !== title.toLowerCase()) {
+        headings = h1Text;
       }
     }
 
-    const metaDesc = (
-      document.querySelector('meta[name="description"]')?.getAttribute('content') ||
-      document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
-      ''
-    )
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 160);
-    if (metaDesc) {
+    const metaDesc = readMetaDescription().slice(0, 160);
+    if (!hasSpaNavigated && initialPageMetaDesc === null) {
+      initialPageMetaDesc = metaDesc;
+    }
+    const isStaleSpaMeta =
+      hasSpaNavigated && initialPageMetaDesc !== null && metaDesc === initialPageMetaDesc;
+    if (metaDesc && !isStaleSpaMeta && !isStaleSpaTitle) {
       snippet = metaDesc;
     }
   } catch {
@@ -233,45 +281,48 @@ function extractQuickPageContext() {
  */
 function extractPageContext() {
   const { url, domain, title } = extractQuickPageContext();
+  const isStaleSpaTitle =
+    pendingSpaNav &&
+    Boolean(spaPreNavTitle) &&
+    normalizeTitleForCompare(document.title || '') === spaPreNavTitle;
   let headings = '';
   let snippet = '';
   try {
-    const headingParts: string[] = [];
-    const seenHeadings = new Set<string>();
-    const headingSelectors = [
-      'ytd-watch-metadata h1',
-      '#title h1',
-      'article h1',
-      'main h1',
-      'h1',
-      'h2',
-      'h3',
-    ];
-    for (const sel of headingSelectors) {
-      const candidates = document.querySelectorAll(sel);
-      for (const el of Array.from(candidates)) {
-        if (!isElementVisible(el)) continue;
-        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt.length >= 3 && !seenHeadings.has(txt.toLowerCase())) {
-          seenHeadings.add(txt.toLowerCase());
-          headingParts.push(txt.slice(0, 90));
-          if (headingParts.length >= 3) break;
+    if (!isStaleSpaTitle) {
+      const headingParts: string[] = [];
+      const seenHeadings = new Set<string>();
+      const headingSelectors = [
+        'ytd-watch-metadata h1',
+        '#title h1',
+        'article h1',
+        'main h1',
+        'h1',
+        'h2',
+        'h3',
+      ];
+      for (const sel of headingSelectors) {
+        const candidates = document.querySelectorAll(sel);
+        for (const el of Array.from(candidates)) {
+          if (!isElementVisible(el)) continue;
+          const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          const isStaleHeading =
+            hasSpaNavigated && Boolean(spaPreNavHeading) && txt === spaPreNavHeading;
+          if (txt.length >= 3 && !isStaleHeading && !seenHeadings.has(txt.toLowerCase())) {
+            seenHeadings.add(txt.toLowerCase());
+            headingParts.push(txt.slice(0, 90));
+            if (headingParts.length >= 3) break;
+          }
         }
+        if (headingParts.length >= 3) break;
       }
-      if (headingParts.length >= 3) break;
+      headings = headingParts.join(' | ').slice(0, 220);
     }
-    headings = headingParts.join(' | ').slice(0, 220);
 
     const parts: string[] = [];
-    const metaDesc = (
-      document.querySelector('meta[name="description"]')?.getAttribute('content') ||
-      document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
-      ''
-    )
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 180);
-    if (metaDesc) {
+    const metaDesc = readMetaDescription();
+    const isStaleSpaMeta =
+      hasSpaNavigated && initialPageMetaDesc !== null && metaDesc === initialPageMetaDesc;
+    if (metaDesc && !isStaleSpaMeta && !isStaleSpaTitle) {
       parts.push(metaDesc);
     }
 
@@ -279,6 +330,13 @@ function extractPageContext() {
     const mainCandidates = document.querySelectorAll('ytd-watch-metadata, main, article, [role="main"]');
     for (const el of Array.from(mainCandidates)) {
       if (!isElementVisible(el)) continue;
+      if (hasSpaNavigated && spaPreNavHeading && el.tagName.toLowerCase() === 'ytd-watch-metadata') {
+        const h1 = el.querySelector('h1');
+        const h1Text = (h1?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (h1Text === spaPreNavHeading) {
+          continue;
+        }
+      }
       const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (txt.length >= 25) {
         primaryText = txt;
@@ -286,7 +344,7 @@ function extractPageContext() {
       }
     }
 
-    if (!primaryText) {
+    if (!primaryText && !isStaleSpaTitle) {
       primaryText = (document.body?.innerText || document.body?.textContent || '').replace(/\s+/g, ' ').trim();
     }
     if (primaryText) {
@@ -692,12 +750,18 @@ if (IS_EXTENSION) {
     document.addEventListener(
       'DOMContentLoaded',
       () => {
+        if (initialPageMetaDesc === null) {
+          initialPageMetaDesc = readMetaDescription();
+        }
         if (isGrayscaleActive) setGrayscaleLayer(true);
         scheduleGuardianEvaluation(200);
       },
       { once: true }
     );
   } else {
+    if (initialPageMetaDesc === null) {
+      initialPageMetaDesc = readMetaDescription();
+    }
     scheduleGuardianEvaluation(200);
   }
 
@@ -708,26 +772,51 @@ if (IS_EXTENSION) {
     }
   });
 
+  const handleObservedUrlTransition = (preserveAIBlockDuringRecheck: boolean) => {
+    const href = window.location.href;
+    if (!isEligibleWebUrl(href)) {
+      lastEvaluatedUrlKey = normalizeGuardianUrl(href, getDomain());
+      lastObservedTitle = normalizeTitleForCompare(document.title || '');
+      clearAIBlockOverlay();
+      void checkBlocking();
+      evaluateSitePolicies();
+      scheduleGuardianEvaluation(0);
+      return;
+    }
+
+    const nextUrlKey = normalizeGuardianUrl(href, getDomain());
+    if (nextUrlKey !== lastEvaluatedUrlKey) {
+      if (!hasSpaNavigated && initialPageMetaDesc === null) {
+        initialPageMetaDesc = readMetaDescription();
+      }
+      spaPreNavTitle = normalizeTitleForCompare(document.title || '');
+      spaPreNavHeading = readPrimaryHeading();
+      hasSpaNavigated = true;
+      lastEvaluatedUrlKey = nextUrlKey;
+      lastObservedTitle = spaPreNavTitle;
+      if (!preserveAIBlockDuringRecheck) {
+        isAIBlockedOnPage = false;
+        activeAIBlockStreamId = null;
+        activeAIBlockReason = '';
+        pendingStreamUpdate = null;
+      }
+      pendingSpaNav = true;
+      void checkBlocking();
+      evaluateSitePolicies();
+      // Wait up to 1400ms for the SPA router to update <title>/DOM (cancelled early by titleObserver or yt-navigate-finish)
+      // so AI1 evaluates the new route rather than the previous page's stale title and heading.
+      scheduleGuardianEvaluation(1400);
+    } else {
+      void checkBlocking();
+    }
+  };
+
   // 1. Listen for background push notifications (tabs.onUpdated, pre-block warnings, Guardian AI)
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.type) return;
 
     if (message.type === 'URL_CHANGED') {
-      const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
-      if (nextUrlKey !== lastEvaluatedUrlKey) {
-        lastEvaluatedUrlKey = nextUrlKey;
-        lastObservedTitle = normalizeTitleForCompare(document.title || '');
-        isAIBlockedOnPage = false;
-        activeAIBlockStreamId = null;
-        activeAIBlockReason = '';
-        pendingStreamUpdate = null;
-        pendingSpaNav = true;
-        void checkBlocking();
-        evaluateSitePolicies();
-        scheduleGuardianEvaluation(350);
-      } else {
-        void checkBlocking();
-      }
+      handleObservedUrlTransition(false);
     } else if (message.type === 'PRE_BLOCK_WARNING' && message.domain) {
       if (!isEligibleWebUrl(window.location.href)) return;
       void ensureOverlayLoaded('manualRules', () => Boolean(getOverlaysBridge().showPreBlockWarningToast)).then(
@@ -924,30 +1013,26 @@ if (IS_EXTENSION) {
       sendResponse(extractPageContext());
       return true;
     } else if (message.type === 'GUARDIAN_REQUEST_CONTEXT') {
-      sendResponse(message.includeDetails ? extractPageContext() : extractQuickPageContext());
+      const ctx = message.includeDetails ? extractPageContext() : extractQuickPageContext();
+      sendResponse({
+        ...ctx,
+        isDocumentLoading: document.readyState === 'loading' || pendingSpaNav,
+      });
       return true;
     }
   });
 
   // 2. Event-driven SPA URL & meaningful title change listeners
-  const onUrlChange = () => {
-    const nextUrlKey = normalizeGuardianUrl(window.location.href, getDomain());
+  const onUrlChange = (preserveAIBlockDuringRecheck: boolean = false) => {
+    const href = window.location.href;
+    const nextUrlKey = normalizeGuardianUrl(href, getDomain());
     if (nextUrlKey !== lastEvaluatedUrlKey) {
-      lastEvaluatedUrlKey = nextUrlKey;
-      lastObservedTitle = normalizeTitleForCompare(document.title || '');
-      isAIBlockedOnPage = false;
-      activeAIBlockStreamId = null;
-      activeAIBlockReason = '';
-      pendingStreamUpdate = null;
-      pendingSpaNav = true;
-      void checkBlocking();
-      evaluateSitePolicies();
-      scheduleGuardianEvaluation(350);
+      handleObservedUrlTransition(preserveAIBlockDuringRecheck);
     }
   };
 
-  window.addEventListener('popstate', onUrlChange);
-  window.addEventListener('hashchange', onUrlChange);
+  window.addEventListener('popstate', () => onUrlChange(false));
+  window.addEventListener('hashchange', () => onUrlChange(false));
 
   const attachTitleObserver = () => {
     const titleEl = document.querySelector('title');
@@ -957,6 +1042,9 @@ if (IS_EXTENSION) {
       if (nextTitle && nextTitle !== lastObservedTitle) {
         lastObservedTitle = nextTitle;
         if (pendingSpaNav) {
+          if (isTransientSpaTitle(nextTitle, window.location.href)) {
+            return;
+          }
           pendingSpaNav = false;
           scheduleGuardianEvaluation(150);
         } else {
@@ -972,18 +1060,27 @@ if (IS_EXTENSION) {
     attachTitleObserver();
   }
 
+  document.addEventListener('yt-navigate-finish', () => {
+    if (!isEligibleWebUrl(window.location.href)) return;
+    lastObservedTitle = normalizeTitleForCompare(document.title || '');
+    if (pendingSpaNav) {
+      pendingSpaNav = false;
+      scheduleGuardianEvaluation(120);
+    }
+  });
+
   // Hook History API pushState and replaceState for instant zero-overhead SPA detection
   try {
     const originalPushState = history.pushState;
     history.pushState = function (...args) {
       originalPushState.apply(this, args);
-      onUrlChange();
+      onUrlChange(false);
     };
 
     const originalReplaceState = history.replaceState;
     history.replaceState = function (...args) {
       originalReplaceState.apply(this, args);
-      onUrlChange();
+      onUrlChange(true);
     };
   } catch {
     // Fallback if History API is sealed
