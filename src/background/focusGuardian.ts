@@ -14,6 +14,8 @@ import {
   type AIGenerateFn,
 } from '../ai/focusDecision';
 import { normalizeCloudModel, normalizeInferencePreference } from '../ai/config';
+import { AIServiceError, type OnDeviceStatus } from '../ai/types';
+import { guardianAIService } from '../ai/guardian/service';
 import {
   lookupCachedDecision,
   storeCachedDecision,
@@ -101,9 +103,10 @@ async function recordAIRuntimeHealth(health: {
   source?: 'on_device' | 'in_cloud';
   reason?: string;
   errorCode?: string;
+  onDeviceStatus?: OnDeviceStatus;
 }): Promise<void> {
   if (typeof chrome === 'undefined' || !chrome.storage?.session?.set) return;
-  const key = `${health.status}::${health.source || ''}::${health.errorCode || ''}::${health.reason || ''}`;
+  const key = `${health.status}::${health.source || ''}::${health.errorCode || ''}::${health.onDeviceStatus || ''}::${health.reason || ''}`;
   if (health.status === 'ok' && lastRecordedHealthKey === key) return;
   lastRecordedHealthKey = key;
   try {
@@ -983,6 +986,7 @@ async function handleAI1EvaluationFailure(params: {
   source?: 'on_device' | 'in_cloud';
   failureReason?: string;
   errorCode?: string;
+  onDeviceStatus?: OnDeviceStatus;
   notificationsEnabled: boolean;
   options?: EvaluateTabOptions;
 }) {
@@ -994,10 +998,45 @@ async function handleAI1EvaluationFailure(params: {
     source,
     failureReason,
     errorCode,
+    onDeviceStatus,
     notificationsEnabled,
     options,
   } = params;
   const currentAttempt = options?.retryAttempt ?? 0;
+
+  // Fresh install / local model still downloading or awaiting 1-click setup:
+  // never treat transient setup states as an alarming "AI1 Tab Screening Unavailable" outage.
+  if (
+    (onDeviceStatus === 'downloading' || onDeviceStatus === 'downloadable') &&
+    (errorCode === 'AUTH_REQUIRED' || errorCode === 'UNAVAILABLE' || !errorCode)
+  ) {
+    void recordAIRuntimeHealth({
+      status: 'fallback',
+      source: 'on_device',
+      errorCode,
+      onDeviceStatus,
+      reason:
+        onDeviceStatus === 'downloading'
+          ? 'Local AI is finishing setup — basic distraction blocking is active.'
+          : 'Local AI needs a quick one-time setup click in the side panel, or sign in for Cloud AI.',
+    });
+    if (onDeviceStatus === 'downloading' && currentAttempt === 0) {
+      const nextAttempt = currentAttempt + 1;
+      const delayMs = options?.retryDelayMs ?? 15_000;
+      clearTabRetryState(tabId);
+      const timer = setTimeout(() => {
+        tabRetryState.delete(tabId);
+        void runScheduledAI1Retry(tabId, session.id, urlKey, ctx, nextAttempt, options);
+      }, delayMs);
+      tabRetryState.set(tabId, {
+        urlKey,
+        sessionId: session.id,
+        attempt: nextAttempt,
+        timer,
+      });
+    }
+    return;
+  }
 
   consecutiveAI1Failures += 1;
 
@@ -1589,6 +1628,7 @@ export async function evaluateTabForGuardian(
         source: decision.source,
         failureReason: decision.error || decision.reason,
         errorCode: decision.errorCode,
+        onDeviceStatus: decision.onDeviceStatus,
         notificationsEnabled: Boolean(latestState.settings?.notifications ?? true),
         options,
       });
@@ -1698,6 +1738,8 @@ export async function evaluateTabForGuardian(
         },
         urlKey,
         failureReason: err instanceof Error ? err.message : String(err),
+        errorCode: err instanceof AIServiceError ? err.code : undefined,
+        onDeviceStatus: err instanceof AIServiceError ? err.onDeviceStatus : undefined,
         notificationsEnabled: Boolean(settings?.notifications ?? true),
         options,
       });
@@ -1843,7 +1885,10 @@ export async function startGuardianSessionInBackground(
     }
 
     // Dismiss invite/goal/completion overlays on ALL tabs & evaluate the current/origin tab
-    prewarmFocusDecisionModel(normalizeInferencePreference(nextSettings?.aiInferenceMode));
+    void prewarmFocusDecisionModel(
+      normalizeInferencePreference(nextSettings?.aiInferenceMode),
+      { includeGoalValidation: false }
+    );
     await clearCardOwnership();
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_FOCUS_INVITE' });
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
@@ -1984,7 +2029,10 @@ export async function syncGuardianFromFocusSessionChange(
       }
       broadcastTabsMessage({ type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
       resetAI1FailureTracking(true);
-      prewarmFocusDecisionModel(normalizeInferencePreference(state.settings?.aiInferenceMode));
+      void prewarmFocusDecisionModel(
+        normalizeInferencePreference(state.settings?.aiInferenceMode),
+        { includeGoalValidation: false }
+      );
       if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const active = tabs[0];
@@ -2107,6 +2155,10 @@ export async function handleOpenGuardianAppeal(
   if (!options?.skipSidePanelOpen) {
     await openGuardianSidePanel(sender?.tabId, sender?.windowId);
   }
+
+  void guardianAIService.prewarmAppealSession(
+    normalizeInferencePreference(state.settings?.aiInferenceMode)
+  );
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
     chrome.runtime.sendMessage(
@@ -2666,7 +2718,8 @@ export async function restoreGuardianStateOnStartup(isBrowserStartup: boolean = 
       });
     }
     void prewarmFocusDecisionModel(
-      normalizeInferencePreference(state.settings?.aiInferenceMode)
+      normalizeInferencePreference(state.settings?.aiInferenceMode),
+      { includeGoalValidation: false }
     );
     return;
   }

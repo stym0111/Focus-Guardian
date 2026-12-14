@@ -14,8 +14,14 @@ import {
 import {
   checkOnDeviceAvailability,
   formatFriendlyAIError,
+  getAIRoleConfig,
+  hasWarmBaseSession,
   normalizeInferencePreference,
+  type AIServiceErrorCode,
+  type OnDeviceStatus,
 } from '../ai';
+import { prewarmFocusDecisionModel } from '../ai/focusDecision';
+import { CORE_GENERAL_PROMPT } from '../ai/guardian/promptManager';
 import {
   applyGuardianOverrideInBackground,
   deactivateGuardianSessionState,
@@ -512,6 +518,83 @@ export async function startGuardianChatTurnInBackground(
       assistantMessageId
     );
 
+    const inferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
+    if (auth && typeof auth.authStateReady === 'function') {
+      await auth.authStateReady().catch(() => {});
+    }
+    const isSignedIn = Boolean(auth?.currentUser);
+
+    // Fast preflight: if local AI isn't ready yet and signed-in cloud AI isn't available,
+    // respond immediately with an actionable setup/sign-in state instead of hanging for 9-20s.
+    if (
+      (inferenceMode === 'prefer_on_device' || inferenceMode === 'only_on_device') &&
+      env.onDeviceStatus &&
+      env.onDeviceStatus !== 'available' &&
+      (inferenceMode === 'only_on_device' || !isSignedIn)
+    ) {
+      const errorCode: AIServiceErrorCode =
+        inferenceMode === 'prefer_on_device' ? 'AUTH_REQUIRED' : 'UNAVAILABLE';
+      const content =
+        env.onDeviceStatus === 'downloading'
+          ? 'Local AI (Gemini Nano) is still finishing its one-time download in Chrome. Wait a moment and click Regenerate — or sign in with Google below for instant Cloud AI.'
+          : env.onDeviceStatus === 'downloadable'
+          ? 'Local AI (Gemini Nano) needs a quick one-time setup click before your first chat. Click Enable Local AI below — or sign in with Google for Cloud Gemini.'
+          : inferenceMode === 'prefer_on_device'
+          ? "On-device Gemini Nano isn't supported on this browser or device. Sign in with Google below to use Cloud Gemini AI."
+          : 'On-device Gemini Nano is unavailable on this browser or device. Switch AI Mode in Settings and sign in with Google.';
+
+      await updateStoredThread(threadId, null, (t) => ({
+        ...t,
+        updatedAt: Date.now(),
+        messages: t.messages.map((m) =>
+          m.id === assistantMessageId
+            ? {
+                ...m,
+                content,
+                status: 'complete',
+                error: true,
+                errorCode,
+                onDeviceStatus: env.onDeviceStatus,
+              }
+            : m
+        ),
+      }));
+      emitChatEventSafe({
+        type: 'GUARDIAN_CHAT_TURN_FINISHED',
+        threadId,
+        messageId: assistantMessageId,
+        status: 'complete',
+        content,
+        error: true,
+        errorCode,
+        onDeviceStatus: env.onDeviceStatus,
+      });
+      return;
+    }
+
+    if (
+      (inferenceMode === 'prefer_on_device' || inferenceMode === 'only_on_device') &&
+      env.onDeviceStatus === 'available' &&
+      !isSignedIn
+    ) {
+      const chatCfg = getAIRoleConfig('guardian-chat');
+      const isGeneralWarm = hasWarmBaseSession({
+        outputLanguage: 'en',
+        systemInstruction: CORE_GENERAL_PROMPT,
+        temperature: chatCfg.onDeviceTemperature,
+        topK: chatCfg.onDeviceTopK,
+      });
+      if (!isGeneralWarm) {
+        emitChatEventSafe({
+          type: 'GUARDIAN_CHAT_STREAM_UPDATE',
+          threadId,
+          messageId: assistantMessageId,
+          content: '',
+          toolStatus: 'Warming up local AI…',
+        });
+      }
+    }
+
     const result = await guardianAIService.sendMessageStream({
       messagesBeforeTurn,
       rollingSummary,
@@ -583,6 +666,13 @@ export async function startGuardianChatTurnInBackground(
       return;
     }
 
+    if (result.source === 'on_device') {
+      void prewarmFocusDecisionModel(inferenceMode, {
+        includeFullClassifier: false,
+        includeGoalValidation: false,
+      });
+    }
+
     await updateStoredThread(threadId, null, (t) => ({
       ...t,
       updatedAt: Date.now(),
@@ -646,6 +736,7 @@ export async function startGuardianChatTurnInBackground(
 
     console.error('[GuardianChatRunner] AI turn failed:', err);
     const friendly = formatFriendlyAIError(err);
+    const onDeviceStatus: OnDeviceStatus | undefined = friendly.onDeviceStatus;
     await updateStoredThread(threadId, null, (t) => ({
       ...t,
       updatedAt: Date.now(),
@@ -657,6 +748,7 @@ export async function startGuardianChatTurnInBackground(
               status: 'complete',
               error: true,
               errorCode: friendly.errorCode,
+              onDeviceStatus,
             }
           : m
       ),
@@ -670,6 +762,7 @@ export async function startGuardianChatTurnInBackground(
       content: friendly.content,
       error: true,
       errorCode: friendly.errorCode,
+      onDeviceStatus,
     });
   } finally {
     if (activeControllers.get(threadId) === controller) {

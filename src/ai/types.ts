@@ -136,17 +136,19 @@ export class AIServiceError extends Error {
   readonly code: AIServiceErrorCode;
   readonly role?: AIRoleName;
   readonly causeError?: unknown;
+  readonly onDeviceStatus?: OnDeviceStatus;
 
   constructor(
     code: AIServiceErrorCode,
     message: string,
-    options?: { role?: AIRoleName; cause?: unknown }
+    options?: { role?: AIRoleName; cause?: unknown; onDeviceStatus?: OnDeviceStatus }
   ) {
     super(message);
     this.name = 'AIServiceError';
     this.code = code;
     this.role = options?.role;
     this.causeError = options?.cause;
+    this.onDeviceStatus = options?.onDeviceStatus;
   }
 }
 

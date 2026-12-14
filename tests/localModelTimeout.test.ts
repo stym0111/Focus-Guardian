@@ -4,6 +4,7 @@ import {
   clearOnDeviceSessionCache,
   hasWarmBaseSession,
   runOnDeviceLanguageModelStream,
+  warmUpBaseSession,
 } from '../src/ai/localModel.ts';
 import { prewarmFocusDecisionModel } from '../src/ai/focusDecision.ts';
 import { runGuardianOrchestratorTurn } from '../src/ai/guardian/orchestrator.ts';
@@ -12,8 +13,9 @@ import {
   CLASSIFIER_SYSTEM_PROMPT,
   GOAL_VALIDATION_SYSTEM_PROMPT,
 } from '../src/ai/prompts.ts';
-import { getAIRoleConfig } from '../src/ai/config.ts';
-import type { AIGenerateRequest, AIGenerateResult } from '../src/ai/types.ts';
+import { computeAdaptiveOnDeviceTimeoutMs, getAIRoleConfig } from '../src/ai/config.ts';
+import { aiService } from '../src/ai/service.ts';
+import { AIServiceError, type AIGenerateRequest, type AIGenerateResult } from '../src/ai/types.ts';
 import type { GuardianToolEnv } from '../src/ai/guardian/types.ts';
 
 function sleep(ms: number) {
@@ -223,4 +225,181 @@ test('prefer_on_device tool turn passes bounded firstChunkTimeoutMs instead of l
   assert.equal(captured[0].inferenceMode, 'only_on_device');
   assert.equal(typeof captured[0].firstChunkTimeoutMs, 'number');
   assert.ok((captured[0].firstChunkTimeoutMs ?? 99_999) <= 15_000);
+});
+
+test('computeAdaptiveOnDeviceTimeoutMs grants extra cold-start headroom when cloud auth is unavailable', () => {
+  const signedInCold = computeAdaptiveOnDeviceTimeoutMs('focus-decision', {
+    isWarm: false,
+    tier: 'standard',
+    cloudAuthAvailable: true,
+  });
+  const signedOutCold = computeAdaptiveOnDeviceTimeoutMs('focus-decision', {
+    isWarm: false,
+    tier: 'standard',
+    cloudAuthAvailable: false,
+  });
+  assert.ok(signedOutCold >= 15_000);
+  assert.ok(signedOutCold > signedInCold);
+
+  const chatSignedOutCold = computeAdaptiveOnDeviceTimeoutMs('guardian-chat', {
+    isWarm: false,
+    tier: 'standard',
+    cloudAuthAvailable: false,
+  });
+  assert.ok(chatSignedOutCold >= 18_000);
+});
+
+test('warmUpBaseSession yields while a live on-device request is active', async () => {
+  const originalLM = (globalThis as any).LanguageModel;
+  clearOnDeviceSessionCache();
+  let createCalls = 0;
+
+  try {
+    let releaseLiveChunk!: () => void;
+    const liveChunkGate = new Promise<void>((resolve) => {
+      releaseLiveChunk = resolve;
+    });
+
+    (globalThis as any).LanguageModel = {
+      availability: async () => 'available',
+      create: async () => {
+        createCalls++;
+        return {
+          inputQuota: 4096,
+          inputUsage: 0,
+          clone: async () => ({
+            inputQuota: 4096,
+            inputUsage: 0,
+            destroy: () => {},
+            promptStreaming: () => ({
+              async *[Symbol.asyncIterator]() {
+                await liveChunkGate;
+                yield 'done';
+              },
+            }),
+          }),
+          destroy: () => {},
+        };
+      },
+    };
+
+    const livePromise = runOnDeviceLanguageModelStream({
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+      systemInstruction: 'Live system prompt',
+      acquireTimeoutMs: 500,
+      firstChunkTimeoutMs: 500,
+      totalTimeoutMs: 1_000,
+    });
+
+    await sleep(15);
+    const warmedDuringLive = await warmUpBaseSession({
+      outputLanguage: 'en',
+      systemInstruction: 'Competing background prewarm prompt',
+    });
+    assert.equal(warmedDuringLive, false);
+    assert.equal(createCalls, 1);
+
+    releaseLiveChunk();
+    const res = await livePromise;
+    assert.equal(res.ok, true);
+  } finally {
+    clearOnDeviceSessionCache();
+    (globalThis as any).LanguageModel = originalLM;
+  }
+});
+
+test('aiService attaches onDeviceStatus and skips cooldown on cold signed-out timeouts', async () => {
+  const originalLM = (globalThis as any).LanguageModel;
+  aiService.clearModelCache();
+
+  try {
+    (globalThis as any).LanguageModel = {
+      availability: async () => 'downloadable',
+      create: async () => {
+        throw new Error('Should not create while downloadable');
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        aiService.generate({
+          role: 'focus-decision',
+          prompt: 'Test prompt',
+          inferenceMode: 'prefer_on_device',
+        }),
+      (err: any) =>
+        err instanceof AIServiceError &&
+        err.code === 'AUTH_REQUIRED' &&
+        err.onDeviceStatus === 'downloadable'
+    );
+    assert.equal(aiService.isRoleCoolingDown('focus-decision'), false);
+
+    // Cold timeout when signed out must not trip cooldown into a Nano blackout
+    (globalThis as any).LanguageModel = {
+      availability: async () => 'available',
+      create: async (_opts: any) => {
+        await sleep(120);
+        return {
+          destroy: () => {},
+          clone: async () => ({ destroy: () => {}, prompt: async () => '0' }),
+        };
+      },
+    };
+
+    for (let i = 0; i < 3; i++) {
+      await assert.rejects(
+        () =>
+          aiService.generate({
+            role: 'focus-decision',
+            prompt: 'Cold timeout test',
+            inferenceMode: 'prefer_on_device',
+            timeoutMs: 25,
+          }),
+        (err: any) => err instanceof AIServiceError && err.code === 'TIMEOUT'
+      );
+    }
+    assert.equal(aiService.isRoleCoolingDown('focus-decision'), false);
+  } finally {
+    aiService.clearModelCache();
+    (globalThis as any).LanguageModel = originalLM;
+  }
+});
+
+test('aiService.generateStream preserves cold signed-out timeout headroom instead of clamping focus-decision to 8s defaultTimeoutMs', async () => {
+  const originalLM = (globalThis as any).LanguageModel;
+  aiService.clearModelCache();
+
+  try {
+    (globalThis as any).LanguageModel = {
+      availability: async () => 'available',
+      create: async () => ({
+        inputQuota: 4096,
+        inputUsage: 0,
+        destroy: () => {},
+        clone: async () => ({
+          inputQuota: 4096,
+          inputUsage: 0,
+          destroy: () => {},
+          promptStreaming: () => ({
+            async *[Symbol.asyncIterator]() {
+              await sleep(20);
+              yield '0';
+            },
+          }),
+        }),
+      }),
+    };
+
+    const res = await aiService.generateStream({
+      role: 'focus-decision',
+      prompt: 'Goal: study\nDomain: docs.python.org',
+      inferenceMode: 'prefer_on_device',
+    });
+
+    assert.equal(res.source, 'on_device');
+    assert.equal(res.text, '0');
+  } finally {
+    aiService.clearModelCache();
+    (globalThis as any).LanguageModel = originalLM;
+  }
 });

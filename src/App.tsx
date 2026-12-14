@@ -538,9 +538,15 @@ export default function App() {
         if (!cancelled) {
           canAutoDownloadNanoRef.current = status === 'downloadable' && !alreadyHandled;
           if (status === 'available') {
-            void guardianAIService
-              .prewarmGeneralSession(mode)
-              .then(() => prewarmFocusDecisionModel(mode));
+            if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+              chrome.runtime.sendMessage({ type: 'PREWARM_GUARDIAN_AI' }, () => {
+                void chrome.runtime?.lastError;
+              });
+            } else {
+              void guardianAIService
+                .prewarmGeneralSession(mode)
+                .then(() => prewarmFocusDecisionModel(mode, { includeGoalValidation: false }));
+            }
           }
         }
       } catch {
@@ -575,9 +581,15 @@ export default function App() {
           if (status === 'available') {
             setNanoBannerProgress(100);
             window.setTimeout(() => setShowNanoBanner(false), 1800);
-            void guardianAIService
-              .prewarmGeneralSession(mode)
-              .then(() => prewarmFocusDecisionModel(mode));
+            if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+              chrome.runtime.sendMessage({ type: 'PREWARM_GUARDIAN_AI' }, () => {
+                void chrome.runtime?.lastError;
+              });
+            } else {
+              void guardianAIService
+                .prewarmGeneralSession(mode)
+                .then(() => prewarmFocusDecisionModel(mode, { includeGoalValidation: false }));
+            }
           } else if (status === 'unavailable') {
             setShowNanoBanner(false);
           }

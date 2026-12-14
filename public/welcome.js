@@ -257,6 +257,9 @@
     });
 
     backBtn.classList.toggle('is-hidden', targetStep !== 2 && targetStep !== 3);
+    if (targetStep === 3) {
+      void sendRuntimeMessage({ type: 'PREWARM_AI1_STAGE1' });
+    }
 
     if (targetStep === 1) {
       backBtn.setAttribute('aria-label', 'Go back');
@@ -583,7 +586,18 @@
             .catch(() => {});
         }
         try {
-          Promise.resolve(lm.create(expectedOpts)).catch(() => {});
+          Promise.resolve(lm.create(expectedOpts))
+            .then((session) => {
+              try {
+                session?.destroy?.();
+              } catch {
+                // Ignore cleanup errors
+              }
+              if (state.currentStep >= 3) {
+                void sendRuntimeMessage({ type: 'PREWARM_AI1_STAGE1' });
+              }
+            })
+            .catch(() => {});
         } catch {
           // Ignore creation errors if browser lacks user activation
         }

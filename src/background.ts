@@ -46,7 +46,12 @@ import {
   stopGuardianChatTurnInBackground,
 } from './background/guardianChatRunner';
 import { guardianAIService } from './ai/guardian';
-import { isEligibleWebUrl, prewarmFocusDecisionModel, validateFocusGoal } from './ai/focusDecision';
+import {
+  isEligibleWebUrl,
+  prewarmFocusDecisionModel,
+  prewarmGoalValidationModel,
+  validateFocusGoal,
+} from './ai/focusDecision';
 import {
   hydrateRemoteModelConfigFromStorage,
   normalizeCloudModel,
@@ -448,14 +453,29 @@ async function prewarmOnDeviceRolesInBackground(force = false): Promise<void> {
   hasPrewarmedThisBoot = true;
   try {
     let rawMode = cachedSettings?.aiInferenceMode;
-    if (!rawMode && typeof chrome !== 'undefined' && chrome.storage?.local) {
-      const res = await chrome.storage.local.get([STORAGE_KEYS.SETTINGS]).catch(() => null);
-      rawMode = (res?.[STORAGE_KEYS.SETTINGS] as Settings | undefined)?.aiInferenceMode;
+    let isSessionActive = isFocusModeOn;
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const res = await chrome.storage.local
+        .get([STORAGE_KEYS.SETTINGS, STORAGE_KEYS.GUARDIAN_SESSION, STORAGE_KEYS.FOCUS_SESSION])
+        .catch(() => null);
+      if (!rawMode) {
+        rawMode = (res?.[STORAGE_KEYS.SETTINGS] as Settings | undefined)?.aiInferenceMode;
+      }
+      const gs = res?.[STORAGE_KEYS.GUARDIAN_SESSION] as any;
+      const fs = res?.[STORAGE_KEYS.FOCUS_SESSION] as any;
+      isSessionActive = Boolean(
+        isSessionActive ||
+          (gs?.isActive && gs.endsAt > Date.now()) ||
+          (fs?.isActive && !fs.isBreak)
+      );
     }
     const mode = normalizeInferencePreference(rawMode);
     if (mode !== 'prefer_on_device' && mode !== 'only_on_device') return;
-    await prewarmFocusDecisionModel(mode);
-    await guardianAIService.prewarmGeneralSession(mode);
+    // Only prewarm AI1 on boot/audio when a focus session is actually active;
+    // Guardian AI warms on demand when the Side Panel opens or an appeal starts.
+    if (isSessionActive || force) {
+      await prewarmFocusDecisionModel(mode, { includeGoalValidation: false });
+    }
   } catch {
     // Ignore warmup errors in constrained contexts
   }
@@ -2944,6 +2964,42 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         if (sendResponse) sendResponse({ ok: true });
       });
       return true;
+    }
+
+    if (message.type === 'PREWARM_GUARDIAN_AI') {
+      getGuardianStorageState()
+        .then(({ settings, pendingAppeal }) => {
+          const mode = normalizeInferencePreference(settings?.aiInferenceMode);
+          if (pendingAppeal) {
+            return guardianAIService.prewarmAppealSession(mode);
+          }
+          return guardianAIService.prewarmGeneralSession(mode);
+        })
+        .catch(() => false);
+      if (sendResponse) sendResponse({ ok: true });
+      return;
+    }
+
+    if (message.type === 'PREWARM_AI1_STAGE1') {
+      getGuardianStorageState()
+        .then(({ settings }) => {
+          const mode = normalizeInferencePreference(settings?.aiInferenceMode);
+          return prewarmFocusDecisionModel(mode, { includeGoalValidation: false });
+        })
+        .catch(() => {});
+      if (sendResponse) sendResponse({ ok: true });
+      return;
+    }
+
+    if (message.type === 'PREWARM_GOAL_VALIDATION') {
+      getGuardianStorageState()
+        .then(({ settings }) => {
+          const mode = normalizeInferencePreference(settings?.aiInferenceMode);
+          return prewarmGoalValidationModel(mode);
+        })
+        .catch(() => false);
+      if (sendResponse) sendResponse({ ok: true });
+      return;
     }
 
     if (message.type === 'GUARDIAN_CHAT_CONFIRM_ACTION' && message.payload) {

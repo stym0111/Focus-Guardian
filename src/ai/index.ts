@@ -11,6 +11,7 @@ export {
   buildLanguageModelExpectedOptions,
   checkOnDeviceAvailability,
   getLocalModelDiagnostics,
+  hasWarmBaseSession,
   initializeLocalModel,
   type InitializeLocalModelOptions,
   type LocalModelCapabilities,

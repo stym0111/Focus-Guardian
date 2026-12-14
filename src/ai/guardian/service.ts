@@ -2,7 +2,8 @@ import type { GuardianAppealContext } from '../../types';
 import { aiService } from '../service';
 import { normalizeInferencePreference } from '../config';
 import { buildModelConversationWindow } from './contextManager';
-import { CORE_GENERAL_PROMPT } from './promptManager';
+import { buildGuardianSystemPrompt, CORE_GENERAL_PROMPT } from './promptManager';
+import { guardianToolRegistry } from './toolRegistry';
 import {
   executeConfirmedToolAction,
   runGuardianOrchestratorTurn,
@@ -92,6 +93,23 @@ export const guardianAIService = {
       return false;
     }
     return aiService.prewarmRole('guardian-chat', CORE_GENERAL_PROMPT).catch(() => false);
+  },
+
+  async prewarmAppealSession(
+    inferenceMode: AIInferencePreference = 'prefer_on_device'
+  ): Promise<boolean> {
+    const normalized = normalizeInferencePreference(inferenceMode);
+    if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
+      return false;
+    }
+    const intents = new Set<'general' | 'appeal'>(['general', 'appeal']);
+    const appealSystemPrompt = buildGuardianSystemPrompt({
+      intents,
+      selectedTools: guardianToolRegistry.selectToolsForIntents(intents),
+      includeLocalToolDirectiveSyntax: true,
+      includeLiveSnapshot: false,
+    });
+    return aiService.prewarmRole('guardian-chat', appealSystemPrompt).catch(() => false);
   },
 
   formatAppealPromptMessage(appeal: GuardianAppealContext): string {

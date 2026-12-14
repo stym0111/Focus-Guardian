@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ContextAttachment, ContextIntent } from './types';
+import { IS_EXTENSION } from '../../constants';
 import { cn } from '../../lib/utils';
 
 interface ChatComposerProps {
@@ -33,6 +34,21 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const lastPrewarmAtRef = useRef<number>(0);
+
+  const triggerGuardianPrewarm = () => {
+    if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+    const now = Date.now();
+    if (now - lastPrewarmAtRef.current < 20_000) return;
+    lastPrewarmAtRef.current = now;
+    try {
+      chrome.runtime.sendMessage({ type: 'PREWARM_GUARDIAN_AI' }, () => {
+        void chrome.runtime?.lastError;
+      });
+    } catch {
+      // Ignore messaging errors
+    }
+  };
 
   // Auto-resize textarea cleanly up to 120px
   useEffect(() => {
@@ -150,6 +166,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             ref={textareaRef}
             rows={1}
             value={value}
+            onFocus={triggerGuardianPrewarm}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {

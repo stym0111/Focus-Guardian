@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as focusDecisionModule from '../src/ai/focusDecision.ts';
 import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../src/constants.ts';
-import type { AIGenerateResult } from '../src/ai/types.ts';
+import { AIServiceError, type AIGenerateResult } from '../src/ai/types.ts';
 
 // Provide minimal IndexedDB stubs so importing modules that transitively load dbService works in Node
 for (const ctor of [
@@ -621,4 +621,46 @@ test('evaluateFocusDecision gives non-zero-thinking cloud models headroom and pr
   assert.equal(midStreamStallRes.valid, true);
   assert.equal(midStreamStallRes.fallbackSafety, false);
   assert.equal(midStreamStallRes.reason, 'Gaming ');
+});
+
+test('does not trigger alarming AI1 Unavailable outage notice when local AI is downloadable or downloading', async () => {
+  const mock = setupMockChrome({
+    sessionId: 'gs_fresh_install_1',
+    goal: 'study algorithms',
+    tabUrl: 'https://www.youtube.com/',
+    tabTitle: 'YouTube',
+  });
+
+  try {
+    const freshInstallFailFn = async (): Promise<AIGenerateResult> => {
+      throw new AIServiceError('AUTH_REQUIRED', 'Sign in with Google to use Cloud Gemini AI.', {
+        role: 'focus-decision',
+        onDeviceStatus: 'downloadable',
+      });
+    };
+
+    for (let i = 0; i < 4; i++) {
+      await evaluateTabForGuardian(
+        101 + i,
+        { url: 'https://www.youtube.com/', domain: 'youtube.com', title: 'YouTube' },
+        true,
+        { retryDelayMs: 15, generateFn: freshInstallFailFn }
+      );
+    }
+
+    await sleep(40);
+
+    const outageToasts = mock.sentTabMessages.filter(
+      (m) => m.payload?.type === 'GUARDIAN_AI1_UNAVAILABLE_NOTICE'
+    );
+    assert.equal(outageToasts.length, 0);
+    assert.equal(mock.createdNotifications.length, 0);
+    assert.equal(mock.sessionStore[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.status, 'fallback');
+    assert.equal(
+      mock.sessionStore[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.onDeviceStatus,
+      'downloadable'
+    );
+  } finally {
+    mock.cleanup();
+  }
 });

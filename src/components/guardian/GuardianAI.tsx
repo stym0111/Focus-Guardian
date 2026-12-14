@@ -2,8 +2,9 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { ArrowDown, AlertTriangle, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppContext } from '../../contexts/AppContext';
-import { IS_EXTENSION, SESSION_STORAGE_KEYS } from '../../constants';
+import { IS_EXTENSION, SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../../constants';
 import { signIn, FIREBASE_ENABLED } from '../../firebase';
+import { aiService } from '../../ai';
 import { useGuardianChat } from './useGuardianChat';
 import { ChatHeader } from './ChatHeader';
 import { ThreadDrawer } from './ThreadDrawer';
@@ -45,6 +46,8 @@ export const GuardianAI: React.FC = () => {
     updatedAt: number;
   } | null>(null);
   const [dismissedHealthTs, setDismissedHealthTs] = useState<number>(0);
+  const [isEnablingLocalAi, setIsEnablingLocalAi] = useState(false);
+  const [localAiProgress, setLocalAiProgress] = useState<number | null>(null);
 
   useEffect(() => {
     if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.storage?.session) return;
@@ -131,6 +134,41 @@ export const GuardianAI: React.FC = () => {
       setIsAuthLoading?.(false);
     }
   }, [isAuthLoading, setIsAuthLoading]);
+
+  const handleEnableLocalAi = useCallback(() => {
+    if (isEnablingLocalAi) return;
+    setIsEnablingLocalAi(true);
+    setLocalAiProgress(0);
+    if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      void chrome.storage.local
+        .set({ [STORAGE_KEYS.LOCAL_AI_DOWNLOAD_STATE]: { startedAt: Date.now() } })
+        .catch(() => {});
+    }
+
+    // Call synchronously inside click handler to preserve Chrome's transient user activation
+    void aiService
+      .warmUpLocalModel({
+        skipAvailabilityCheck: true,
+        onProgress: (p) => {
+          setLocalAiProgress(Math.max(0, Math.min(100, Math.round(p * 100))));
+        },
+      })
+      .then((status) => {
+        if (status === 'available') {
+          setLocalAiProgress(100);
+          if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'PREWARM_GUARDIAN_AI' }, () => {
+              void chrome.runtime?.lastError;
+            });
+          }
+          regenerateLastReply();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        setIsEnablingLocalAi(false);
+      });
+  }, [isEnablingLocalAi, regenerateLastReply]);
 
   const handleSelectStarter = useCallback(
     (starter: StarterPrompt) => {
@@ -251,6 +289,9 @@ export const GuardianAI: React.FC = () => {
                   isSignedIn={Boolean(user)}
                   isAuthLoading={Boolean(isAuthLoading)}
                   onSignIn={handleSignIn}
+                  isEnablingLocalAi={isEnablingLocalAi}
+                  localAiProgress={localAiProgress}
+                  onEnableLocalAi={handleEnableLocalAi}
                 />
               ))}
               <div ref={bottomAnchorRef} className="h-1" />

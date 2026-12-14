@@ -11,6 +11,7 @@ import {
   Clock,
   SlidersHorizontal,
   LogIn,
+  Cpu,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActionCardStatus, ChatMessage, GuardianActionCard } from './types';
@@ -29,6 +30,9 @@ interface MessageBubbleProps {
   isSignedIn?: boolean;
   isAuthLoading?: boolean;
   onSignIn?: () => void | Promise<void>;
+  isEnablingLocalAi?: boolean;
+  localAiProgress?: number | null;
+  onEnableLocalAi?: () => void;
 }
 
 function formatMessageTime(ts: number): string {
@@ -265,6 +269,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   isSignedIn = false,
   isAuthLoading = false,
   onSignIn,
+  isEnablingLocalAi = false,
+  localAiProgress = null,
+  onEnableLocalAi,
 }) => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -442,20 +449,43 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         ) : message.error ? (
           <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[13px] leading-relaxed text-rose-700 dark:text-rose-300 select-text space-y-2">
             <div>{message.content}</div>
-            {(message.errorCode === 'AUTH_REQUIRED' ||
-              message.errorCode === 'APP_CHECK_REQUIRED') &&
-              !isSignedIn &&
-              onSignIn && (
-                <button
-                  type="button"
-                  disabled={isAuthLoading}
-                  onClick={() => void onSignIn()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors cursor-pointer"
-                >
-                  <LogIn size={13} />
-                  <span>{isAuthLoading ? 'Signing in...' : 'Sign in with Google'}</span>
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              {(message.onDeviceStatus === 'downloadable' ||
+                message.onDeviceStatus === 'downloading') &&
+                onEnableLocalAi && (
+                  <button
+                    type="button"
+                    disabled={isEnablingLocalAi}
+                    onClick={onEnableLocalAi}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 hover:opacity-90 disabled:opacity-60 px-3 py-1.5 text-[12px] font-semibold text-white dark:text-zinc-900 transition-opacity cursor-pointer"
+                  >
+                    <Cpu size={13} />
+                    <span>
+                      {isEnablingLocalAi
+                        ? localAiProgress !== null
+                          ? `Setting up Local AI (${localAiProgress}%)…`
+                          : 'Setting up Local AI…'
+                        : message.onDeviceStatus === 'downloading'
+                        ? 'Check Local AI Progress'
+                        : 'Enable Local AI'}
+                    </span>
+                  </button>
+                )}
+              {(message.errorCode === 'AUTH_REQUIRED' ||
+                message.errorCode === 'APP_CHECK_REQUIRED') &&
+                !isSignedIn &&
+                onSignIn && (
+                  <button
+                    type="button"
+                    disabled={isAuthLoading}
+                    onClick={() => void onSignIn()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors cursor-pointer"
+                  >
+                    <LogIn size={13} />
+                    <span>{isAuthLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+                  </button>
+                )}
+            </div>
           </div>
         ) : (
           <FormattedProse content={message.content} />

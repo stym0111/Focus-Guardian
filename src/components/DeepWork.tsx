@@ -5,6 +5,7 @@ import React from 'react';
 import { Settings as SettingsIcon, Play, Pause, RotateCcw, Plus, Trash2, Shield, ShieldOff, ChevronDown, History, Music, Volume1, Volume2, Star, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { IS_EXTENSION } from '../constants';
 import { Button } from './ui';
 import { dbService } from '../services/db';
 import { FocusHistory, FocusSession, CustomSound, Settings } from '../types';
@@ -231,6 +232,13 @@ const renderPomodoro = () => {
             type="text"
             placeholder={t('taskPlaceholder') || "What are you working on? (Optional)"}
             value={focusSession.task || ''}
+            onFocus={() => {
+              if (!focusSession.isActive && IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                chrome.runtime.sendMessage({ type: 'PREWARM_AI1_STAGE1' }, () => {
+                  void chrome.runtime?.lastError;
+                });
+              }
+            }}
             onChange={(e) => {
               setFocusSession(prev => ({ ...prev, task: e.target.value }));
             }}

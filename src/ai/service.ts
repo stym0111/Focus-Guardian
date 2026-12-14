@@ -34,6 +34,7 @@ import {
   hasDirectLanguageModelApi,
   hasWarmBaseSession,
   initializeLocalModel,
+  isAnyOnDeviceRequestActive,
   runOnDeviceLanguageModel,
   runOnDeviceLanguageModelStream,
   warmUpBaseSession,
@@ -99,9 +100,14 @@ function isTimeoutLikeError(err: unknown): boolean {
 function tripOnDeviceCooldown(
   role: AIRoleName,
   err?: unknown,
-  sessionParams?: BaseSessionKeyParams
+  sessionParams?: BaseSessionKeyParams,
+  options?: { wasWarm?: boolean; cloudAuthAvailable?: boolean }
 ): void {
   const isTimeout = isTimeoutLikeError(err);
+  // Do not black-list Nano after a cold-start timeout or when no signed-in cloud fallback exists.
+  if (isTimeout && (!options?.wasWarm || options?.cloudAuthAvailable === false)) {
+    return;
+  }
   const prev = onDeviceFailureByRole.get(role);
   const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
 
@@ -137,6 +143,18 @@ function getOrCreateAIClient(backendKind: AIBackendKind): AI {
   const client = getAI(app, { backend, useLimitedUseAppCheckTokens: true });
   aiClients.set(cacheKey, client);
   return client;
+}
+
+async function isCloudAuthAvailable(): Promise<boolean> {
+  if (!auth) return true;
+  try {
+    if (typeof auth.authStateReady === 'function') {
+      await auth.authStateReady();
+    }
+    return Boolean(auth.currentUser);
+  } catch {
+    return false;
+  }
 }
 
 async function ensureFirebaseSignedIn(role: AIRoleName): Promise<void> {
@@ -336,8 +354,21 @@ function parseJsonSafely<T>(rawText: string): T | undefined {
   }
 }
 
-function normalizeError(err: unknown, role?: string): AIServiceError {
-  if (err instanceof AIServiceError) return err;
+function normalizeError(
+  err: unknown,
+  role?: string,
+  onDeviceStatus?: OnDeviceStatus
+): AIServiceError {
+  if (err instanceof AIServiceError) {
+    if (onDeviceStatus && !err.onDeviceStatus) {
+      return new AIServiceError(err.code, err.message, {
+        role: err.role ?? role,
+        cause: err.causeError ?? err,
+        onDeviceStatus,
+      });
+    }
+    return err;
+  }
   const message = err instanceof Error ? err.message : String(err);
   const lower = message.toLowerCase();
 
@@ -346,14 +377,14 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
     lower.includes('timeout') ||
     lower.includes('timed out')
   ) {
-    return new AIServiceError('TIMEOUT', message, { role, cause: err });
+    return new AIServiceError('TIMEOUT', message, { role, cause: err, onDeviceStatus });
   }
   if (
     lower.includes('sign in with google') ||
     lower.includes('unauthenticated') ||
     ((lower.includes('app check') || lower.includes('appcheck')) && lower.includes('401'))
   ) {
-    return new AIServiceError('AUTH_REQUIRED', message, { role, cause: err });
+    return new AIServiceError('AUTH_REQUIRED', message, { role, cause: err, onDeviceStatus });
   }
   if (
     lower.includes('app check') ||
@@ -361,10 +392,10 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
     lower.includes('app-check') ||
     (lower.includes('401') && !lower.includes('api key'))
   ) {
-    return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err });
+    return new AIServiceError('APP_CHECK_REQUIRED', message, { role, cause: err, onDeviceStatus });
   }
   if (lower.includes('network') || lower.includes('failed to fetch') || lower.includes('offline')) {
-    return new AIServiceError('NETWORK', message, { role, cause: err });
+    return new AIServiceError('NETWORK', message, { role, cause: err, onDeviceStatus });
   }
   if (
     lower.includes('unavailable') ||
@@ -376,9 +407,9 @@ function normalizeError(err: unknown, role?: string): AIServiceError {
     lower.includes('401') ||
     lower.includes('403')
   ) {
-    return new AIServiceError('UNAVAILABLE', message, { role, cause: err });
+    return new AIServiceError('UNAVAILABLE', message, { role, cause: err, onDeviceStatus });
   }
-  return new AIServiceError('UNKNOWN', message, { role, cause: err });
+  return new AIServiceError('UNKNOWN', message, { role, cause: err, onDeviceStatus });
 }
 
 function isAbortError(err: unknown): boolean {
@@ -462,7 +493,7 @@ async function runWithAbortableTimeout<T>(
   }
 }
 
-function resolveRequestParams(request: AIGenerateRequest) {
+function resolveRequestParams(request: AIGenerateRequest, cloudAuthAvailable: boolean = true) {
   const roleCfg = getAIRoleConfig(request.role);
   const inferenceMode = normalizeInferencePreference(
     request.inferenceMode || roleCfg.defaultInferenceMode
@@ -480,11 +511,13 @@ function resolveRequestParams(request: AIGenerateRequest) {
     topK: roleCfg.onDeviceTopK,
   };
 
+  const isOnDeviceSessionWarm = hasWarmBaseSession(onDeviceSessionParams);
   const onDeviceTimeoutMs =
     request.timeoutMs ??
     computeAdaptiveOnDeviceTimeoutMs(request.role, {
-      isWarm: hasWarmBaseSession(onDeviceSessionParams),
+      isWarm: isOnDeviceSessionWarm,
       emaLatencyMs: onDeviceLatencyEmaByRole.get(request.role),
+      cloudAuthAvailable,
     });
 
   const mergedGenConfig: AIGenerationConfig = {
@@ -502,6 +535,8 @@ function resolveRequestParams(request: AIGenerateRequest) {
     systemInstruction,
     timeoutMs,
     onDeviceTimeoutMs,
+    isOnDeviceSessionWarm,
+    cloudAuthAvailable,
     onDeviceSessionParams,
     sdkGenConfig,
   };
@@ -518,8 +553,11 @@ export const aiService = {
   ): Promise<AIGenerateResult<TJson>> {
     const start = Date.now();
     throwIfAborted(request.signal);
-    const resolved = resolveRequestParams(request);
+    const cloudAuthAvailable = await isCloudAuthAvailable();
+    throwIfAborted(request.signal);
+    const resolved = resolveRequestParams(request, cloudAuthAvailable);
     const contents = buildContents(request);
+    let lastOnDeviceStatus: OnDeviceStatus | undefined;
 
     const responseConstraint =
       request.generationConfig?.responseJsonSchema ||
@@ -555,11 +593,12 @@ export const aiService = {
         return directRes.text;
       }
       if ('reason' in directRes && directRes.reason === 'unavailable') {
+        lastOnDeviceStatus = directRes.status;
         if (resolved.inferenceMode === 'only_on_device') {
           throw new AIServiceError(
             'UNAVAILABLE',
             `On-device model is unavailable (${directRes.status || 'unavailable'}).`,
-            { role: request.role }
+            { role: request.role, onDeviceStatus: directRes.status }
           );
         }
         return null;
@@ -639,35 +678,25 @@ export const aiService = {
           throw normalizeError(err, request.role);
         }
       } else {
+        let onDeviceFailed = false;
         try {
           directOnDeviceText = await runDirectOnDevice(
             resolved.inferenceMode === 'prefer_on_device'
               ? resolved.onDeviceTimeoutMs
               : resolved.timeoutMs
           );
-          if (directOnDeviceText === null) {
-            if (resolved.inferenceMode === 'prefer_on_device') {
-              fallbackUsed = true;
-              fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
-              try {
-                response = await runCloudOnly();
-              } catch (fallbackErr) {
-                if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-                throw normalizeError(fallbackErr, request.role);
-              }
-            } else {
-              throw new AIServiceError(
-                'UNAVAILABLE',
-                'On-device model is unavailable or request is unsupported on-device.',
-                { role: request.role }
-              );
-            }
-          }
         } catch (primaryErr) {
+          onDeviceFailed = true;
           if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
-          const primaryNormalized = normalizeError(primaryErr, request.role);
+          const primaryNormalized = normalizeError(primaryErr, request.role, lastOnDeviceStatus);
           if (resolved.inferenceMode === 'prefer_on_device') {
-            tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
+            tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams, {
+              wasWarm: resolved.isOnDeviceSessionWarm,
+              cloudAuthAvailable: resolved.cloudAuthAvailable,
+            });
+            if (!resolved.cloudAuthAvailable) {
+              throw primaryNormalized;
+            }
             fallbackUsed = true;
             fallbackReason = primaryNormalized.message;
             console.warn(
@@ -678,7 +707,11 @@ export const aiService = {
               response = await runCloudOnly();
             } catch (fallbackErr) {
               if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-              const normalizedFallback = normalizeError(fallbackErr, request.role);
+              const normalizedFallback = normalizeError(
+                fallbackErr,
+                request.role,
+                lastOnDeviceStatus
+              );
               console.error(
                 `[AI] Cloud fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
                 normalizedFallback.message
@@ -687,6 +720,25 @@ export const aiService = {
             }
           } else {
             throw primaryNormalized;
+          }
+        }
+
+        if (!onDeviceFailed && directOnDeviceText === null) {
+          if (resolved.inferenceMode === 'prefer_on_device') {
+            fallbackUsed = true;
+            fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
+            try {
+              response = await runCloudOnly();
+            } catch (fallbackErr) {
+              if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
+              throw normalizeError(fallbackErr, request.role, lastOnDeviceStatus);
+            }
+          } else {
+            throw new AIServiceError(
+              'UNAVAILABLE',
+              'On-device model is unavailable or request is unsupported on-device.',
+              { role: request.role, onDeviceStatus: lastOnDeviceStatus }
+            );
           }
         }
       }
@@ -761,8 +813,11 @@ export const aiService = {
   ): Promise<AIGenerateResult<TJson>> {
     const start = Date.now();
     throwIfAborted(request.signal);
-    const resolved = resolveRequestParams(request);
+    const cloudAuthAvailable = await isCloudAuthAvailable();
+    throwIfAborted(request.signal);
+    const resolved = resolveRequestParams(request, cloudAuthAvailable);
     const contents = buildContents(request);
+    let lastOnDeviceStatus: OnDeviceStatus | undefined;
 
     const responseConstraint =
       request.generationConfig?.responseJsonSchema ||
@@ -778,6 +833,11 @@ export const aiService = {
       if ((request.tools && request.tools.length > 0) || !hasDirectLanguageModelApi()) {
         return null;
       }
+      const effectiveTotalTimeoutMs = Math.max(
+        resolved.timeoutMs,
+        (acquireTimeoutMs ?? 0) + (firstChunkTimeoutMs ?? 0),
+        resolved.onDeviceTimeoutMs
+      );
       const directRes = await runOnDeviceLanguageModelStream({
         contents,
         systemInstruction: resolved.systemInstruction,
@@ -787,7 +847,7 @@ export const aiService = {
         responseConstraint,
         acquireTimeoutMs,
         firstChunkTimeoutMs,
-        totalTimeoutMs: resolved.timeoutMs,
+        totalTimeoutMs: effectiveTotalTimeoutMs,
         signal: request.signal,
         keepWarmingOnCallerAbort: !request.signal?.aborted,
         onChunk: (delta, acc) => {
@@ -801,11 +861,12 @@ export const aiService = {
         return directRes.text;
       }
       if ('reason' in directRes && directRes.reason === 'unavailable') {
+        lastOnDeviceStatus = directRes.status;
         if (resolved.inferenceMode === 'only_on_device') {
           throw new AIServiceError(
             'UNAVAILABLE',
             `On-device model is unavailable (${directRes.status || 'unavailable'}).`,
-            { role: request.role }
+            { role: request.role, onDeviceStatus: directRes.status }
           );
         }
         return null;
@@ -949,6 +1010,7 @@ export const aiService = {
           throw normalizeError(err, request.role);
         }
       } else {
+        let onDeviceStreamFailed = false;
         try {
           const effectiveFirstChunkTimeoutMs =
             request.firstChunkTimeoutMs ??
@@ -959,33 +1021,19 @@ export const aiService = {
             effectiveFirstChunkTimeoutMs,
             effectiveFirstChunkTimeoutMs
           );
-          if (directOnDeviceText !== null) {
-            accumulated = directOnDeviceText;
-          } else if (resolved.inferenceMode === 'prefer_on_device') {
-            fallbackUsed = true;
-            fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
-            callbacks?.onFallback?.(fallbackReason, 'in_cloud');
-            try {
-              const res = await runStreamCloudOnly();
-              aggregated = res.aggregated;
-              accumulated = res.accumulated;
-            } catch (fallbackErr) {
-              if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-              throw normalizeError(fallbackErr, request.role);
-            }
-          } else {
-            throw new AIServiceError(
-              'UNAVAILABLE',
-              'On-device model is unavailable or request is unsupported on-device.',
-              { role: request.role }
-            );
-          }
         } catch (primaryErr) {
+          onDeviceStreamFailed = true;
           if (isAbortError(primaryErr) && request.signal?.aborted) throw primaryErr;
-          const primaryNormalized = normalizeError(primaryErr, request.role);
+          const primaryNormalized = normalizeError(primaryErr, request.role, lastOnDeviceStatus);
 
           if (resolved.inferenceMode === 'prefer_on_device' && !accumulated.trim()) {
-            tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams);
+            tripOnDeviceCooldown(request.role, primaryErr, resolved.onDeviceSessionParams, {
+              wasWarm: resolved.isOnDeviceSessionWarm,
+              cloudAuthAvailable: resolved.cloudAuthAvailable,
+            });
+            if (!resolved.cloudAuthAvailable) {
+              throw primaryNormalized;
+            }
             fallbackUsed = true;
             fallbackReason = primaryNormalized.message;
             callbacks?.onFallback?.(fallbackReason, 'in_cloud');
@@ -999,7 +1047,11 @@ export const aiService = {
               accumulated = res.accumulated;
             } catch (fallbackErr) {
               if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
-              const normalizedFallback = normalizeError(fallbackErr, request.role);
+              const normalizedFallback = normalizeError(
+                fallbackErr,
+                request.role,
+                lastOnDeviceStatus
+              );
               console.error(
                 `[AI] Cloud stream fallback failed for role "${request.role}" (${normalizedFallback.code}):`,
                 normalizedFallback.message
@@ -1008,6 +1060,30 @@ export const aiService = {
             }
           } else {
             throw primaryNormalized;
+          }
+        }
+
+        if (!onDeviceStreamFailed) {
+          if (directOnDeviceText !== null) {
+            accumulated = directOnDeviceText;
+          } else if (resolved.inferenceMode === 'prefer_on_device') {
+            fallbackUsed = true;
+            fallbackReason = 'On-device model unavailable or unsupported; routed to cloud';
+            callbacks?.onFallback?.(fallbackReason, 'in_cloud');
+            try {
+              const res = await runStreamCloudOnly();
+              aggregated = res.aggregated;
+              accumulated = res.accumulated;
+            } catch (fallbackErr) {
+              if (isAbortError(fallbackErr) && request.signal?.aborted) throw fallbackErr;
+              throw normalizeError(fallbackErr, request.role, lastOnDeviceStatus);
+            }
+          } else {
+            throw new AIServiceError(
+              'UNAVAILABLE',
+              'On-device model is unavailable or request is unsupported on-device.',
+              { role: request.role, onDeviceStatus: lastOnDeviceStatus }
+            );
           }
         }
       }
@@ -1113,7 +1189,7 @@ export const aiService = {
     systemInstruction?: string,
     outputLanguage?: OnDeviceOutputLanguage
   ): Promise<boolean> {
-    if (isOnDeviceCoolingDown(role) || !hasDirectLanguageModelApi()) {
+    if (isOnDeviceCoolingDown(role) || !hasDirectLanguageModelApi() || isAnyOnDeviceRequestActive()) {
       return false;
     }
     const roleCfg = getAIRoleConfig(role);
@@ -1173,13 +1249,31 @@ export const aiService = {
 export function formatFriendlyAIError(err: unknown): {
   content: string;
   errorCode?: AIServiceError['code'];
+  onDeviceStatus?: OnDeviceStatus;
 } {
   if (err instanceof AIServiceError) {
     if (err.code === 'AUTH_REQUIRED') {
+      if (err.onDeviceStatus === 'downloading') {
+        return {
+          content:
+            'Local AI (Gemini Nano) is still finishing its one-time download in Chrome. Wait a moment and click Regenerate — or sign in with Google below for instant Cloud AI.',
+          errorCode: err.code,
+          onDeviceStatus: err.onDeviceStatus,
+        };
+      }
+      if (err.onDeviceStatus === 'downloadable') {
+        return {
+          content:
+            'Local AI (Gemini Nano) needs a one-time setup click before your first chat. Click Enable Local AI below — or sign in with Google for Cloud Gemini.',
+          errorCode: err.code,
+          onDeviceStatus: err.onDeviceStatus,
+        };
+      }
       return {
         content:
           'Sign in with Google to use Cloud Gemini AI, or switch to On-Device Only in Settings.',
         errorCode: err.code,
+        onDeviceStatus: err.onDeviceStatus,
       };
     }
     if (err.code === 'APP_CHECK_REQUIRED') {
@@ -1187,12 +1281,14 @@ export function formatFriendlyAIError(err: unknown): {
         content:
           'Cloud AI verification failed (App Check). Please sign in with Google or try again in a moment.',
         errorCode: err.code,
+        onDeviceStatus: err.onDeviceStatus,
       };
     }
     if (err.code === 'TIMEOUT') {
       return {
         content: 'That took a bit too long to answer. Please try again.',
         errorCode: err.code,
+        onDeviceStatus: err.onDeviceStatus,
       };
     }
     if (err.code === 'NETWORK') {
@@ -1200,6 +1296,7 @@ export function formatFriendlyAIError(err: unknown): {
         content:
           'I could not reach the cloud AI service right now. Check your connection and try again.',
         errorCode: err.code,
+        onDeviceStatus: err.onDeviceStatus,
       };
     }
     if (err.code === 'UNAVAILABLE') {
@@ -1207,11 +1304,13 @@ export function formatFriendlyAIError(err: unknown): {
         content:
           'AI model is currently unavailable. Check your AI model preference or connection and try again.',
         errorCode: err.code,
+        onDeviceStatus: err.onDeviceStatus,
       };
     }
     return {
       content: 'Something went wrong while generating a response. Please try again.',
       errorCode: err.code,
+      onDeviceStatus: err.onDeviceStatus,
     };
   }
   return {

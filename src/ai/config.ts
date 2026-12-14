@@ -440,12 +440,17 @@ export function computeAdaptiveOnDeviceTimeoutMs(
     isWarm: boolean;
     emaLatencyMs?: number;
     tier?: DevicePerformanceTier;
+    cloudAuthAvailable?: boolean;
   }
 ): number {
   const tier = options.tier ?? detectDevicePerformanceTier();
+  const hasCloudFallback = options.cloudAuthAvailable !== false;
 
   if (role === 'focus-decision') {
     if (!options.isWarm) {
+      if (!hasCloudFallback) {
+        return tier === 'fast' ? 14_000 : tier === 'low' ? 22_000 : 18_000;
+      }
       return tier === 'fast' ? 4_500 : tier === 'low' ? 7_500 : 6_000;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
@@ -456,6 +461,9 @@ export function computeAdaptiveOnDeviceTimeoutMs(
 
   if (role === 'goal-validation') {
     if (!options.isWarm) {
+      if (!hasCloudFallback) {
+        return tier === 'fast' ? 8_000 : tier === 'low' ? 12_000 : 10_000;
+      }
       return tier === 'fast' ? 2_500 : tier === 'low' ? 4_000 : 3_200;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {
@@ -466,6 +474,9 @@ export function computeAdaptiveOnDeviceTimeoutMs(
 
   if (role === 'guardian-chat') {
     if (!options.isWarm) {
+      if (!hasCloudFallback) {
+        return tier === 'fast' ? 16_000 : tier === 'low' ? 24_000 : 20_000;
+      }
       return tier === 'fast' ? 7_000 : tier === 'low' ? 11_000 : 9_000;
     }
     if (typeof options.emaLatencyMs === 'number' && Number.isFinite(options.emaLatencyMs)) {

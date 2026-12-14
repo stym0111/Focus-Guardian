@@ -212,9 +212,15 @@ export function useSettingsControllers(options?: UseSettingsControllersOptions) 
           setNanoDownloadProgress(100);
           flashSaved('ai-inference-mode');
           const mode = normalizeInferencePreference(settings?.aiInferenceMode);
-          void guardianAIService
-            .prewarmGeneralSession(mode)
-            .then(() => prewarmFocusDecisionModel(mode));
+          if (IS_EXTENSION && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'PREWARM_GUARDIAN_AI' }, () => {
+              void chrome.runtime?.lastError;
+            });
+          } else {
+            void guardianAIService
+              .prewarmGeneralSession(mode)
+              .then(() => prewarmFocusDecisionModel(mode, { includeGoalValidation: false }));
+          }
         } else if (nextStatus === 'unavailable') {
           reportError('On-device Gemini Nano is not supported on this device or Chrome build.');
         }

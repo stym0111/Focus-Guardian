@@ -26,6 +26,7 @@ import {
   type AIGenerateStreamCallbacks,
   type AIInferencePreference,
   type AIServiceErrorCode,
+  type OnDeviceStatus,
 } from './types';
 import type { GoalValidationResult, GuardianVerdictCode } from '../types';
 
@@ -52,6 +53,7 @@ export interface FocusDecisionResult {
   reason: string;
   error?: string;
   errorCode?: AIServiceErrorCode;
+  onDeviceStatus?: OnDeviceStatus;
 }
 
 const DEFAULT_VERDICT_REASONS: Record<GuardianVerdictCode, string> = {
@@ -409,12 +411,18 @@ export interface FocusDecisionStreamCallbacks {
 
 let inFlightPrewarmPromise: Promise<void> | null = null;
 
+export interface PrewarmFocusDecisionOptions {
+  includeFullClassifier?: boolean;
+  includeGoalValidation?: boolean;
+}
+
 /**
- * Quietly pre-warms AI1's primary 1-pass, Stage-1, and goal-validation on-device sessions
- * sequentially when on-device inference is enabled and the local model is already available.
+ * Quietly pre-warms AI1's Stage-1, primary 1-pass, and (optionally) goal-validation
+ * on-device sessions sequentially when on-device inference is enabled and available.
  */
 export function prewarmFocusDecisionModel(
-  inferenceMode: AIInferencePreference = 'prefer_on_device'
+  inferenceMode: AIInferencePreference = 'prefer_on_device',
+  options?: PrewarmFocusDecisionOptions
 ): Promise<void> {
   const normalized = normalizeInferencePreference(inferenceMode);
   if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
@@ -424,24 +432,43 @@ export function prewarmFocusDecisionModel(
     return inFlightPrewarmPromise;
   }
 
+  const includeFull = options?.includeFullClassifier ?? true;
+  const includeGoalValidation = options?.includeGoalValidation ?? true;
+
   inFlightPrewarmPromise = (async () => {
     try {
-      const primaryOk = await aiService
-        .prewarmRole('focus-decision', CLASSIFIER_SYSTEM_PROMPT)
-        .catch(() => false);
-      if (!primaryOk) return;
-      await aiService
+      const stage1Ok = await aiService
         .prewarmRole('focus-decision', CLASSIFIER_STAGE1_SYSTEM_PROMPT)
         .catch(() => false);
-      await aiService
-        .prewarmRole('goal-validation', GOAL_VALIDATION_SYSTEM_PROMPT)
-        .catch(() => false);
+      if (!stage1Ok) return;
+      if (includeFull) {
+        await aiService
+          .prewarmRole('focus-decision', CLASSIFIER_SYSTEM_PROMPT)
+          .catch(() => false);
+      }
+      if (includeGoalValidation) {
+        await aiService
+          .prewarmRole('goal-validation', GOAL_VALIDATION_SYSTEM_PROMPT)
+          .catch(() => false);
+      }
     } finally {
       inFlightPrewarmPromise = null;
     }
   })();
 
   return inFlightPrewarmPromise;
+}
+
+export async function prewarmGoalValidationModel(
+  inferenceMode: AIInferencePreference = 'prefer_on_device'
+): Promise<boolean> {
+  const normalized = normalizeInferencePreference(inferenceMode);
+  if (normalized !== 'prefer_on_device' && normalized !== 'only_on_device') {
+    return false;
+  }
+  return aiService
+    .prewarmRole('goal-validation', GOAL_VALIDATION_SYSTEM_PROMPT)
+    .catch(() => false);
 }
 
 /**
@@ -593,6 +620,7 @@ export async function evaluateFocusDecision(
     }
     const errMsg = err instanceof Error ? err.message : String(err);
     const errorCode = err instanceof AIServiceError ? err.code : undefined;
+    const onDeviceStatus = err instanceof AIServiceError ? err.onDeviceStatus : undefined;
     console.warn('[AI1] Evaluation failed, failing safe to ALLOW:', errMsg);
     return {
       verdict: 0,
@@ -604,6 +632,7 @@ export async function evaluateFocusDecision(
       reason: DEFAULT_VERDICT_REASONS[0],
       error: errMsg,
       errorCode,
+      onDeviceStatus,
     };
   }
 }

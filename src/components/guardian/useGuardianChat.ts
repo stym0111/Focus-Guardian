@@ -382,6 +382,7 @@ export function useGuardianChat() {
                             toolActions: msg.toolActions ?? m.toolActions,
                             error: Boolean(msg.error),
                             errorCode: msg.errorCode,
+                            onDeviceStatus: msg.onDeviceStatus,
                           }
                         : m
                     ),
@@ -932,6 +933,7 @@ export function useGuardianChat() {
                           status: 'complete',
                           error: true,
                           errorCode: friendly.errorCode,
+                          onDeviceStatus: friendly.onDeviceStatus,
                         }
                       : m
                   ),

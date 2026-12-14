@@ -18,10 +18,15 @@ export interface LocalModelCapabilities {
 }
 
 const MAX_BASE_SESSION_CACHE = 10;
-const BASE_CREATE_SAFETY_TIMEOUT_MS = 20_000;
+const BASE_CREATE_SAFETY_TIMEOUT_MS = 25_000;
 const MODEL_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 export const DEFAULT_ON_DEVICE_INPUT_TOKEN_BUDGET = 3_000;
 const cachedBaseSessions = new Map<string, any>();
+let activeLiveOnDeviceRequests = 0;
+
+export function isAnyOnDeviceRequestActive(): boolean {
+  return activeLiveOnDeviceRequests > 0;
+}
 const inFlightBaseCreates = new Map<
   string,
   { promise: Promise<any>; waiters: number; controller: AbortController }
@@ -549,20 +554,25 @@ export async function warmUpBaseSession(params: BaseSessionKeyParams): Promise<b
 
   if (detectExecutionContext() === 'service_worker') {
     const offscreenWarmed = await prewarmSessionInOffscreen(cacheKey, params);
-    if (offscreenWarmed !== null) {
+    if (offscreenWarmed === true || (offscreenWarmed === false && !hasDirectLanguageModelApi())) {
       return offscreenWarmed;
     }
-  }
-
-  const { api, apiSource } = getPromptApiProvider();
-  if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
-    return false;
   }
 
   const existing = cachedBaseSessions.get(cacheKey);
   if (existing) {
     touchBaseSession(cacheKey, existing);
     return true;
+  }
+
+  // Never queue a fresh background session creation behind an active live request
+  if (activeLiveOnDeviceRequests > 0) {
+    return false;
+  }
+
+  const { api, apiSource } = getPromptApiProvider();
+  if (!api || apiSource !== 'LanguageModel' || typeof api.create !== 'function') {
+    return false;
   }
 
   const expectedOpts = buildLanguageModelExpectedOptions(params.outputLanguage);
@@ -650,7 +660,12 @@ export async function runOnDeviceLanguageModel(params: {
 
   if (detectExecutionContext() === 'service_worker') {
     const offscreenResult = await runPromptInOffscreen(cacheKey, params);
-    if (offscreenResult !== null) {
+    if (
+      offscreenResult !== null &&
+      (offscreenResult.ok ||
+        ('reason' in offscreenResult && offscreenResult.reason === 'unsupported') ||
+        !hasDirectLanguageModelApi())
+    ) {
       return offscreenResult;
     }
   }
@@ -687,6 +702,7 @@ export async function runOnDeviceLanguageModel(params: {
 
   let activeSession: any = null;
   let shouldDestroyActive = false;
+  activeLiveOnDeviceRequests += 1;
 
   try {
     const acquired = await acquireActiveSession({
@@ -734,6 +750,7 @@ export async function runOnDeviceLanguageModel(params: {
     }
     throw err;
   } finally {
+    activeLiveOnDeviceRequests = Math.max(0, activeLiveOnDeviceRequests - 1);
     if (shouldDestroyActive && activeSession && typeof activeSession.destroy === 'function') {
       try {
         activeSession.destroy();
@@ -772,7 +789,12 @@ export async function runOnDeviceLanguageModelStream(params: {
 
   if (detectExecutionContext() === 'service_worker') {
     const offscreenResult = await runStreamInOffscreen(cacheKey, params);
-    if (offscreenResult !== null) {
+    if (
+      offscreenResult !== null &&
+      (offscreenResult.ok ||
+        ('reason' in offscreenResult && offscreenResult.reason === 'unsupported') ||
+        !hasDirectLanguageModelApi())
+    ) {
       return offscreenResult;
     }
   }
@@ -832,6 +854,7 @@ export async function runOnDeviceLanguageModelStream(params: {
 
   let activeSession: any = null;
   let shouldDestroyActive = false;
+  activeLiveOnDeviceRequests += 1;
 
   try {
     if (params.signal?.aborted) {
@@ -1002,6 +1025,7 @@ export async function runOnDeviceLanguageModelStream(params: {
     }
     throw err;
   } finally {
+    activeLiveOnDeviceRequests = Math.max(0, activeLiveOnDeviceRequests - 1);
     clearAcquireTimer();
     clearFirstChunkTimer();
     if (totalTimer !== undefined) clearTimeout(totalTimer);

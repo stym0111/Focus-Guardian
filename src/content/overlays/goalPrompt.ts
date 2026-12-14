@@ -184,6 +184,12 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
   setTimeout(focusGoalIfNeeded, 60);
   setTimeout(focusGoalIfNeeded, 250);
 
+  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    chrome.runtime.sendMessage({ type: 'PREWARM_AI1_STAGE1' }, () => {
+      void chrome.runtime?.lastError;
+    });
+  }
+
   const showGoalError = (msg: string) => {
     errorEl.textContent = msg;
     errorEl.style.display = 'block';
