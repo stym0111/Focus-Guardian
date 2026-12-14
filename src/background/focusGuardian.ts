@@ -221,29 +221,160 @@ async function setActiveCardOwnerTabId(tabId: number | null): Promise<void> {
   }
 }
 
+const pendingContentInjections = new Map<
+  number,
+  Promise<{ ready: boolean; loadedBundles: OverlayBundleName[] }>
+>();
+
+function isWebstoreUrl(urlStr?: string | null): boolean {
+  if (!urlStr) return false;
+  try {
+    const parsed = new URL(urlStr);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'chromewebstore.google.com' ||
+      (host === 'chrome.google.com' && parsed.pathname.startsWith('/webstore'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function pingContentScript(
+  tabId: number
+): Promise<{ alive: boolean; loadedBundles: OverlayBundleName[] }> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
+    return Promise.resolve({ alive: false, loadedBundles: [] });
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ alive: false, loadedBundles: [] });
+      }
+    }, 350);
+
+    try {
+      chrome.tabs.sendMessage(tabId, { type: 'FG_PING' }, (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (!chrome.runtime?.lastError && res?.ok) {
+          resolve({
+            alive: true,
+            loadedBundles: Array.isArray(res.loadedBundles) ? res.loadedBundles : [],
+          });
+        } else {
+          resolve({ alive: false, loadedBundles: [] });
+        }
+      });
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ alive: false, loadedBundles: [] });
+      }
+    }
+  });
+}
+
+/**
+ * Ensures `content.js` is injected in an eligible already-open tab without duplicating it.
+ */
+export async function ensureContentScriptInjected(
+  tabId: number
+): Promise<{ ready: boolean; loadedBundles: OverlayBundleName[] }> {
+  const existing = pendingContentInjections.get(tabId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<{ ready: boolean; loadedBundles: OverlayBundleName[] }> => {
+    if (typeof chrome !== 'undefined' && chrome.tabs?.get) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab?.url || tab.discarded || !isEligibleWebUrl(tab.url) || isWebstoreUrl(tab.url)) {
+          return { ready: false, loadedBundles: [] };
+        }
+      } catch {
+        return { ready: false, loadedBundles: [] };
+      }
+    }
+
+    const ping = await pingContentScript(tabId);
+    if (ping.alive) {
+      return { ready: true, loadedBundles: ping.loadedBundles };
+    }
+
+    if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) {
+      return { ready: true, loadedBundles: [] };
+    }
+
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content.js'],
+      });
+      return { ready: true, loadedBundles: [] };
+    } catch {
+      return { ready: false, loadedBundles: [] };
+    }
+  })();
+
+  pendingContentInjections.set(tabId, task);
+  try {
+    return await task;
+  } finally {
+    if (pendingContentInjections.get(tabId) === task) {
+      pendingContentInjections.delete(tabId);
+    }
+  }
+}
+
+export async function ensureContentScriptForActiveTabs(): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.tabs?.query) return;
+  try {
+    const activeTabs = await chrome.tabs.query({ active: true });
+    await Promise.all(
+      activeTabs.map(async (tab) => {
+        if (
+          tab.id !== undefined &&
+          !tab.discarded &&
+          tab.status !== 'loading' &&
+          isEligibleWebUrl(tab.url) &&
+          !isWebstoreUrl(tab.url)
+        ) {
+          await ensureContentScriptInjected(tab.id);
+        }
+      })
+    );
+  } catch {
+    // Ignore tab query errors
+  }
+}
+
 export async function injectOverlayBundles(
   tabId: number,
   bundles: OverlayBundleName[]
 ): Promise<boolean> {
-  if (typeof chrome !== 'undefined' && chrome.tabs?.get) {
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (!tab?.url || !isEligibleWebUrl(tab.url)) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
+  const { ready, loadedBundles } = await ensureContentScriptInjected(tabId);
+  if (!ready) {
+    return false;
   }
   if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) {
     return true;
   }
-  const files: string[] = [OVERLAY_BUNDLE_FILES.shadowHost];
-  for (const b of bundles) {
+  const loadedSet = new Set<OverlayBundleName>(loadedBundles);
+  const targetBundles: OverlayBundleName[] = ['shadowHost', ...bundles];
+  const files: string[] = [];
+  for (const b of targetBundles) {
+    if (loadedSet.has(b)) continue;
     const file = OVERLAY_BUNDLE_FILES[b];
     if (file && !files.includes(file)) {
       files.push(file);
     }
+  }
+  if (files.length === 0) {
+    return true;
   }
   try {
     await chrome.scripting.executeScript({
@@ -379,47 +510,72 @@ export async function openGoalPromptOnTab(
   });
 }
 
-function requestTabContextSafe(
+function sendTabContextMessageOnce(
   tabId: number,
-  includeDetails: boolean = false
-): Promise<TabContextPayload | null> {
+  payload: { type: 'GUARDIAN_REQUEST_CONTEXT' | 'GUARDIAN_REQUEST_DETAILS'; includeDetails?: boolean }
+): Promise<{ ctx: TabContextPayload | null; noReceiver: boolean }> {
   if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
-    return Promise.resolve(null);
+    return Promise.resolve({ ctx: null, noReceiver: false });
   }
   return new Promise((resolve) => {
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        resolve(null);
+        resolve({ ctx: null, noReceiver: false });
       }
     }, 2500);
 
     try {
-      chrome.tabs.sendMessage(
-        tabId,
-        includeDetails
-          ? { type: 'GUARDIAN_REQUEST_CONTEXT', includeDetails: true }
-          : { type: 'GUARDIAN_REQUEST_DETAILS' },
-        (res) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          if (chrome.runtime?.lastError || !res?.url) {
-            resolve(null);
-          } else {
-            resolve(res as TabContextPayload);
-          }
+      chrome.tabs.sendMessage(tabId, payload, (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const err = chrome.runtime?.lastError;
+        if (err) {
+          resolve({ ctx: null, noReceiver: true });
+        } else if (!res?.url) {
+          resolve({ ctx: null, noReceiver: false });
+        } else {
+          resolve({ ctx: res as TabContextPayload, noReceiver: false });
         }
-      );
+      });
     } catch {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        resolve(null);
+        resolve({ ctx: null, noReceiver: true });
       }
     }
   });
+}
+
+async function requestQuickTabContextSafe(tabId: number): Promise<TabContextPayload | null> {
+  const first = await sendTabContextMessageOnce(tabId, { type: 'GUARDIAN_REQUEST_CONTEXT' });
+  if (first.ctx || !first.noReceiver) {
+    return first.ctx;
+  }
+  const ensured = await ensureContentScriptInjected(tabId);
+  if (!ensured.ready) return null;
+  const retry = await sendTabContextMessageOnce(tabId, { type: 'GUARDIAN_REQUEST_CONTEXT' });
+  return retry.ctx;
+}
+
+async function requestTabContextSafe(
+  tabId: number,
+  includeDetails: boolean = false
+): Promise<TabContextPayload | null> {
+  const payload = includeDetails
+    ? { type: 'GUARDIAN_REQUEST_CONTEXT' as const, includeDetails: true }
+    : { type: 'GUARDIAN_REQUEST_DETAILS' as const };
+  const first = await sendTabContextMessageOnce(tabId, payload);
+  if (first.ctx || !first.noReceiver) {
+    return first.ctx;
+  }
+  const ensured = await ensureContentScriptInjected(tabId);
+  if (!ensured.ready) return null;
+  const retry = await sendTabContextMessageOnce(tabId, payload);
+  return retry.ctx;
 }
 
 function requestTabDetailsSafe(tabId: number): Promise<TabContextPayload | null> {
@@ -1631,20 +1787,19 @@ export async function startGuardianSessionInBackground(
     broadcastTabsMessage({ type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
     if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
-      const evalTab = (targetId: number) => {
-        chrome.tabs.sendMessage(targetId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-          if (!chrome.runtime?.lastError && ctx?.url) {
-            evaluateTabForGuardian(targetId, ctx, true);
-          }
-        });
+      const evalTab = async (targetId: number) => {
+        const ctx = await requestQuickTabContextSafe(targetId);
+        if (ctx?.url) {
+          void evaluateTabForGuardian(targetId, ctx, true);
+        }
       };
 
       if (originTabId !== undefined) {
-        evalTab(originTabId);
+        void evalTab(originTabId);
       } else {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           if (tabs[0]?.id !== undefined) {
-            evalTab(tabs[0].id);
+            void evalTab(tabs[0].id);
           }
         });
       }
@@ -1771,9 +1926,9 @@ export async function syncGuardianFromFocusSessionChange(
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const active = tabs[0];
           if (active?.id !== undefined) {
-            chrome.tabs.sendMessage(active.id, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-              if (!chrome.runtime?.lastError && ctx?.url) {
-                evaluateTabForGuardian(active.id!, ctx, true);
+            void requestQuickTabContextSafe(active.id).then((ctx) => {
+              if (ctx?.url) {
+                void evaluateTabForGuardian(active.id!, ctx, true);
               }
             });
           }
@@ -2154,22 +2309,21 @@ export async function handleActiveFocusChangeForGuardian(
     }
 
     if (chrome.tabs.sendMessage) {
-      chrome.tabs.sendMessage(targetTabId, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-        if (!chrome.runtime?.lastError && ctx?.url) {
-          if (ctx.isDocumentLoading) {
-            return;
-          }
-          void evaluateTabForGuardian(targetTabId, ctx);
-        } else if (tab.status !== 'loading') {
-          // Fallback for already-loaded tabs whose content script isn't responding yet;
-          // loading tabs will trigger DOMContentLoaded -> EVALUATE_TAB_GUARDIAN with full metadata.
-          void evaluateTabForGuardian(targetTabId, {
-            url: tab.url!,
-            domain: getDomainFromUrl(tab.url!) || '',
-            title: tab.title || '',
-          });
+      const ctx = await requestQuickTabContextSafe(targetTabId);
+      if (ctx?.url) {
+        if (ctx.isDocumentLoading) {
+          return;
         }
-      });
+        void evaluateTabForGuardian(targetTabId, ctx);
+      } else if (tab.status !== 'loading') {
+        // Fallback for already-loaded tabs whose content script couldn't be injected;
+        // loading tabs will trigger DOMContentLoaded -> EVALUATE_TAB_GUARDIAN with full metadata.
+        void evaluateTabForGuardian(targetTabId, {
+          url: tab.url!,
+          domain: getDomainFromUrl(tab.url!) || '',
+          title: tab.title || '',
+        });
+      }
     }
   } catch {
     // Tab closed or unavailable
@@ -2517,9 +2671,9 @@ export async function updateGuardianGoalInBackground(
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const active = tabs[0];
       if (active?.id !== undefined) {
-        chrome.tabs.sendMessage(active.id, { type: 'GUARDIAN_REQUEST_CONTEXT' }, (ctx) => {
-          if (!chrome.runtime?.lastError && ctx?.url) {
-            evaluateTabForGuardian(active.id!, ctx, true);
+        void requestQuickTabContextSafe(active.id).then((ctx) => {
+          if (ctx?.url) {
+            void evaluateTabForGuardian(active.id!, ctx, true);
           }
         });
       }

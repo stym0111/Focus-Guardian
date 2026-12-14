@@ -5,6 +5,7 @@ import {
   lockScroll,
   setPrimaryOverlayInput,
   registerShadowKeydownHandler,
+  getContentRuntimeHooks,
 } from '../bridge';
 import { QUOTES, AllowedUrlItem, OverlayType } from '../types';
 import { verifyPassword } from '../../lib/password';
@@ -337,33 +338,45 @@ export function showBlockscreenOverlay(
   }
 
   const updateTimer = () => {
-    chrome.storage.local.get(['focusSession', 'guardianSession', 'cooldowns'], (res) => {
-      let remainingSeconds = 0;
-      const now = Date.now();
-
-      if (type === 'focus' || type === 'ai-block') {
-        const session = (res.guardianSession || res.focusSession) as any;
-        const endTs = session?.endsAt || session?.endTime;
-        if (session && session.isActive && endTs) {
-          remainingSeconds = Math.max(0, Math.round((endTs - now) / 1000));
+    if (typeof chrome === 'undefined' || !chrome.runtime?.id || !chrome.storage?.local) {
+      getContentRuntimeHooks().teardown?.();
+      return;
+    }
+    try {
+      chrome.storage.local.get(['focusSession', 'guardianSession', 'cooldowns'], (res) => {
+        if (chrome.runtime?.lastError || !chrome.runtime?.id) {
+          if (!chrome.runtime?.id) getContentRuntimeHooks().teardown?.();
+          return;
         }
-      } else {
-        const cooldowns = (res.cooldowns as { [d: string]: number }) || {};
-        const siteCooldown = cooldowns[domain];
-        if (siteCooldown && siteCooldown > now) {
-          remainingSeconds = Math.max(0, Math.round((siteCooldown - now) / 1000));
-        }
-      }
+        let remainingSeconds = 0;
+        const now = Date.now();
 
-      if (remainingSeconds > 0) {
-        timerContainer.style.display = 'block';
-        const m = Math.floor(remainingSeconds / 60);
-        const s = remainingSeconds % 60;
-        timerDisplay.textContent = `${m}:${s.toString().padStart(2, '0')}`;
-      } else if (type === 'cooldown') {
-        timerDisplay.textContent = "0:00";
-      }
-    });
+        if (type === 'focus' || type === 'ai-block') {
+          const session = (res.guardianSession || res.focusSession) as any;
+          const endTs = session?.endsAt || session?.endTime;
+          if (session && session.isActive && endTs) {
+            remainingSeconds = Math.max(0, Math.round((endTs - now) / 1000));
+          }
+        } else {
+          const cooldowns = (res.cooldowns as { [d: string]: number }) || {};
+          const siteCooldown = cooldowns[domain];
+          if (siteCooldown && siteCooldown > now) {
+            remainingSeconds = Math.max(0, Math.round((siteCooldown - now) / 1000));
+          }
+        }
+
+        if (remainingSeconds > 0) {
+          timerContainer.style.display = 'block';
+          const m = Math.floor(remainingSeconds / 60);
+          const s = remainingSeconds % 60;
+          timerDisplay.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+        } else if (type === 'cooldown') {
+          timerDisplay.textContent = "0:00";
+        }
+      });
+    } catch {
+      getContentRuntimeHooks().teardown?.();
+    }
   };
 
   updateTimer();

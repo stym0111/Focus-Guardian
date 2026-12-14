@@ -17,6 +17,8 @@ import {
   deactivateGuardianSessionState,
   dismissGuardianPromptForSession,
   dismissPendingCompletionInBackground,
+  ensureContentScriptForActiveTabs,
+  ensureContentScriptInjected,
   evaluateTabForGuardian,
   extendGuardianSessionInBackground,
   finishCompletedSessionInBackground,
@@ -824,6 +826,13 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
 
 // Handle installation
 if (typeof chrome !== 'undefined' && chrome.runtime) {
+  if (chrome.runtime.onConnect) {
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name === 'fg-lifecycle') {
+        port.onDisconnect.addListener(() => {});
+      }
+    });
+  }
   if (chrome.runtime.setUninstallURL) {
     chrome.runtime.setUninstallURL("https://tally.so/r/WOgo6P?utm_source=focus_extension&utm_medium=uninstall&utm_campaign=uninstall_survey");
   }
@@ -835,7 +844,11 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
   chrome.runtime.onInstalled.addListener((details) => {
     // initializeExtension will run anyway on SW start, but we call it here to be explicit
     // and ensure rules are fresh on update/install
-    initializeExtension();
+    void initializeExtension().then(() => {
+      if (details.reason === 'install' || details.reason === 'update') {
+        void ensureContentScriptForActiveTabs();
+      }
+    });
 
     if (details.reason === 'install') {
       setTimeout(() => {
@@ -1152,6 +1165,9 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
           startBadgeTicker();
         }
         await handleWebstoreTabFocus(tab.url);
+        if (!tab.discarded && tab.status !== 'loading' && isEligibleWebUrl(tab.url)) {
+          void ensureContentScriptInjected(activeTabId);
+        }
         void handleActiveFocusChangeForGuardian(activeTabId, false);
       } else {
         await handleWebstoreTabFocus(null);
@@ -1958,6 +1974,43 @@ async function updateBlockingRules() {
       [STORAGE_KEYS.FOCUS_ALLOWED_SITES]: fAllowed,
       [STORAGE_KEYS.RULES]: rules // Sync rules for content script
     });
+
+    // Ensure content script is active on pre-existing tabs that need overlay enforcement
+    if (chrome.tabs?.query) {
+      void ensureContentScriptForActiveTabs();
+      const overlayMethodRules = rules.filter(
+        (r: any) =>
+          r.isEnabled &&
+          Array.isArray(r.websites) &&
+          (r.methods?.challengeGate || r.methods?.manualSessionTimer || r.methods?.interruptMode)
+      );
+      const needsOverlayMatchingTabs =
+        activeBlockedByOverlay.length > 0 ||
+        (isSessionActive && fStrict) ||
+        overlayMethodRules.length > 0;
+      if (needsOverlayMatchingTabs) {
+        chrome.tabs
+          .query({ url: ['http://*/*', 'https://*/*'] })
+          .then((openTabs) => {
+            for (const t of openTabs) {
+              if (t.id === undefined || !t.url || t.discarded || t.status === 'loading') continue;
+              if (!isEligibleWebUrl(t.url)) continue;
+              const tabDomain = getDomainFromUrl(t.url);
+              if (!tabDomain) continue;
+              const matchesFocusStrict =
+                isSessionActive && fStrict && !fAllowed.some((a) => isDomainMatch(a, tabDomain));
+              const matchesOverlay = activeBlockedByOverlay.some((d) => isDomainMatch(d, tabDomain));
+              const matchesMethodRule = overlayMethodRules.some((r: any) =>
+                r.websites.some((w: string) => isDomainMatch(w, tabDomain))
+              );
+              if (matchesFocusStrict || matchesOverlay || matchesMethodRule) {
+                void ensureContentScriptInjected(t.id);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }
 
   // Close tabs if needed

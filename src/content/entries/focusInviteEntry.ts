@@ -1,7 +1,10 @@
-import { registerOverlaysBridge } from '../bridge';
+import { isOverlayBundleLoaded, markOverlayBundleLoaded, registerOverlaysBridge } from '../bridge';
 import { showFocusInviteCard, hideFocusInviteCard } from '../overlays/focusInviteCard';
 
-registerOverlaysBridge({
-  showFocusInviteCard,
-  hideFocusInviteCard,
-});
+if (!isOverlayBundleLoaded('focusInvite')) {
+  registerOverlaysBridge({
+    showFocusInviteCard,
+    hideFocusInviteCard,
+  });
+  markOverlayBundleLoaded('focusInvite');
+}

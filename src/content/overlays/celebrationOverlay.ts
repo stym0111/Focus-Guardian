@@ -145,6 +145,7 @@ export function showCelebrationOverlay(
   const stopConfetti = canvas ? launchFireworksConfetti(canvas) : () => {};
 
   const closeOverlay = () => {
+    cleanupObserver.disconnect();
     stopConfetti();
     unregisterKeydown();
     overlay.remove();
@@ -157,6 +158,15 @@ export function showCelebrationOverlay(
       closeOverlay();
     }
   });
+
+  const cleanupObserver = new MutationObserver(() => {
+    if (!root.getElementById('focus-celebration-overlay')) {
+      stopConfetti();
+      unregisterKeydown();
+      cleanupObserver.disconnect();
+    }
+  });
+  cleanupObserver.observe(root, { childList: true, subtree: false });
 
   overlay.querySelector('#fg-celebration-close')?.addEventListener('click', closeOverlay);
   overlay.querySelector('#fg-celebration-done')?.addEventListener('click', closeOverlay);

@@ -14,8 +14,10 @@ export type OverlayBundleName =
 export interface ShadowBridge {
   getShadowRoot: () => ShadowRoot;
   hasExistingShadowRoot: () => ShadowRoot | null;
+  hasVisibleUiMounted: () => boolean;
   checkAndHideHost: () => void;
   initShadowHostGuards: () => void;
+  destroyShadowHost: () => void;
   lockScroll: () => void;
   unlockScroll: () => void;
   setPrimaryOverlayInput: (el: HTMLElement | null) => void;
@@ -72,13 +74,36 @@ export interface OverlaysBridge {
 export interface ContentRuntimeHooks {
   wrapUpEndTime: number | null;
   recheckBlocking?: () => void;
+  teardown?: () => void;
+  checkContextAlive?: () => boolean;
+  onUiStateChange?: (hasVisibleUi: boolean) => void;
 }
 
 const g = globalThis as typeof globalThis & {
   __fgShadowBridge?: ShadowBridge;
   __fgOverlaysBridge?: OverlaysBridge;
   __fgContentHooks?: ContentRuntimeHooks;
+  __fgLoadedBundles?: Set<OverlayBundleName>;
 };
+
+export function markOverlayBundleLoaded(bundle: OverlayBundleName): void {
+  if (!g.__fgLoadedBundles) {
+    g.__fgLoadedBundles = new Set<OverlayBundleName>();
+  }
+  g.__fgLoadedBundles.add(bundle);
+}
+
+export function isOverlayBundleLoaded(bundle: OverlayBundleName): boolean {
+  return Boolean(g.__fgLoadedBundles?.has(bundle));
+}
+
+export function getLoadedOverlayBundles(): OverlayBundleName[] {
+  return g.__fgLoadedBundles ? Array.from(g.__fgLoadedBundles) : [];
+}
+
+export function clearLoadedOverlayBundles(): void {
+  g.__fgLoadedBundles?.clear();
+}
 
 export function registerShadowBridge(bridge: ShadowBridge): void {
   g.__fgShadowBridge = bridge;
@@ -123,8 +148,15 @@ export function hasExistingShadowRoot(): ShadowRoot | null {
   return getShadowBridge()?.hasExistingShadowRoot() ?? null;
 }
 
+export function destroyShadowHost(): void {
+  getShadowBridge()?.destroyShadowHost();
+}
+
 export function checkAndHideHost(): void {
-  getShadowBridge()?.checkAndHideHost();
+  const bridge = getShadowBridge();
+  bridge?.checkAndHideHost();
+  const hasVisibleUi = bridge?.hasVisibleUiMounted?.() ?? false;
+  getContentRuntimeHooks().onUiStateChange?.(hasVisibleUi);
 }
 
 export function lockScroll(): void {
@@ -159,7 +191,10 @@ export function removeOverlayById(id: string): void {
 }
 
 export function requestOverlayInjection(bundles: OverlayBundleName[]): Promise<boolean> {
-  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+  if (typeof chrome === 'undefined' || !chrome.runtime?.id || !chrome.runtime?.sendMessage) {
+    if (typeof chrome !== 'undefined' && !chrome.runtime?.id) {
+      getContentRuntimeHooks().teardown?.();
+    }
     return Promise.resolve(false);
   }
   return new Promise((resolve) => {
@@ -175,6 +210,7 @@ export function requestOverlayInjection(bundles: OverlayBundleName[]): Promise<b
         }
       );
     } catch {
+      getContentRuntimeHooks().teardown?.();
       resolve(false);
     }
   });
@@ -186,12 +222,18 @@ export function openGoalPromptLazily(defaultStrictMode: boolean = false): void {
     overlays.showGoalPromptOverlay({ defaultStrictMode });
     return;
   }
-  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-    chrome.runtime.sendMessage(
-      { type: 'GUARDIAN_OPEN_GOAL_PROMPT', defaultStrictMode },
-      () => {
-        void chrome.runtime?.lastError;
-      }
-    );
+  if (typeof chrome !== 'undefined' && chrome.runtime?.id && chrome.runtime?.sendMessage) {
+    try {
+      chrome.runtime.sendMessage(
+        { type: 'GUARDIAN_OPEN_GOAL_PROMPT', defaultStrictMode },
+        () => {
+          void chrome.runtime?.lastError;
+        }
+      );
+    } catch {
+      getContentRuntimeHooks().teardown?.();
+    }
+  } else if (typeof chrome !== 'undefined' && !chrome.runtime?.id) {
+    getContentRuntimeHooks().teardown?.();
   }
 }

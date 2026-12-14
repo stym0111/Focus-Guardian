@@ -8,7 +8,10 @@ import { isUrlMatch } from '../lib/matcher';
 import { AllowedUrlItem, InterruptConfig, OverlayType } from './types';
 import {
   checkAndHideHost,
+  clearLoadedOverlayBundles,
+  destroyShadowHost,
   getContentRuntimeHooks,
+  getLoadedOverlayBundles,
   getOverlaysBridge,
   getShadowBridge,
   getWrapUpEndTime,
@@ -23,6 +26,28 @@ import { checkShortVideos } from './shorts';
 const IS_EXTENSION =
   typeof chrome !== 'undefined' &&
   (!!chrome.runtime?.id || window.location.protocol === 'chrome-extension:');
+
+const CONTENT_SCRIPT_STATE_KEY = '__fgContentScriptState';
+type ContentScriptGlobalState = {
+  initialized: boolean;
+  invalidated: boolean;
+};
+
+let isContextInvalidated = false;
+let lifecycleAbortController: AbortController | null = null;
+let uiInteractionAbortController: AbortController | null = null;
+let lifecyclePort: chrome.runtime.Port | null = null;
+let titleObserver: MutationObserver | null = null;
+let messageListenerRef:
+  | ((
+      message: any,
+      sender: chrome.runtime.MessageSender,
+      sendResponse: (response?: any) => void
+    ) => boolean | void)
+  | null = null;
+let storageListenerRef:
+  | ((changes: { [key: string]: chrome.storage.StorageChange }) => void)
+  | null = null;
 
 // Page lifecycle & state
 const pageLoadTimestamp = Date.now();
@@ -53,12 +78,160 @@ let sitePolicyEvalSeq = 0;
 
 const GRAYSCALE_LAYER_ID = 'fg-grayscale-layer';
 
+function hasAnyInjectedUiActive(): boolean {
+  return isGrayscaleActive || Boolean(getShadowBridge()?.hasVisibleUiMounted?.());
+}
+
+function disconnectLifecyclePort() {
+  if (lifecyclePort) {
+    try {
+      lifecyclePort.disconnect();
+    } catch {
+      // Ignore disconnect errors on invalidated context
+    }
+    lifecyclePort = null;
+  }
+}
+
+function detachUiInteractionWatchers() {
+  if (uiInteractionAbortController) {
+    uiInteractionAbortController.abort();
+    uiInteractionAbortController = null;
+  }
+}
+
+function syncActiveUiLifecycleWatchers() {
+  if (isContextInvalidated) {
+    disconnectLifecyclePort();
+    detachUiInteractionWatchers();
+    return;
+  }
+
+  const active = hasAnyInjectedUiActive();
+  if (!active) {
+    disconnectLifecyclePort();
+    detachUiInteractionWatchers();
+    return;
+  }
+
+  // Only attach passive interaction listeners while UI/grayscale is mounted.
+  if (!uiInteractionAbortController && typeof document !== 'undefined') {
+    uiInteractionAbortController = new AbortController();
+    const onInteraction = () => {
+      checkExtensionContextAlive();
+    };
+    document.addEventListener('pointerdown', onInteraction, {
+      capture: true,
+      passive: true,
+      signal: uiInteractionAbortController.signal,
+    });
+    document.addEventListener('keydown', onInteraction, {
+      capture: true,
+      passive: true,
+      signal: uiInteractionAbortController.signal,
+    });
+  }
+
+  // Open a passive port only while UI is active so uninstall while SW is awake hides UI immediately.
+  // If SW later goes idle, onDisconnect sees chrome.runtime.id is still valid and does NOT reconnect.
+  if (!lifecyclePort && typeof chrome !== 'undefined' && chrome.runtime?.id && chrome.runtime?.connect) {
+    try {
+      const port = chrome.runtime.connect({ name: 'fg-lifecycle' });
+      lifecyclePort = port;
+      port.onDisconnect.addListener(() => {
+        if (lifecyclePort === port) {
+          lifecyclePort = null;
+        }
+        checkExtensionContextAlive();
+      });
+    } catch {
+      checkExtensionContextAlive();
+    }
+  }
+}
+
+function cleanupOrphanedDomArtifacts() {
+  if (typeof document === 'undefined') return;
+  document
+    .querySelectorAll('focus-guard-host, #fg-grayscale-layer, #fg-loading-veil')
+    .forEach((el) => el.remove());
+}
+
+function teardownOnContextInvalidated() {
+  if (isContextInvalidated) return;
+  isContextInvalidated = true;
+
+  const g = globalThis as typeof globalThis & {
+    [CONTENT_SCRIPT_STATE_KEY]?: ContentScriptGlobalState;
+  };
+  if (g[CONTENT_SCRIPT_STATE_KEY]) {
+    g[CONTENT_SCRIPT_STATE_KEY]!.invalidated = true;
+  }
+
+  disconnectLifecyclePort();
+  detachUiInteractionWatchers();
+
+  if (guardianEvalTimer) {
+    clearTimeout(guardianEvalTimer);
+    guardianEvalTimer = null;
+  }
+  clearAskEveryTimeExpiry();
+
+  if (titleObserver) {
+    titleObserver.disconnect();
+    titleObserver = null;
+  }
+
+  if (lifecycleAbortController) {
+    lifecycleAbortController.abort();
+    lifecycleAbortController = null;
+  }
+
+  cleanupAllInjectedUi();
+  destroyShadowHost();
+  clearLoadedOverlayBundles();
+  cleanupOrphanedDomArtifacts();
+
+  if (typeof chrome !== 'undefined') {
+    if (messageListenerRef && chrome.runtime?.onMessage?.removeListener) {
+      try {
+        chrome.runtime.onMessage.removeListener(messageListenerRef);
+      } catch {
+        // Ignore invalidated context errors
+      }
+    }
+    if (storageListenerRef && chrome.storage?.onChanged?.removeListener) {
+      try {
+        chrome.storage.onChanged.removeListener(storageListenerRef);
+      } catch {
+        // Ignore invalidated context errors
+      }
+    }
+  }
+  messageListenerRef = null;
+  storageListenerRef = null;
+}
+
+function checkExtensionContextAlive(): boolean {
+  if (isContextInvalidated) return false;
+  try {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
+      return true;
+    }
+  } catch {
+    // Context invalidated
+  }
+  teardownOnContextInvalidated();
+  return false;
+}
+
 function setGrayscaleLayer(enabled: boolean) {
   isGrayscaleActive = enabled;
   if (typeof document === 'undefined') return;
   const existing = document.getElementById(GRAYSCALE_LAYER_ID);
   if (!enabled) {
     existing?.remove();
+    syncActiveUiLifecycleWatchers();
     return;
   }
   const rootEl = document.documentElement;
@@ -74,6 +247,7 @@ function setGrayscaleLayer(enabled: boolean) {
       '-webkit-backdrop-filter:grayscale(100%) !important;display:block !important;';
     rootEl.appendChild(layer);
   }
+  syncActiveUiLifecycleWatchers();
 }
 
 function dismissAskEveryTimeForBlock() {
@@ -96,13 +270,16 @@ function scheduleAskEveryTimeExpiry(domain: string, expiresAt: number) {
   const delayMs = Math.max(250, expiresAt - Date.now());
   askEveryTimeExpiryTimer = setTimeout(() => {
     askEveryTimeExpiryTimer = null;
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    if (!checkExtensionContextAlive() || !chrome.runtime?.sendMessage) return;
+    try {
       chrome.runtime.sendMessage(
         { type: 'ASK_EVERYTIME_TIMER_EXPIRED', domain },
         () => {
           void chrome.runtime?.lastError;
         }
       );
+    } catch {
+      teardownOnContextInvalidated();
     }
   }, delayMs);
 }
@@ -120,7 +297,7 @@ function hasHigherPriorityOverlayMounted(): boolean {
 }
 
 function evaluateSitePolicies() {
-  if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+  if (!IS_EXTENSION || !checkExtensionContextAlive() || !chrome.runtime?.sendMessage) return;
   if (typeof window !== 'undefined' && window.top !== window.self) return;
   const evalSeq = ++sitePolicyEvalSeq;
   const href = window.location.href;
@@ -134,48 +311,53 @@ function evaluateSitePolicies() {
   const domain = getDomain();
   const requestUrl = href;
 
-  chrome.runtime.sendMessage(
-    {
-      type: 'CHECK_SITE_POLICIES',
-      url: requestUrl,
-      domain,
-    },
-    (res) => {
-      if (chrome.runtime?.lastError || !res) return;
-      if (evalSeq !== sitePolicyEvalSeq || window.location.href !== requestUrl) return;
+  try {
+    chrome.runtime.sendMessage(
+      {
+        type: 'CHECK_SITE_POLICIES',
+        url: requestUrl,
+        domain,
+      },
+      (res) => {
+        if (!checkExtensionContextAlive() || chrome.runtime?.lastError || !res) return;
+        if (evalSeq !== sitePolicyEvalSeq || window.location.href !== requestUrl) return;
 
-      setGrayscaleLayer(Boolean(res.grayscale));
+        setGrayscaleLayer(Boolean(res.grayscale));
 
-      if (res.activeAllowance && !res.activeAllowance.unlimited && res.activeAllowance.expiresAt) {
-        scheduleAskEveryTimeExpiry(domain, res.activeAllowance.expiresAt);
-      } else {
-        clearAskEveryTimeExpiry();
-      }
+        if (res.activeAllowance && !res.activeAllowance.unlimited && res.activeAllowance.expiresAt) {
+          scheduleAskEveryTimeExpiry(domain, res.activeAllowance.expiresAt);
+        } else {
+          clearAskEveryTimeExpiry();
+        }
 
-      if (res.shouldAskEveryTime && !hasHigherPriorityOverlayMounted()) {
-        void ensureOverlayLoaded('askEveryTime', () => Boolean(getOverlaysBridge().showAskEveryTimeOverlay)).then((ok) => {
-          if (
-            !ok ||
-            evalSeq !== sitePolicyEvalSeq ||
-            window.location.href !== requestUrl ||
-            hasHigherPriorityOverlayMounted()
-          ) {
-            return;
-          }
-          getOverlaysBridge().showAskEveryTimeOverlay?.({
-            domain,
-            onCommitted: (result) => {
-              if (!result.unlimited && result.expiresAt) {
-                scheduleAskEveryTimeExpiry(domain, result.expiresAt);
-              }
-            },
+        if (res.shouldAskEveryTime && !hasHigherPriorityOverlayMounted()) {
+          void ensureOverlayLoaded('askEveryTime', () => Boolean(getOverlaysBridge().showAskEveryTimeOverlay)).then((ok) => {
+            if (
+              !ok ||
+              isContextInvalidated ||
+              evalSeq !== sitePolicyEvalSeq ||
+              window.location.href !== requestUrl ||
+              hasHigherPriorityOverlayMounted()
+            ) {
+              return;
+            }
+            getOverlaysBridge().showAskEveryTimeOverlay?.({
+              domain,
+              onCommitted: (result) => {
+                if (!result.unlimited && result.expiresAt) {
+                  scheduleAskEveryTimeExpiry(domain, result.expiresAt);
+                }
+              },
+            });
           });
-        });
-      } else {
-        removeOverlayById('focus-ask-everytime-overlay');
+        } else {
+          removeOverlayById('focus-ask-everytime-overlay');
+        }
       }
-    }
-  );
+    );
+  } catch {
+    teardownOnContextInvalidated();
+  }
 }
 
 export function getDomain(): string {
@@ -370,10 +552,17 @@ function cleanupAllInjectedUi() {
   hideTransientCards();
   removeOverlayById('focus-goal-prompt-overlay');
   removeOverlayById('focus-ask-everytime-overlay');
+  removeOverlayById('focus-celebration-overlay');
+  removeOverlayById('focus-wrapup-banner');
+  removeOverlayById('focus-preblock-toast');
+  removeOverlayById('focus-ai1-unavailable-toast');
+  if (typeof document !== 'undefined') {
+    document.getElementById('fg-loading-veil')?.remove();
+  }
 }
 
 function scheduleGuardianEvaluation(delayMs: number = 250, forceRecheck: boolean = false) {
-  if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+  if (!IS_EXTENSION || !checkExtensionContextAlive() || !chrome.runtime?.sendMessage) return;
   const href = window.location.href;
   if (!isEligibleWebUrl(href)) {
     if (guardianEvalTimer) {
@@ -387,19 +576,24 @@ function scheduleGuardianEvaluation(delayMs: number = 250, forceRecheck: boolean
   }
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
   guardianEvalTimer = setTimeout(() => {
+    if (!checkExtensionContextAlive()) return;
     pendingSpaNav = false;
     const ctx = extractQuickPageContext();
     if (!isEligibleWebUrl(ctx.url)) return;
-    chrome.runtime.sendMessage(
-      {
-        type: 'EVALUATE_TAB_GUARDIAN',
-        ...ctx,
-        forceRecheck,
-      },
-      () => {
-        void chrome.runtime.lastError;
-      }
-    );
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: 'EVALUATE_TAB_GUARDIAN',
+          ...ctx,
+          forceRecheck,
+        },
+        () => {
+          void chrome.runtime?.lastError;
+        }
+      );
+    } catch {
+      teardownOnContextInvalidated();
+    }
   }, delayMs);
 }
 
@@ -465,7 +659,7 @@ function clearAIBlockOverlay() {
  * Evaluates whether current page should be blocked, limited, challenged, or allowed.
  */
 export async function checkBlocking() {
-  if (!IS_EXTENSION || typeof chrome === 'undefined' || !chrome.storage) return;
+  if (!IS_EXTENSION || !checkExtensionContextAlive() || !chrome.storage?.local) return;
 
   const currentUrl = window.location.href;
   const domain = getDomain();
@@ -490,22 +684,24 @@ export async function checkBlocking() {
   const todayStr = new Date().toISOString().slice(0, 10);
   const wrapUpStorageKey = `wrapup_used_${domain}_${todayStr}`;
 
-  chrome.storage.local.get(
-    [
-      'blockedByOverlay',
-      'blockedByGentleNudge',
-      'rules',
-      'isFocusModeActive',
-      'isBlockAllExceptEnabled',
-      'focusAllowedSites',
-      'cooldowns',
-      'temporaryUnblocks',
-      'sessionStarts',
-      'focusSession',
-      `manual_session_${domain}`,
-      wrapUpStorageKey,
-    ],
-    async (result) => {
+  try {
+    chrome.storage.local.get(
+      [
+        'blockedByOverlay',
+        'blockedByGentleNudge',
+        'rules',
+        'isFocusModeActive',
+        'isBlockAllExceptEnabled',
+        'focusAllowedSites',
+        'cooldowns',
+        'temporaryUnblocks',
+        'sessionStarts',
+        'focusSession',
+        `manual_session_${domain}`,
+        wrapUpStorageKey,
+      ],
+      async (result) => {
+        if (!checkExtensionContextAlive() || !result) return;
       const blockedByOverlay = (result.blockedByOverlay as string[]) || [];
       const rules = (result.rules as any[]) || [];
       const isFocusActive = Boolean(result.isFocusModeActive);
@@ -569,12 +765,14 @@ export async function checkBlocking() {
       }
 
       // Check password unlocked state
-      chrome.runtime.sendMessage({ type: 'CHECK_PASSWORD_UNLOCKED', host: window.location.hostname }, async (resp) => {
-        if (!chrome.runtime.lastError && resp && resp.unlocked) {
-          wasPageEverAllowed = true;
-          clearManualOverlaysIfMounted();
-          return;
-        }
+      try {
+        chrome.runtime.sendMessage({ type: 'CHECK_PASSWORD_UNLOCKED', host: window.location.hostname }, async (resp) => {
+          if (!checkExtensionContextAlive()) return;
+          if (!chrome.runtime.lastError && resp && resp.unlocked) {
+            wasPageEverAllowed = true;
+            clearManualOverlaysIfMounted();
+            return;
+          }
 
         let needsOverlay = false;
         let overlayMessage = '';
@@ -724,24 +922,57 @@ export async function checkBlocking() {
           getOverlaysBridge().clearInterruptMode?.();
         }
 
-        // Safe cleanup if no manual overlay required (preserve active AI1 blockscreen)
-        if (!needsOverlay && !isAIBlockedOnPage && hasExistingShadowRoot()) {
-          removeOverlayById('focus-blockscreen-overlay');
-          removeOverlayById('focus-challenge-gate');
-          removeOverlayById('focus-session-timer');
-        }
-      });
+          // Safe cleanup if no manual overlay required (preserve active AI1 blockscreen)
+          if (!needsOverlay && !isAIBlockedOnPage && hasExistingShadowRoot()) {
+            removeOverlayById('focus-blockscreen-overlay');
+            removeOverlayById('focus-challenge-gate');
+            removeOverlayById('focus-session-timer');
+          }
+        });
+      } catch {
+        teardownOnContextInvalidated();
+      }
     }
   );
+  } catch {
+    teardownOnContextInvalidated();
+  }
 }
 
 // ==========================================
 // INITIALIZATION & EVENT-DRIVEN NAVIGATION
 // ==========================================
 
-if (IS_EXTENSION) {
-  getContentRuntimeHooks().recheckBlocking = () => {
+function initContentScript() {
+  if (!IS_EXTENSION || !checkExtensionContextAlive()) return;
+
+  const g = globalThis as typeof globalThis & {
+    [CONTENT_SCRIPT_STATE_KEY]?: ContentScriptGlobalState;
+  };
+  const existingState = g[CONTENT_SCRIPT_STATE_KEY];
+  if (existingState?.initialized && !existingState.invalidated) {
+    return;
+  }
+  g[CONTENT_SCRIPT_STATE_KEY] = { initialized: true, invalidated: false };
+  isContextInvalidated = false;
+
+  // Clear any leftover DOM artifacts from a previously uninstalled/reloaded extension instance
+  cleanupOrphanedDomArtifacts();
+
+  lifecycleAbortController = new AbortController();
+  const { signal } = lifecycleAbortController;
+
+  const hooks = getContentRuntimeHooks();
+  hooks.recheckBlocking = () => {
+    if (!checkExtensionContextAlive()) return;
     void checkBlocking();
+  };
+  hooks.teardown = () => {
+    teardownOnContextInvalidated();
+  };
+  hooks.checkContextAlive = () => checkExtensionContextAlive();
+  hooks.onUiStateChange = () => {
+    syncActiveUiLifecycleWatchers();
   };
 
   void checkBlocking();
@@ -750,13 +981,14 @@ if (IS_EXTENSION) {
     document.addEventListener(
       'DOMContentLoaded',
       () => {
+        if (!checkExtensionContextAlive()) return;
         if (initialPageMetaDesc === null) {
           initialPageMetaDesc = readMetaDescription();
         }
         if (isGrayscaleActive) setGrayscaleLayer(true);
         scheduleGuardianEvaluation(200);
       },
-      { once: true }
+      { once: true, signal }
     );
   } else {
     if (initialPageMetaDesc === null) {
@@ -765,12 +997,25 @@ if (IS_EXTENSION) {
     scheduleGuardianEvaluation(200);
   }
 
-  // Ensure transient cards never stay mounted on hidden/background tabs
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      hideTransientCards();
-    }
-  });
+  // Ensure transient cards hide on hidden tabs and detect uninstall/invalidation without polling
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!checkExtensionContextAlive()) return;
+      if (document.hidden) {
+        hideTransientCards();
+      }
+    },
+    { signal }
+  );
+
+  window.addEventListener(
+    'focus',
+    () => {
+      checkExtensionContextAlive();
+    },
+    { signal }
+  );
 
   const handleObservedUrlTransition = (preserveAIBlockDuringRecheck: boolean) => {
     const href = window.location.href;
@@ -812,8 +1057,14 @@ if (IS_EXTENSION) {
   };
 
   // 1. Listen for background push notifications (tabs.onUpdated, pre-block warnings, Guardian AI)
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  messageListenerRef = (message, _sender, sendResponse) => {
+    if (!checkExtensionContextAlive()) return;
     if (!message || !message.type) return;
+
+    if (message.type === 'FG_PING') {
+      sendResponse({ ok: true, loadedBundles: getLoadedOverlayBundles() });
+      return;
+    }
 
     if (message.type === 'URL_CHANGED') {
       handleObservedUrlTransition(false);
@@ -1020,10 +1271,12 @@ if (IS_EXTENSION) {
       });
       return true;
     }
-  });
+  };
+  chrome.runtime.onMessage.addListener(messageListenerRef);
 
   // 2. Event-driven SPA URL & meaningful title change listeners
   const onUrlChange = (preserveAIBlockDuringRecheck: boolean = false) => {
+    if (!checkExtensionContextAlive()) return;
     const href = window.location.href;
     const nextUrlKey = normalizeGuardianUrl(href, getDomain());
     if (nextUrlKey !== lastEvaluatedUrlKey) {
@@ -1031,13 +1284,15 @@ if (IS_EXTENSION) {
     }
   };
 
-  window.addEventListener('popstate', () => onUrlChange(false));
-  window.addEventListener('hashchange', () => onUrlChange(false));
+  window.addEventListener('popstate', () => onUrlChange(false), { signal });
+  window.addEventListener('hashchange', () => onUrlChange(false), { signal });
 
   const attachTitleObserver = () => {
+    if (isContextInvalidated) return;
     const titleEl = document.querySelector('title');
     if (!titleEl) return;
-    const titleObserver = new MutationObserver(() => {
+    titleObserver = new MutationObserver(() => {
+      if (!checkExtensionContextAlive()) return;
       const nextTitle = normalizeTitleForCompare(document.title || '');
       if (nextTitle && nextTitle !== lastObservedTitle) {
         lastObservedTitle = nextTitle;
@@ -1055,39 +1310,49 @@ if (IS_EXTENSION) {
     titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
   };
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attachTitleObserver, { once: true });
+    document.addEventListener('DOMContentLoaded', attachTitleObserver, { once: true, signal });
   } else {
     attachTitleObserver();
   }
 
-  document.addEventListener('yt-navigate-finish', () => {
-    if (!isEligibleWebUrl(window.location.href)) return;
-    lastObservedTitle = normalizeTitleForCompare(document.title || '');
-    if (pendingSpaNav) {
-      pendingSpaNav = false;
-      scheduleGuardianEvaluation(120);
-    }
-  });
+  document.addEventListener(
+    'yt-navigate-finish',
+    () => {
+      if (!checkExtensionContextAlive()) return;
+      if (!isEligibleWebUrl(window.location.href)) return;
+      lastObservedTitle = normalizeTitleForCompare(document.title || '');
+      if (pendingSpaNav) {
+        pendingSpaNav = false;
+        scheduleGuardianEvaluation(120);
+      }
+    },
+    { signal }
+  );
 
   // Hook History API pushState and replaceState for instant zero-overhead SPA detection
   try {
     const originalPushState = history.pushState;
     history.pushState = function (...args) {
       originalPushState.apply(this, args);
-      onUrlChange(false);
+      if (!isContextInvalidated) {
+        onUrlChange(false);
+      }
     };
 
     const originalReplaceState = history.replaceState;
     history.replaceState = function (...args) {
       originalReplaceState.apply(this, args);
-      onUrlChange(true);
+      if (!isContextInvalidated) {
+        onUrlChange(true);
+      }
     };
   } catch {
     // Fallback if History API is sealed
   }
 
   // 3. Storage update listener
-  chrome.storage.onChanged.addListener((changes) => {
+  storageListenerRef = (changes) => {
+    if (!checkExtensionContextAlive()) return;
     if (changes.guardianSession) {
       const nextSession = changes.guardianSession.newValue as any;
       const isOnBreak = Boolean(nextSession?.breakUntil && nextSession.breakUntil > Date.now());
@@ -1159,5 +1424,8 @@ if (IS_EXTENSION) {
       void checkBlocking();
       evaluateSitePolicies();
     }
-  });
+  };
+  chrome.storage.onChanged.addListener(storageListenerRef);
 }
+
+initContentScript();

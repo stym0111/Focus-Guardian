@@ -1,7 +1,10 @@
-import { registerOverlaysBridge } from '../bridge';
+import { isOverlayBundleLoaded, markOverlayBundleLoaded, registerOverlaysBridge } from '../bridge';
 import { hideAskEveryTimeOverlay, showAskEveryTimeOverlay } from '../overlays/askEveryTime';
 
-registerOverlaysBridge({
-  showAskEveryTimeOverlay,
-  hideAskEveryTimeOverlay,
-});
+if (!isOverlayBundleLoaded('askEveryTime')) {
+  registerOverlaysBridge({
+    showAskEveryTimeOverlay,
+    hideAskEveryTimeOverlay,
+  });
+  markOverlayBundleLoaded('askEveryTime');
+}

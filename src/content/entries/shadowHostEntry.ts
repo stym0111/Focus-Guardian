@@ -1,9 +1,11 @@
-import { getShadowBridge, registerShadowBridge } from '../bridge';
+import { getShadowBridge, markOverlayBundleLoaded, registerShadowBridge } from '../bridge';
 import {
   getShadowRoot,
   hasExistingShadowRoot,
+  hasVisibleUiMounted,
   checkAndHideHost,
   initShadowHostGuards,
+  destroyShadowHost,
   lockScroll,
   unlockScroll,
   setPrimaryOverlayInput,
@@ -15,11 +17,14 @@ if (!getShadowBridge()) {
   registerShadowBridge({
     getShadowRoot,
     hasExistingShadowRoot,
+    hasVisibleUiMounted,
     checkAndHideHost,
     initShadowHostGuards,
+    destroyShadowHost,
     lockScroll,
     unlockScroll,
     setPrimaryOverlayInput,
     registerShadowKeydownHandler,
   });
 }
+markOverlayBundleLoaded('shadowHost');

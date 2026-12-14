@@ -1,7 +1,10 @@
-import { registerOverlaysBridge } from '../bridge';
+import { isOverlayBundleLoaded, markOverlayBundleLoaded, registerOverlaysBridge } from '../bridge';
 import { showCompletionCard, hideCompletionCard } from '../overlays/completionCard';
 
-registerOverlaysBridge({
-  showCompletionCard,
-  hideCompletionCard,
-});
+if (!isOverlayBundleLoaded('completionCard')) {
+  registerOverlaysBridge({
+    showCompletionCard,
+    hideCompletionCard,
+  });
+  markOverlayBundleLoaded('completionCard');
+}

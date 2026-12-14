@@ -7,7 +7,10 @@ let originalOverflow = '';
 let originalDocOverflow = '';
 let isScrollLocked = false;
 let guardsInitialized = false;
+let guardsAbortController: AbortController | null = null;
 let persistenceObserverStarted = false;
+let persistenceObserver: MutationObserver | null = null;
+let persistenceCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let primaryOverlayInput: HTMLElement | null = null;
 let lastFocusedOverlayEl: HTMLElement | null = null;
 let focusRestorePending = false;
@@ -16,12 +19,19 @@ const overlayKeydownHandlers = new Map<string, (e: KeyboardEvent) => void>();
 function startPersistenceObserver() {
   if (persistenceObserverStarted || typeof document === 'undefined' || !document.documentElement) return;
   persistenceObserverStarted = true;
-  let persistenceCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const observer = new MutationObserver(() => {
+  persistenceObserver = new MutationObserver(() => {
+    if (typeof chrome !== 'undefined' && !chrome.runtime?.id) {
+      getContentRuntimeHooks().teardown?.();
+      return;
+    }
     if (shadowRoot && shadowHost && !document.documentElement.contains(shadowHost)) {
       if (persistenceCheckTimer) clearTimeout(persistenceCheckTimer);
       persistenceCheckTimer = setTimeout(() => {
+        if (typeof chrome !== 'undefined' && !chrome.runtime?.id) {
+          getContentRuntimeHooks().teardown?.();
+          return;
+        }
         if (shadowRoot && shadowHost && !document.documentElement.contains(shadowHost)) {
           document.documentElement.appendChild(shadowHost);
           checkAndHideHost();
@@ -31,7 +41,7 @@ function startPersistenceObserver() {
     }
   });
 
-  observer.observe(document.documentElement, {
+  persistenceObserver.observe(document.documentElement, {
     childList: true,
     subtree: false,
   });
@@ -121,6 +131,8 @@ function scheduleOverlayFocusRestore() {
 export function initShadowHostGuards() {
   if (guardsInitialized || typeof window === 'undefined' || typeof document === 'undefined') return;
   guardsInitialized = true;
+  guardsAbortController = new AbortController();
+  const { signal } = guardsAbortController;
 
   // Capture-phase keyboard shield on window prevents host-page window/document shortcuts
   // (which see e.target retargeted to <focus-guard-host> instead of <textarea>) from stealing keys.
@@ -140,7 +152,7 @@ export function initShadowHostGuards() {
           }
         }
       },
-      true
+      { capture: true, signal }
     );
   }
 
@@ -156,7 +168,7 @@ export function initShadowHostGuards() {
         scheduleOverlayFocusRestore();
       }
     },
-    true
+    { capture: true, signal }
   );
 }
 
@@ -184,6 +196,11 @@ function attachShadowBoundaryListeners(host: HTMLElement, root: ShadowRoot) {
     root.addEventListener(
       evt,
       (e) => {
+        if (evt === 'pointerdown' || evt === 'keydown') {
+          if (getContentRuntimeHooks().checkContextAlive && !getContentRuntimeHooks().checkContextAlive!()) {
+            return;
+          }
+        }
         if (isFullOverlayActive()) {
           e.stopPropagation();
         }
@@ -236,11 +253,24 @@ export function getShadowRoot(): ShadowRoot {
   
   shadowHost.style.setProperty('display', 'block', 'important');
   shadowHost.style.setProperty('pointer-events', 'auto', 'important');
+  getContentRuntimeHooks().onUiStateChange?.(true);
   return shadowRoot;
 }
 
 export function hasExistingShadowRoot(): ShadowRoot | null {
   return shadowRoot;
+}
+
+export function hasVisibleUiMounted(): boolean {
+  if (!shadowRoot) return false;
+  if (isFullOverlayActive()) return true;
+  return Boolean(
+    shadowRoot.getElementById('focus-wrapup-banner') ||
+      shadowRoot.getElementById('focus-preblock-toast') ||
+      shadowRoot.getElementById('focus-ai1-unavailable-toast') ||
+      shadowRoot.getElementById('focus-invite-card') ||
+      shadowRoot.getElementById('focus-completion-card')
+  );
 }
 
 export function setHostPointerEvents(mode: 'auto' | 'none') {
@@ -315,4 +345,28 @@ export function resetShadowHost() {
   primaryOverlayInput = null;
   lastFocusedOverlayEl = null;
   overlayKeydownHandlers.clear();
+}
+
+export function destroyShadowHost() {
+  if (persistenceCheckTimer) {
+    clearTimeout(persistenceCheckTimer);
+    persistenceCheckTimer = null;
+  }
+  if (persistenceObserver) {
+    persistenceObserver.disconnect();
+    persistenceObserver = null;
+  }
+  persistenceObserverStarted = false;
+
+  if (guardsAbortController) {
+    guardsAbortController.abort();
+    guardsAbortController = null;
+  }
+  guardsInitialized = false;
+
+  unlockScroll();
+  if (shadowHost) {
+    shadowHost.remove();
+  }
+  resetShadowHost();
 }

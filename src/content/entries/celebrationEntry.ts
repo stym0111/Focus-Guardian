@@ -1,7 +1,10 @@
-import { registerOverlaysBridge } from '../bridge';
+import { isOverlayBundleLoaded, markOverlayBundleLoaded, registerOverlaysBridge } from '../bridge';
 import { showCelebrationOverlay, hideCelebrationOverlay } from '../overlays/celebrationOverlay';
 
-registerOverlaysBridge({
-  showCelebrationOverlay,
-  hideCelebrationOverlay,
-});
+if (!isOverlayBundleLoaded('celebration')) {
+  registerOverlaysBridge({
+    showCelebrationOverlay,
+    hideCelebrationOverlay,
+  });
+  markOverlayBundleLoaded('celebration');
+}
