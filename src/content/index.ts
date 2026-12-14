@@ -737,6 +737,15 @@ if (IS_EXTENSION) {
           }
         }
       );
+    } else if (message.type === 'GUARDIAN_AI1_UNAVAILABLE_NOTICE') {
+      if (!isEligibleWebUrl(window.location.href) || document.visibilityState !== 'visible') return;
+      void ensureOverlayLoaded('manualRules', () => Boolean(getOverlaysBridge().showAI1UnavailableToast)).then(
+        (ok) => {
+          if (ok && document.visibilityState === 'visible') {
+            getOverlaysBridge().showAI1UnavailableToast?.(message.message);
+          }
+        }
+      );
     } else if (message.type === 'GUARDIAN_SHOW_FOCUS_INVITE') {
       if (!isEligibleWebUrl(window.location.href) || document.visibilityState !== 'visible') return;
       if (

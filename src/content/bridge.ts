@@ -46,6 +46,7 @@ export interface OverlaysBridge {
   updateBlockscreenReason?: (reason: string, done?: boolean) => void;
   showWrapUpBanner?: (domain: string, durationMs: number) => void;
   showPreBlockWarningToast?: (domain: string, secondsLeft: number) => void;
+  showAI1UnavailableToast?: (message?: string) => void;
   showChallengeGate?: (domain: string) => void;
   showManualSessionTimer?: (domain: string) => void;
   setupInterruptMode?: (config: InterruptConfig) => void;

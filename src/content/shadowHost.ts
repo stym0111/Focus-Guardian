@@ -256,6 +256,7 @@ export function checkAndHideHost() {
     const hasFloatingElement = Boolean(
       shadowRoot.getElementById('focus-wrapup-banner') ||
       shadowRoot.getElementById('focus-preblock-toast') ||
+      shadowRoot.getElementById('focus-ai1-unavailable-toast') ||
       shadowRoot.getElementById('focus-invite-card') ||
       shadowRoot.getElementById('focus-completion-card')
     );

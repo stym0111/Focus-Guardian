@@ -73,6 +73,7 @@ export const SESSION_STORAGE_KEYS = {
   GUARDIAN_CHAT_LAST_BG_ACTIVITY_AT: 'guardianChatLastBgActivityAt',
   ASK_EVERYTIME_TABS: 'askEveryTimeTabs',
   AI_RUNTIME_HEALTH: 'aiRuntimeHealth',
+  AI1_OUTAGE_NOTIFIED_SESSION: 'ai1OutageNotifiedSession',
 };
 
 export const INITIAL_SITES = [

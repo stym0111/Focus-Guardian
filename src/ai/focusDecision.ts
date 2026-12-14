@@ -14,10 +14,8 @@ import {
   supportsZeroThinkingBudget,
 } from './config';
 import {
-  DEFAULT_SHORT_VIDEO_PATTERNS,
   isDomainMatch,
   isEligibleWebUrl,
-  matchUrlAgainstPattern,
   normalizeGuardianUrl,
 } from '../lib/urlUtils';
 import {
@@ -89,43 +87,9 @@ const SEARCH_ENGINE_DOMAINS = new Set([
   'startpage.com',
 ]);
 
-const BARE_FEED_PATHS = new Set([
-  '/',
-  '/home',
-  '/feed',
-  '/explore',
-  '/trending',
-  '/reels',
-  '/shorts',
-  '/popular',
-  '/all',
-  '/discover',
-  '/for-you',
-  '/following',
-]);
-
-const BARE_DISTRACTION_FEED_DOMAINS = new Set([
-  'youtube.com',
-  'm.youtube.com',
-  'instagram.com',
-  'tiktok.com',
-  'facebook.com',
-  'm.facebook.com',
-  'x.com',
-  'twitter.com',
-  'reddit.com',
-  'old.reddit.com',
-  'netflix.com',
-  'twitch.tv',
-  'threads.net',
-  'snapchat.com',
-  'pinterest.com',
-]);
-
 // Categories in website-categories.json:
-// 0 Social, 1 Video, 2 Short Video, 3 Gaming, 6 Entertainment, 10 Adult, 11 Gambling, 12 Dating
+// 10 Adult, 11 Gambling, 12 Dating
 const HARD_DISTRACTION_CATEGORIES = new Set([10, 11, 12]);
-const FEED_DISTRACTION_CATEGORIES = new Set([0, 1, 2, 3, 6]);
 
 export interface LocalFastPathInput {
   goal: string;
@@ -215,74 +179,6 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
   // 5. Active manual block rule -> instant BLOCK (no need to ask AI)
   if (input.hasManualBlockRule) {
     return { verdict: 2, reason: 'Blocked by your active focus rules.' };
-  }
-
-  return null;
-}
-
-/**
- * Safety-net fallback for unmistakable short-video feeds & bare distraction homepages
- * if AI1 is offline/errored or failed to block a non-goal distraction feed.
- */
-export function evaluateObviousDistractionFallback(
-  input: LocalFastPathInput
-): LocalFastPathResult | null {
-  const domain = (input.domain || '').toLowerCase().replace(/^www\./, '');
-  const goalLower = (input.goal || '').toLowerCase();
-  if (!domain) return null;
-
-  let pathname = '/';
-  try {
-    const parsed = new URL(input.url);
-    pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/';
-  } catch {
-    pathname = '/';
-  }
-
-  const domainBase = domain.split('.')[0] || domain;
-
-  const isShortVideo = DEFAULT_SHORT_VIDEO_PATTERNS.some(
-    (pattern) => matchUrlAgainstPattern(input.url, pattern).matches
-  );
-  if (
-    isShortVideo &&
-    !goalMentionsAny(goalLower, ['short', 'shorts', 'reel', 'reels', 'tiktok', 'video edit', 'social media'])
-  ) {
-    return {
-      verdict: 2,
-      reason: `Short-form videos on ${domain} easily derail your "${(input.goal || 'focus').slice(0, 32)}" session.`,
-    };
-  }
-
-  const isBareFeedPath = BARE_FEED_PATHS.has(pathname.toLowerCase());
-  const isWatchWithoutVideo =
-    domain.includes('youtube.com') && pathname.toLowerCase() === '/watch' && !input.url.includes('v=');
-
-  if (isBareFeedPath || isWatchWithoutVideo) {
-    const isFeedDomain =
-      BARE_DISTRACTION_FEED_DOMAINS.has(domain) ||
-      (input.categoryIndex !== undefined &&
-        FEED_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
-        domain !== 'linkedin.com');
-
-    if (
-      isFeedDomain &&
-      !goalMentionsAny(goalLower, [
-        domain,
-        domainBase,
-        'social media',
-        'entertainment',
-        'streaming',
-        'gaming',
-        'youtube',
-        'reddit',
-      ])
-    ) {
-      return {
-        verdict: 2,
-        reason: `The ${domain} home feed isn't helping you finish "${(input.goal || 'focus').slice(0, 32)}".`,
-      };
-    }
   }
 
   return null;

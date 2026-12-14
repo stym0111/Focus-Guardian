@@ -200,8 +200,8 @@ export const GuardianAI: React.FC = () => {
               <div className="min-w-0">
                 <span>
                   {aiHealthNotice.errorCode === 'AUTH_REQUIRED'
-                    ? 'Tab screening allowed pages safely because Cloud Gemini needs Google sign-in.'
-                    : 'Tab screening temporarily failed open (allowing pages safely).'}
+                    ? 'AI1 tab screening needs Google sign-in. Your focus session continues normally.'
+                    : 'AI1 tab screening is not working right now — your focus session continues normally.'}
                 </span>
                 {aiHealthNotice.errorCode === 'AUTH_REQUIRED' && !user && (
                   <button

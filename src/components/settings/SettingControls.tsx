@@ -244,8 +244,8 @@ export const SettingControlRenderer: React.FC<{
               >
                 {aiHealth.status === 'fail_open'
                   ? aiHealth.errorCode === 'AUTH_REQUIRED'
-                    ? 'Last tab check: failed open (sign in needed)'
-                    : 'Last tab check: failed open (ALLOW fallback)'
+                    ? 'AI1 paused (Google sign-in needed)'
+                    : 'AI1 unavailable (focus session continues)'
                   : `Last tab check: fallback to ${
                       aiHealth.source === 'on_device' ? 'Nano' : 'Cloud'
                     }`}

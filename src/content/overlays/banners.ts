@@ -114,3 +114,52 @@ export function showPreBlockWarningToast(domain: string, secondsLeft: number) {
     }, 400);
   }, 4200);
 }
+
+/**
+ * Shows a subtle, auto-dismissing toast when AI1 fails continuously during a focus session.
+ */
+export function showAI1UnavailableToast(message?: string) {
+  const root = getShadowRoot();
+  if (root.getElementById('focus-ai1-unavailable-toast')) return;
+
+  const toast = document.createElement('div');
+  toast.id = 'focus-ai1-unavailable-toast';
+  toast.className = 'preblock-toast';
+
+  toast.innerHTML = `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+      <line x1="12" y1="9" x2="12" y2="13"></line>
+      <line x1="12" y1="17" x2="12.01" y2="17"></line>
+    </svg>
+    <div style="flex: 1; min-width: 0;">
+      <div style="font-weight: 600; color: #fff;">AI1 Tab Screening Unavailable</div>
+      <div id="ai1-unavailable-msg" style="color: #d4d4d8; font-size: 13px;"></div>
+    </div>
+    <button id="btn-dismiss-ai1-toast" type="button" aria-label="Dismiss" style="background: transparent; border: none; color: #a1a1aa; cursor: pointer; padding: 2px 6px; font-size: 16px; line-height: 1;">&times;</button>
+  `;
+
+  const msgEl = toast.querySelector('#ai1-unavailable-msg');
+  if (msgEl) {
+    msgEl.textContent =
+      message || 'AI1 tab screening is not working right now. Your focus session will continue.';
+  }
+
+  let removed = false;
+  const dismissToast = () => {
+    if (removed) return;
+    removed = true;
+    toast.classList.add('fade-out');
+    setTimeout(() => {
+      toast.remove();
+      checkAndHideHost();
+    }, 400);
+  };
+
+  toast.querySelector('#btn-dismiss-ai1-toast')?.addEventListener('click', dismissToast);
+
+  root.appendChild(toast);
+  checkAndHideHost();
+
+  setTimeout(dismissToast, 5500);
+}

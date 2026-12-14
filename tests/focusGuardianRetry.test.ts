@@ -1,0 +1,373 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as focusDecisionModule from '../src/ai/focusDecision.ts';
+import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '../src/constants.ts';
+import type { AIGenerateResult } from '../src/ai/types.ts';
+
+// Provide minimal IndexedDB stubs so importing modules that transitively load dbService works in Node
+for (const ctor of [
+  'IDBRequest',
+  'IDBTransaction',
+  'IDBDatabase',
+  'IDBObjectStore',
+  'IDBIndex',
+  'IDBCursor',
+]) {
+  if (typeof (globalThis as any)[ctor] === 'undefined') {
+    (globalThis as any)[ctor] = class {};
+  }
+}
+if (typeof (globalThis as any).indexedDB === 'undefined') {
+  const FakeIDBRequest = (globalThis as any).IDBRequest;
+  (globalThis as any).indexedDB = {
+    open: () => {
+      const req = new FakeIDBRequest();
+      req.addEventListener = () => {};
+      req.removeEventListener = () => {};
+      return req;
+    },
+  };
+}
+
+const {
+  AI1_MAX_RETRIES_PER_EVAL,
+  evaluateTabForGuardian,
+  handleTabNavigatedForGuardian,
+  resetGuardianRuntimeStateForTests,
+} = await import('../src/background/focusGuardian.ts');
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+interface MockChromeHandles {
+  sentTabMessages: Array<{ tabId: number; payload: any }>;
+  createdNotifications: Array<{ id: string; options: any }>;
+  createdAlarms: Array<{ name: string; info: any }>;
+  localStore: Record<string, any>;
+  sessionStore: Record<string, any>;
+  cleanup: () => void;
+}
+
+function setupMockChrome(options: {
+  sessionId?: string;
+  goal?: string;
+  tabUrl?: string;
+  tabTitle?: string;
+  scriptingReject?: boolean;
+}): MockChromeHandles {
+  const originalChrome = (globalThis as any).chrome;
+  const now = Date.now();
+  const sessionId = options.sessionId ?? 'gs_test_1';
+  const goal = options.goal ?? 'watch physics lecture on yt';
+  const tabUrl = options.tabUrl ?? 'https://www.youtube.com/';
+  const tabTitle = options.tabTitle ?? 'YouTube';
+
+  const localStore: Record<string, any> = {
+    [STORAGE_KEYS.GUARDIAN_SESSION]: {
+      id: sessionId,
+      goal,
+      startedAt: now - 60_000,
+      endsAt: now + 30 * 60_000,
+      durationMinutes: 30,
+      strictMode: false,
+      isActive: true,
+      breakUntil: null,
+    },
+    [STORAGE_KEYS.GUARDIAN_VERDICTS]: { [sessionId]: {} },
+    [STORAGE_KEYS.SETTINGS]: {
+      aiInferenceMode: 'prefer_in_cloud',
+      notifications: true,
+    },
+  };
+  const sessionStore: Record<string, any> = {};
+  const sentTabMessages: Array<{ tabId: number; payload: any }> = [];
+  const createdNotifications: Array<{ id: string; options: any }> = [];
+  const createdAlarms: Array<{ name: string; info: any }> = [];
+
+  (globalThis as any).chrome = {
+    runtime: { lastError: null },
+    storage: {
+      local: {
+        get: async (keys: string[]) => {
+          const out: Record<string, any> = {};
+          for (const k of keys) out[k] = localStore[k];
+          return out;
+        },
+        set: async (patch: Record<string, any>) => {
+          Object.assign(localStore, patch);
+        },
+      },
+      session: {
+        get: async (keys: string[]) => {
+          const out: Record<string, any> = {};
+          for (const k of keys) out[k] = sessionStore[k];
+          return out;
+        },
+        set: async (patch: Record<string, any>) => {
+          Object.assign(sessionStore, patch);
+        },
+        remove: async (keys: string[]) => {
+          for (const k of keys) delete sessionStore[k];
+        },
+      },
+    },
+    tabs: {
+      get: async (tabId: number) => ({
+        id: tabId,
+        url: tabUrl,
+        title: tabTitle,
+        active: true,
+        discarded: false,
+        windowId: 1,
+      }),
+      query: async () => [
+        {
+          id: 101,
+          url: tabUrl,
+          title: tabTitle,
+          active: true,
+          windowId: 1,
+        },
+      ],
+      sendMessage: (tabId: number, payload: any, cb?: (res?: any) => void) => {
+        if (payload?.type === 'GUARDIAN_REQUEST_CONTEXT' || payload?.type === 'GUARDIAN_REQUEST_DETAILS') {
+          cb?.({
+            url: tabUrl,
+            domain: 'youtube.com',
+            title: tabTitle,
+            headings: 'Home',
+            snippet: 'Watch videos',
+          });
+          return;
+        }
+        sentTabMessages.push({ tabId, payload });
+        cb?.();
+      },
+    },
+    windows: {
+      get: async () => ({ id: 1, focused: true, state: 'normal' }),
+    },
+    scripting: {
+      executeScript: async () => {
+        if (options.scriptingReject) {
+          throw new Error('Cannot inject');
+        }
+        return [];
+      },
+    },
+    alarms: {
+      create: (name: string, info: any) => {
+        createdAlarms.push({ name, info });
+      },
+      clear: async () => true,
+      getAll: async () => [],
+    },
+    notifications: {
+      create: (id: string, notifOptions: any) => {
+        createdNotifications.push({ id, options: notifOptions });
+      },
+    },
+  };
+
+  return {
+    sentTabMessages,
+    createdNotifications,
+    createdAlarms,
+    localStore,
+    sessionStore,
+    cleanup: () => {
+      resetGuardianRuntimeStateForTests();
+      (globalThis as any).chrome = originalChrome;
+    },
+  };
+}
+
+test('focusDecision does not export evaluateObviousDistractionFallback and AI1 WAIT/ALLOW on YouTube home feed is respected', async () => {
+  assert.equal('evaluateObviousDistractionFallback' in focusDecisionModule, false);
+
+  const mock = setupMockChrome({
+    goal: 'watch physics lecture on yt',
+    tabUrl: 'https://www.youtube.com/',
+    tabTitle: 'YouTube',
+  });
+
+  try {
+    await evaluateTabForGuardian(
+      101,
+      { url: 'https://www.youtube.com/', domain: 'youtube.com', title: 'YouTube' },
+      true,
+      {
+        generateFn: async (): Promise<AIGenerateResult> => ({
+          text: '1',
+          source: 'in_cloud',
+          role: 'focus-decision',
+          model: 'gemini-3.5-flash-lite',
+          backend: 'google_ai',
+          latencyMs: 12,
+          fallbackUsed: false,
+        }),
+      }
+    );
+
+    const blockMsgs = mock.sentTabMessages.filter((m) => m.payload?.type === 'GUARDIAN_SHOW_BLOCK');
+    const clearMsgs = mock.sentTabMessages.filter((m) => m.payload?.type === 'GUARDIAN_CLEAR_BLOCK');
+    assert.equal(blockMsgs.length, 0);
+    assert.ok(clearMsgs.length >= 1);
+    assert.equal(
+      mock.createdAlarms.some((a) => a.name === 'guardian-recheck::101'),
+      true
+    );
+  } finally {
+    mock.cleanup();
+  }
+});
+
+test('retries AI1 after a short delay when AI1 fails transiently and recovers without outage notice', async () => {
+  const mock = setupMockChrome({
+    goal: 'watch physics lecture on yt',
+    tabUrl: 'https://www.youtube.com/watch?v=abc123',
+    tabTitle: 'Gaming Stream',
+  });
+
+  let callCount = 0;
+
+  try {
+    await evaluateTabForGuardian(
+      101,
+      {
+        url: 'https://www.youtube.com/watch?v=abc123',
+        domain: 'youtube.com',
+        title: 'Gaming Stream',
+      },
+      true,
+      {
+        retryDelayMs: 25,
+        generateFn: async (): Promise<AIGenerateResult> => {
+          callCount += 1;
+          if (callCount === 1) {
+            throw new Error('Transient network error');
+          }
+          return {
+            text: '2|Gaming stream is unrelated to physics lecture',
+            source: 'in_cloud',
+            role: 'focus-decision',
+            model: 'gemini-3.5-flash-lite',
+            backend: 'google_ai',
+            latencyMs: 10,
+            fallbackUsed: false,
+          };
+        },
+      }
+    );
+
+    // Initially failed open so session continues without blocking
+    assert.equal(callCount, 1);
+    assert.equal(mock.sentTabMessages.some((m) => m.payload?.type === 'GUARDIAN_SHOW_BLOCK'), false);
+    assert.equal(mock.sentTabMessages.some((m) => m.payload?.type === 'GUARDIAN_CLEAR_BLOCK'), true);
+
+    await sleep(60);
+
+    // Retry fired and applied AI1 verdict
+    assert.equal(callCount, 2);
+    const blockMsg = mock.sentTabMessages.find((m) => m.payload?.type === 'GUARDIAN_SHOW_BLOCK');
+    assert.ok(blockMsg);
+    assert.equal(blockMsg.payload.reason, 'Gaming stream is unrelated to physics lecture');
+    assert.equal(
+      mock.sentTabMessages.some((m) => m.payload?.type === 'GUARDIAN_AI1_UNAVAILABLE_NOTICE'),
+      false
+    );
+    assert.equal(mock.createdNotifications.length, 0);
+  } finally {
+    mock.cleanup();
+  }
+});
+
+test('informs user once without annoying when AI1 fails continuously and keeps focus session active', async () => {
+  const mock = setupMockChrome({
+    sessionId: 'gs_outage_1',
+    goal: 'watch physics lecture on yt',
+    tabUrl: 'https://www.youtube.com/',
+    tabTitle: 'YouTube',
+  });
+
+  let callCount = 0;
+
+  try {
+    const alwaysFailFn = async (): Promise<AIGenerateResult> => {
+      callCount += 1;
+      throw new Error('Cloud AI unreachable');
+    };
+
+    await evaluateTabForGuardian(
+      101,
+      { url: 'https://www.youtube.com/', domain: 'youtube.com', title: 'YouTube' },
+      true,
+      { retryDelayMs: 15, generateFn: alwaysFailFn }
+    );
+
+    await sleep(90);
+
+    // 1 initial attempt + 2 retries = 3 total attempts
+    assert.equal(callCount, 1 + AI1_MAX_RETRIES_PER_EVAL);
+
+    const outageToasts = mock.sentTabMessages.filter(
+      (m) => m.payload?.type === 'GUARDIAN_AI1_UNAVAILABLE_NOTICE'
+    );
+    assert.equal(outageToasts.length, 1);
+    assert.match(outageToasts[0].payload.message, /focus session will continue/i);
+    assert.equal(mock.localStore[STORAGE_KEYS.GUARDIAN_SESSION].isActive, true);
+    assert.equal(mock.sessionStore[SESSION_STORAGE_KEYS.AI_RUNTIME_HEALTH]?.status, 'fail_open');
+
+    // Subsequent failure on another tab in the same session should NOT re-notify the user
+    await evaluateTabForGuardian(
+      102,
+      { url: 'https://www.youtube.com/', domain: 'youtube.com', title: 'YouTube' },
+      true,
+      { retryDelayMs: 15, generateFn: alwaysFailFn }
+    );
+    await sleep(40);
+
+    const outageToastsAfterSecondTab = mock.sentTabMessages.filter(
+      (m) => m.payload?.type === 'GUARDIAN_AI1_UNAVAILABLE_NOTICE'
+    );
+    assert.equal(outageToastsAfterSecondTab.length, 1);
+    assert.equal(mock.createdNotifications.length, 0);
+  } finally {
+    mock.cleanup();
+  }
+});
+
+test('cancels pending AI1 retry if tab navigates away before retry fires', async () => {
+  const mock = setupMockChrome({
+    goal: 'watch physics lecture on yt',
+    tabUrl: 'https://www.youtube.com/',
+    tabTitle: 'YouTube',
+  });
+
+  let callCount = 0;
+
+  try {
+    await evaluateTabForGuardian(
+      101,
+      { url: 'https://www.youtube.com/', domain: 'youtube.com', title: 'YouTube' },
+      true,
+      {
+        retryDelayMs: 30,
+        generateFn: async (): Promise<AIGenerateResult> => {
+          callCount += 1;
+          throw new Error('Temporary failure');
+        },
+      }
+    );
+
+    assert.equal(callCount, 1);
+    handleTabNavigatedForGuardian(101, 'https://arxiv.org/');
+    await sleep(60);
+
+    // Cancelled retry should never have run
+    assert.equal(callCount, 1);
+  } finally {
+    mock.cleanup();
+  }
+});
