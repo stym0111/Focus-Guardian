@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import {
   evaluateLocalFastPath,
   parseDecisionVerdict,
+  parseStreamingVerdictPrefix,
 } from '../src/ai/focusDecision.ts';
-import { buildClassifierUserPrompt } from '../src/ai/prompts.ts';
+import {
+  CLASSIFIER_STAGE1_SYSTEM_PROMPT,
+  CLASSIFIER_SYSTEM_PROMPT,
+  buildClassifierUserPrompt,
+} from '../src/ai/prompts.ts';
 import { STORAGE_KEYS } from '../src/constants.ts';
 import type { AIGenerateResult } from '../src/ai/types.ts';
 
@@ -236,6 +241,47 @@ test('parseDecisionVerdict keeps leading BLOCK verdict when reason mentions MORE
   assert.equal(labeledBlock.verdict, 2);
   assert.equal(labeledBlock.valid, true);
   assert.equal(labeledBlock.reason, 'Gaming stream off-topic');
+
+  const echoedPlaceholder = parseDecisionVerdict(
+    "2|<6-12 word witty quip> You're aiming for deep research, not a quick placement!",
+    false
+  );
+  assert.equal(echoedPlaceholder.verdict, 2);
+  assert.equal(
+    echoedPlaceholder.reason,
+    "You're aiming for deep research, not a quick placement!"
+  );
+
+  const wrappedInAngles = parseDecisionVerdict(
+    "2|<Oops! Looks like someone's diverting from deep dives.>",
+    false
+  );
+  assert.equal(wrappedInAngles.verdict, 2);
+  assert.equal(wrappedInAngles.reason, "Oops! Looks like someone's diverting from deep dives.");
+
+  assert.equal(parseStreamingVerdictPrefix('2|<6-12 word witty')?.partialReason, '');
+  assert.equal(
+    parseStreamingVerdictPrefix("2|<6-12 word witty quip> You're aiming")?.partialReason,
+    "You're aiming"
+  );
+  assert.equal(
+    parseStreamingVerdictPrefix("2|<Oops! Looks like someone's>")?.partialReason,
+    "Oops! Looks like someone's"
+  );
+  assert.equal(
+    parseDecisionVerdict('2|React > TikTok when shipping your app', false).reason,
+    'React > TikTok when shipping your app'
+  );
+});
+
+test('classifier prompts avoid angle-bracket placeholder syntax', () => {
+  assert.equal(/[<>]/.test(CLASSIFIER_SYSTEM_PROMPT), false);
+  assert.equal(/[<>]/.test(CLASSIFIER_STAGE1_SYSTEM_PROMPT), false);
+  const samplePrompt = buildClassifierUserPrompt(
+    { goal: 'deep research', domain: 'youtube.com', url: 'https://youtube.com', title: 'Vlog' },
+    false
+  );
+  assert.equal(/[<>]/.test(samplePrompt), false);
 });
 
 test('buildClassifierUserPrompt forbids repeating 1 during Wait & Watch recheck', () => {

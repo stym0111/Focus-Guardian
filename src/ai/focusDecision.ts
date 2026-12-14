@@ -249,10 +249,28 @@ export function computeContentFingerprint(title?: string, snippet?: string): str
   return fnv1aHash(`${normTitle}|${normSnippet}`);
 }
 
+const PLACEHOLDER_TAG_RE =
+  /^<(?:[56]\s*[-–]\s*12\b[^>\n]*|(?:short|brief|playful|witty|human)\s+[^>\n]*|reason|quip|note|message)>\s*/i;
+const STREAMING_PLACEHOLDER_PREFIX_RE =
+  /^<(?:[56](?:\s*[-–](?:\s*(?:12?(?:\s+[^>\n]*)?)?)?)?|(?:s(?:h(?:o(?:r(?:t)?)?)?)?|b(?:r(?:i(?:e(?:f)?)?)?)?|p(?:l(?:a(?:y(?:f(?:u(?:l)?)?)?)?)?)?|w(?:i(?:t(?:t(?:y)?)?)?)?|h(?:u(?:m(?:a(?:n)?)?)?)?|r(?:e(?:a(?:s(?:o(?:n)?)?)?)?)?|q(?:u(?:i(?:p)?)?)?|n(?:o(?:t(?:e)?)?)?|m(?:e(?:s(?:s(?:a(?:g(?:e)?)?)?)?)?)?)(?:\s+[^>\n]*)?)?$/i;
+
+function stripReasonArtifacts(raw: string, isStreaming: boolean): string {
+  let text = raw.replace(/^[\s|:\-–—*`"']+/, '');
+  text = text.replace(PLACEHOLDER_TAG_RE, '');
+
+  if (isStreaming && STREAMING_PLACEHOLDER_PREFIX_RE.test(text)) {
+    return '';
+  }
+
+  if (text.startsWith('<')) {
+    text = text.slice(1).replace(/>\s*$/, '');
+  }
+  return text;
+}
+
 function cleanExtractedReason(rawReason?: string): string | undefined {
   if (!rawReason) return undefined;
-  const cleaned = rawReason
-    .replace(/^[\s|:\-–—*`"']+/, '')
+  const cleaned = stripReasonArtifacts(rawReason, false)
     .replace(/[\s*`"']+$/, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -285,9 +303,7 @@ export function parseStreamingVerdictPrefix(rawText: string): {
 
   if (!match) return null;
   const verdict = 2 as const;
-  const rawRest = (match[2] || '')
-    .replace(/^[\s|:\-–—*`"']+/, '')
-    .replace(/[`*]+$/g, '');
+  const rawRest = stripReasonArtifacts(match[2] || '', true).replace(/[`*]+$/g, '');
   const partialReason = /^BLOCK$/i.test(rawRest.trim()) ? '' : rawRest.slice(0, 160);
   return { verdict, partialReason };
 }

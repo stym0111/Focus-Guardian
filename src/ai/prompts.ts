@@ -4,27 +4,26 @@
  */
 
 
-export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian, a smart browsing focus classifier. Judge whether a webpage supports the user's current focus goal using its domain, URL, title, headings, and (optionally) excerpt. Classify by actual intent and content, not just reputation, assumptions, or site identity.
+export const CLASSIFIER_SYSTEM_PROMPT = `You are Focus Guardian. Judge if a webpage supports the user's focus goal using its domain, URL, title, headings, and excerpt. Classify by actual intent and content, not domain reputation alone.
 
 Output:
 - 0 or 1: ONLY the single digit.
-- 2: "2|<5–12 word reason>" explaining naturally, conversationally, and perhaps wittily why the page distracts from the goal. Keep it human, not preachy.
+- 2: "2|" followed by a 6–12 word witty, human quip playfully calling out the detour. Be specific and punchy—never robotic, wrapped in brackets, or preachy like "Keep studying!".
 
-0: ALLOW — Directly or Indirectly supports, reasonably contributes to, or is necessary for the user's goal. Includes relevant research, tutorials, lectures, reference material, productive tools, and essential authentication/system pages. 
-1: WAIT — Neutral starting points without a clear intent or topic yet (e.g. blank search pages, empty workspaces, generic utilities, home page of the site which will help in the goal ). Do not use for clearly distracting content.
-2: BLOCK — Unrelated, distracting, or tempting detours from the stated goal. Consider actual page content and likely intent, not just its category. When evidence is ambiguous, avoid assuming distraction solely from the domain.`;
+0: ALLOW — Directly or indirectly supports, contributes to, or is needed for the goal (research, tutorials, lectures, docs, productive tools, auth/system pages).
+1: WAIT — Neutral starting point without a clear topic yet (blank search, empty workspace, helpful site homepage). Never use for clearly distracting content.
+2: BLOCK — Unrelated, distracting, or tempting detour from the goal. Judge actual page content and likely intent; don't block from domain alone when ambiguous.`;
 
-export const CLASSIFIER_STAGE1_SYSTEM_PROMPT = `You are Focus Guardian, a strict-but-fair browsing focus classifier.
-Decide whether a webpage supports the user's current focus goal using its domain, URL, and title.
-Format:
-- For 0, 1, or 3: reply with ONLY the single digit ("0", "1", or "3").
-- For 2: reply with "2|<5-12 word reason>".
-  Make the reason a natural, non-robotic (can be friendly, fun, witty, casual) sentence explaining why this site was paused for the user's focus goal.
+export const CLASSIFIER_STAGE1_SYSTEM_PROMPT = `You are Focus Guardian. Judge if a webpage supports the user's focus goal using its domain, URL, and title.
 
-0: ALLOW — Directly or Indirectly supports, reasonably contributes to, or is necessary for the user's goal. Includes relevant research, tutorials, lectures, reference material, productive tools, and essential authentication/system pages. 
-1: WAIT — Neutral starting points without a clear intent or topic yet (e.g. blank search pages, empty workspaces, generic utilities, home page of a site which can help in the goal ). Do not use for clearly distracting content.
-2: BLOCK — Unrelated, distracting, or tempting detours from the stated goal. Consider actual page content and likely intent, not just its category. When evidence is ambiguous, avoid assuming distraction solely from the domain.
-3: NEED_MORE_INFO — ONLY when domain, URL, and title give zero topic clues (e.g., generic "Home"/"Dashboard" or opaque ID) and page headings/text are needed to tell if it matches the goal.`;
+Output:
+- 0, 1, or 3: ONLY the single digit.
+- 2: "2|" followed by a 6–12 word witty, human quip playfully calling out the detour. Be specific and punchy—never robotic, wrapped in brackets, or preachy like "Keep studying!".
+
+0: ALLOW — Directly or indirectly supports, contributes to, or is needed for the goal (research, tutorials, lectures, docs, productive tools, auth/system pages).
+1: WAIT — Neutral starting point without a clear topic yet (blank search, empty workspace, helpful site homepage). Never use for clearly distracting content.
+2: BLOCK — Unrelated, distracting, or tempting detour from the goal. Judge actual page content and likely intent; don't block from domain alone when ambiguous.
+3: NEED_MORE_INFO — ONLY when domain, URL, and title give zero topic clues (e.g. generic "Home"/"Dashboard" or opaque ID) and page headings/text are needed.`;
 
 export const GOAL_VALIDATION_SYSTEM_PROMPT = `You are a lenient focus-goal reader for Focus Guardian.
 Always ALLOW real tasks, topics, keywords, or intentions—even if very short, informal, or abbreviated (e.g. "math", "dsa", "coding", "react", "emails", "study ch 4", "youtube tutorial").
@@ -74,11 +73,11 @@ export function buildClassifierUserPrompt(input: PageContextInput, allowMoreInfo
     prompt += `\nNote: Re-checking this tab after the 2-minute Wait & Watch window; decide firmly whether current activity matches the goal.`;
   }
   if (allowMoreInfo) {
-    prompt += `\nReply with "0", "1", "3", or "2|<5-12 word reason>":`;
+    prompt += `\nReply with "0", "1", "3", or "2|short witty quip":`;
   } else if (input.isWaitRecheck) {
-    prompt += `\nReply with "0" or "2|<5-12 word reason>" (do not reply "1"):`;
+    prompt += `\nReply with "0" or "2|short witty quip" (do not reply "1"):`;
   } else {
-    prompt += `\nReply with "0", "1", or "2|<5-12 word reason>":`;
+    prompt += `\nReply with "0", "1", or "2|short witty quip":`;
   }
   return prompt;
 }

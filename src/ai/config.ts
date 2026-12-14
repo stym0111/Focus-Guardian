@@ -365,8 +365,8 @@ const roleRegistry = new Map<AIRoleName, AIRoleConfig>([
       },
       defaultTimeoutMs: 8_000,
       defaultOnDeviceTimeoutMs: 3_200,
-      onDeviceTemperature: 0.1,
-      onDeviceTopK: 3,
+      onDeviceTemperature: 0.55,
+      onDeviceTopK: 16,
     },
   ],
   [
