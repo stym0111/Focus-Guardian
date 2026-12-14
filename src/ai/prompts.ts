@@ -73,9 +73,13 @@ export function buildClassifierUserPrompt(input: PageContextInput, allowMoreInfo
   if (input.isWaitRecheck) {
     prompt += `\nNote: Re-checking this tab after the 2-minute Wait & Watch window; decide firmly whether current activity matches the goal.`;
   }
-  prompt += allowMoreInfo
-    ? `\nReply with "0", "1", "3", or "2|<5-12 word reason>":`
-    : `\nReply with "0", "1", or "2|<5-12 word reason>":`;
+  if (allowMoreInfo) {
+    prompt += `\nReply with "0", "1", "3", or "2|<5-12 word reason>":`;
+  } else if (input.isWaitRecheck) {
+    prompt += `\nReply with "0" or "2|<5-12 word reason>" (do not reply "1"):`;
+  } else {
+    prompt += `\nReply with "0", "1", or "2|<5-12 word reason>":`;
+  }
   return prompt;
 }
 

@@ -87,6 +87,8 @@ const SEARCH_ENGINE_DOMAINS = new Set([
   'startpage.com',
 ]);
 
+const GOOGLE_SEARCH_DOMAIN_RE = /^google\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/;
+
 // Categories in website-categories.json:
 // 10 Adult, 11 Gambling, 12 Dating
 const HARD_DISTRACTION_CATEGORIES = new Set([10, 11, 12]);
@@ -106,8 +108,25 @@ export interface LocalFastPathResult {
   reason: string;
 }
 
-function goalMentionsAny(goalLower: string, keywords: string[]): boolean {
-  return keywords.some((kw) => kw && goalLower.includes(kw));
+function getRegistrableDomainLabel(domain: string): string {
+  const parts = domain.split('.').filter(Boolean);
+  if (parts.length <= 1) return parts[0] || '';
+  const last = parts[parts.length - 1];
+  const secondLast = parts[parts.length - 2];
+  const isTwoPartTld =
+    parts.length >= 3 &&
+    last.length === 2 &&
+    /^(?:co|com|org|net|edu|gov|ac)$/.test(secondLast);
+  return isTwoPartTld ? parts[parts.length - 3] : secondLast;
+}
+
+function goalMentionsDomain(goalLower: string, domain: string): boolean {
+  if (!goalLower || !domain) return false;
+  if (goalLower.includes(domain)) return true;
+  const label = getRegistrableDomainLabel(domain);
+  if (label.length < 3) return false;
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\b${escaped}\\b`, 'i').test(goalLower);
 }
 
 /**
@@ -148,7 +167,7 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
 
   // 2. Blank search engine homepages (no search query yet) -> instant ALLOW
   const isSearchDomain =
-    SEARCH_ENGINE_DOMAINS.has(domain) || domain.startsWith('google.');
+    SEARCH_ENGINE_DOMAINS.has(domain) || GOOGLE_SEARCH_DOMAIN_RE.test(domain);
   if (isSearchDomain && (pathname === '/' || pathname === '/webhp') && !hasSearchQuery) {
     return { verdict: 0, reason: 'Blank search page — waiting for your search query.' };
   }
@@ -162,13 +181,11 @@ export function evaluateLocalFastPath(input: LocalFastPathInput): LocalFastPathR
     return { verdict: 0, reason: 'Domain is on your active Deep Work allowlist.' };
   }
 
-  const domainBase = domain.split('.')[0] || domain;
-
   // 4. Hard non-work categories (Adult / Gambling / Dating) -> instant BLOCK
   if (
     input.categoryIndex !== undefined &&
     HARD_DISTRACTION_CATEGORIES.has(input.categoryIndex) &&
-    !goalMentionsAny(goalLower, [domain, domainBase])
+    !goalMentionsDomain(goalLower, domain)
   ) {
     return {
       verdict: 2,
@@ -296,9 +313,10 @@ export function parseDecisionVerdict(
   }
 
   if (allowMoreInfo) {
+    const hasLeadingDigitVerdict = /^[`"'*(\s]*[0-2](?:\b|[^0-9])/.test(cleaned);
     if (
       /^[`"'*(\s]*3(?:\b|[^0-9])/.test(cleaned) ||
-      /\b(?:NEED_MORE_INFO|MORE_INFO)\b/i.test(cleaned) ||
+      (!hasLeadingDigitVerdict && /\b(?:NEED_MORE_INFO|MORE_INFO)\b/i.test(cleaned)) ||
       /(?:verdict|decision|code)\s*[:=-]\s*3\b/i.test(cleaned)
     ) {
       return { verdict: 0, needsMoreInfo: true, valid: true };
@@ -334,10 +352,18 @@ export function parseDecisionVerdict(
     };
   }
 
-  // Labeled digit anywhere (e.g. "Decision: 2", "Verdict: 2 (BLOCK)")
-  const labelMatch = cleaned.match(/(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([0-2])\b/i);
+  // Labeled digit anywhere (e.g. "Decision: 2", "Decision: 2|Reason", "Verdict: 2 - Reason")
+  const labelMatch = cleaned.match(
+    /(?:verdict|decision|code)\s*[:=-]?\s*[`"'*(\s]*([0-2])\b([\s\S]*)$/i
+  );
   if (labelMatch) {
-    return { verdict: Number(labelMatch[1]) as GuardianVerdictCode, needsMoreInfo: false, valid: true };
+    const verdict = Number(labelMatch[1]) as GuardianVerdictCode;
+    return {
+      verdict,
+      needsMoreInfo: false,
+      valid: true,
+      reason: verdict === 2 ? cleanExtractedReason(labelMatch[2]) : undefined,
+    };
   }
 
   // Keyword fallback if model answered with word instead of digit

@@ -75,6 +75,7 @@ const tabEvalState = new Map<number, TabEvalState>();
 const tabRetryState = new Map<number, TabRetryState>();
 const activeTabEvals = new Map<number, ActiveTabEval>();
 const tabConfirmedBlockUrlKey = new Map<number, string>();
+const pendingWaitRecheckTabs = new Map<number, { sessionId: string; urlKey: string }>();
 let consecutiveAI1Failures = 0;
 let notifiedAI1FailureSessionId: string | null = null;
 let startSessionPromise: Promise<GuardianGoalSession> | null = null;
@@ -183,6 +184,7 @@ export function resetGuardianRuntimeStateForTests() {
   }
   activeTabEvals.clear();
   tabConfirmedBlockUrlKey.clear();
+  pendingWaitRecheckTabs.clear();
   consecutiveAI1Failures = 0;
   notifiedAI1FailureSessionId = null;
   lastRecordedHealthKey = '';
@@ -593,13 +595,37 @@ export async function recheckTabForGuardian(
   if (typeof chrome === 'undefined' || !chrome.tabs?.get) return;
   try {
     const tab = await chrome.tabs.get(tabId);
-    if (!tab?.url || tab.discarded || !isEligibleWebUrl(tab.url)) return;
-    if (options?.requireActive && !tab.active) return;
+    if (!tab?.url || tab.discarded || !isEligibleWebUrl(tab.url)) {
+      pendingWaitRecheckTabs.delete(tabId);
+      return;
+    }
+    const domain = getDomainFromUrl(tab.url) || '';
+    const urlKey = normalizeGuardianUrl(tab.url, domain);
 
+    if (options?.requireActive) {
+      const isFocusedActive = Boolean(tab.active) && (await isWindowFocusedSafe(tab.windowId));
+      if (!isFocusedActive) {
+        if (options?.isWaitRecheck && urlKey) {
+          const state = await getGuardianStorageState();
+          const { activeSession, isOnBreak } = resolveEffectiveSession(
+            state.session,
+            state.focusSession,
+            state.settings,
+            Date.now()
+          );
+          if (activeSession && !isOnBreak) {
+            pendingWaitRecheckTabs.set(tabId, { sessionId: activeSession.id, urlKey });
+          }
+        }
+        return;
+      }
+    }
+
+    pendingWaitRecheckTabs.delete(tabId);
     const ctx = await requestTabContextSafe(tabId, true);
     const payload: TabContextPayload = ctx || {
       url: tab.url,
-      domain: getDomainFromUrl(tab.url) || '',
+      domain,
       title: tab.title || '',
     };
     await evaluateTabForGuardian(tabId, payload, true, {
@@ -654,6 +680,7 @@ export async function openGuardianSidePanel(tabId?: number, windowId?: number) {
 }
 
 export async function clearTabRecheckAlarm(tabId: number) {
+  pendingWaitRecheckTabs.delete(tabId);
   if (typeof chrome === 'undefined' || !chrome.alarms?.clear) return;
   try {
     await chrome.alarms.clear(`${GUARDIAN_RECHECK_PREFIX}${tabId}`);
@@ -663,6 +690,7 @@ export async function clearTabRecheckAlarm(tabId: number) {
 }
 
 export async function clearAllGuardianRecheckAlarms() {
+  pendingWaitRecheckTabs.clear();
   if (typeof chrome === 'undefined' || !chrome.alarms?.getAll) return;
   try {
     const alarms = await chrome.alarms.getAll();
@@ -1130,6 +1158,14 @@ export async function evaluateTabForGuardian(
   sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_GOAL_PROMPT' });
   sendTabMessageSafe(tabId, { type: 'GUARDIAN_HIDE_COMPLETION_CARD' });
 
+  const pendingWait = pendingWaitRecheckTabs.get(tabId);
+  const matchesPendingWait = Boolean(
+    pendingWait && pendingWait.sessionId === activeSession.id && pendingWait.urlKey === urlKey
+  );
+  pendingWaitRecheckTabs.delete(tabId);
+  const effectiveIsWaitRecheck = Boolean(options?.isWaitRecheck || matchesPendingWait);
+  const effectiveForceRecheck = Boolean(forceRecheck || matchesPendingWait);
+
   // Check session-scoped cache (keyed by session + urlKey + dual title/content fingerprints)
   const cached = lookupCachedDecision(
     verdicts,
@@ -1138,7 +1174,7 @@ export async function evaluateTabForGuardian(
     domain,
     { contentFingerprint, titleFingerprint },
     now,
-    forceRecheck
+    effectiveForceRecheck
   );
 
   if (cached) {
@@ -1294,15 +1330,41 @@ export async function evaluateTabForGuardian(
   let shouldRunFollowUp = false;
 
   try {
+    if (matchesPendingWait && !finalSnippet) {
+      const fullCtx = await requestTabContextSafe(tabId, true);
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (fullCtx) {
+        finalTitle = (fullCtx.title || finalTitle).replace(/\s+/g, ' ').trim();
+        finalHeadings = (fullCtx.headings || finalHeadings).replace(/\s+/g, ' ').trim();
+        finalSnippet = (fullCtx.snippet || finalSnippet).replace(/\s+/g, ' ').trim();
+        titleFingerprint = computeTitleFingerprint(finalTitle);
+        contentFingerprint = computeContentFingerprint(
+          finalTitle,
+          [finalHeadings, finalSnippet].filter(Boolean).join(' ')
+        );
+      }
+    }
+
     const inferenceMode = normalizeInferencePreference(settings?.aiInferenceMode);
     const cloudModel = normalizeCloudModel(settings?.aiCloudModel);
-    const hasDetailedContext = Boolean(finalHeadings || finalSnippet);
-    const normTitleLower = finalTitle.toLowerCase();
-    const isGenericOrEmptyTitle =
-      !finalTitle ||
-      /^(home|dashboard|index|untitled|loading\.{0,3}|new tab|app|feed|welcome)$/i.test(normTitleLower) ||
-      finalTitle.split(/\s+/).filter(Boolean).length < 2;
-    const needsStage2SafetyNet = !hasDetailedContext && isGenericOrEmptyTitle;
+    const isGenericLabel = (value: string): boolean => {
+      const lower = value.trim().toLowerCase();
+      if (!lower) return true;
+      if (
+        /^(home|dashboard|index|untitled|loading\.{0,3}|new tab|app|feed|welcome|sign in|log in|login|profile|settings|explore|search)$/i.test(
+          lower
+        )
+      ) {
+        return true;
+      }
+      return lower.split(/\s+/).filter(Boolean).length < 2;
+    };
+    const hasMeaningfulQuickContext =
+      Boolean(finalSnippet) || (Boolean(finalHeadings) && !isGenericLabel(finalHeadings));
+    const isGenericOrEmptyTitle = isGenericLabel(finalTitle);
+    const needsStage2SafetyNet = !hasMeaningfulQuickContext && isGenericOrEmptyTitle;
 
     let activeStreamId = '';
     let streamedVerdictShown: 2 | null = null;
@@ -1390,7 +1452,7 @@ export async function evaluateTabForGuardian(
         headings: finalHeadings,
         snippet: finalSnippet,
         strictMode: Boolean(activeSession.strictMode),
-        isWaitRecheck: Boolean(options?.isWaitRecheck),
+        isWaitRecheck: effectiveIsWaitRecheck,
       },
       {
         inferenceMode,
@@ -1437,7 +1499,7 @@ export async function evaluateTabForGuardian(
     }
 
     // Stage 2: If URL + title was insufficient, request headings + truncated textContent and re-evaluate
-    if (decision.needsMoreInfo && !hasDetailedContext) {
+    if (decision.needsMoreInfo && !hasMeaningfulQuickContext) {
       const details = await requestTabDetailsSafe(tabId);
       raceResult = await passesRaceChecks();
       if (!raceResult.activeSession || !raceResult.latestState) {
@@ -1465,7 +1527,7 @@ export async function evaluateTabForGuardian(
             headings: finalHeadings,
             snippet: finalSnippet,
             strictMode: Boolean(activeSession.strictMode),
-            isWaitRecheck: Boolean(options?.isWaitRecheck),
+            isWaitRecheck: effectiveIsWaitRecheck,
           },
           {
             inferenceMode,
@@ -1577,10 +1639,11 @@ export async function evaluateTabForGuardian(
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
     } else if (verdict === 1) {
       // Wait & Watch: allow provisionally and schedule a single deduplicated re-check alarm (2 min)
+      // unless this evaluation is already the Wait & Watch follow-up (avoid infinite 2-min loops).
       tabConfirmedBlockUrlKey.delete(tabId);
       sendTabMessageSafe(tabId, { type: 'GUARDIAN_CLEAR_BLOCK' });
       await clearTabRecheckAlarm(tabId);
-      if (typeof chrome !== 'undefined' && chrome.alarms?.create) {
+      if (!effectiveIsWaitRecheck && typeof chrome !== 'undefined' && chrome.alarms?.create) {
         chrome.alarms.create(`${GUARDIAN_RECHECK_PREFIX}${tabId}`, {
           delayInMinutes: WAIT_AND_WATCH_MINUTES,
         });
@@ -2657,6 +2720,7 @@ export async function updateGuardianGoalInBackground(
 
   // Clear cached verdicts for this session because the focus goal changed
   const nextVerdicts = { ...state.verdicts, [activeSession.id]: {} };
+  await clearAllGuardianRecheckAlarms();
   resetAI1FailureTracking(false);
 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {

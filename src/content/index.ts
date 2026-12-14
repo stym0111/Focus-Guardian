@@ -577,8 +577,8 @@ function scheduleGuardianEvaluation(delayMs: number = 250, forceRecheck: boolean
   if (guardianEvalTimer) clearTimeout(guardianEvalTimer);
   guardianEvalTimer = setTimeout(() => {
     if (!checkExtensionContextAlive()) return;
-    pendingSpaNav = false;
     const ctx = extractQuickPageContext();
+    pendingSpaNav = false;
     if (!isEligibleWebUrl(ctx.url)) return;
     try {
       chrome.runtime.sendMessage(
