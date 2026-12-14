@@ -8,6 +8,7 @@ import {
 } from '../bridge';
 import { QUOTES, AllowedUrlItem, OverlayType } from '../types';
 import { verifyPassword } from '../../lib/password';
+import { bindOverlayImageFallbacks } from './brandLogo';
 
 export interface AIBlockOptions {
   goal?: string;
@@ -192,7 +193,7 @@ export function showBlockscreenOverlay(
 
   overlay.innerHTML = `
     <div class="content-container">
-      <img src="${faviconUrl}" class="domain-logo" alt="${domain} icon" onerror="this.style.display='none'">
+      <img src="${faviconUrl}" class="domain-logo" alt="${domain} icon">
       <h1 class="title">${domain}</h1>
       <p id="fg-block-reason" class="subtitle" style="margin-bottom: 24px; min-height: 1.6em;"></p>
       
@@ -214,6 +215,7 @@ export function showBlockscreenOverlay(
     </div>
   `;
 
+  bindOverlayImageFallbacks(overlay);
   root.appendChild(overlay);
 
   const reasonEl = overlay.querySelector('#fg-block-reason') as HTMLElement | null;

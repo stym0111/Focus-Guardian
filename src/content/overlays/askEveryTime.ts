@@ -7,7 +7,7 @@ import {
   setPrimaryOverlayInput,
 } from '../bridge';
 import { formatDurationSeconds, parseDurationToSeconds } from '../../lib/distractingSites';
-import { renderBrandLogo } from './brandLogo';
+import { bindOverlayImageFallbacks, renderBrandLogo } from './brandLogo';
 
 export interface AskEveryTimeOptions {
   domain: string;
@@ -159,7 +159,7 @@ export function showAskEveryTimeOverlay(options: AskEveryTimeOptions) {
         <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: rgba(255,255,255,0.65);">Mindful Check-In</span>
       </div>
 
-      <img src="${faviconUrl}" class="domain-logo" alt="${safeDomain} icon" style="width: 54px; height: 54px; margin-bottom: 18px;" onerror="this.style.display='none'">
+      <img src="${faviconUrl}" class="domain-logo" alt="${safeDomain} icon" style="width: 54px; height: 54px; margin-bottom: 18px;">
 
       <h1 class="title" style="font-size: clamp(24px, 4vw, 31px); margin-bottom: 10px;">
         How long on ${safeDomain}?
@@ -237,6 +237,7 @@ export function showAskEveryTimeOverlay(options: AskEveryTimeOptions) {
     </div>
   `;
 
+  bindOverlayImageFallbacks(overlay);
   root.appendChild(overlay);
   checkAndHideHost();
 

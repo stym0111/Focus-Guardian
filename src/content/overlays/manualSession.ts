@@ -1,4 +1,5 @@
 import { getShadowRoot, lockScroll, setPrimaryOverlayInput } from '../bridge';
+import { bindOverlayImageFallbacks } from './brandLogo';
 
 export function showManualSessionTimer(domain: string) {
   const root = getShadowRoot();
@@ -13,7 +14,7 @@ export function showManualSessionTimer(domain: string) {
 
   overlay.innerHTML = `
     <div class="content-container">
-      <img src="${faviconUrl}" class="domain-logo" alt="${domain} icon" onerror="this.style.display='none'">
+      <img src="${faviconUrl}" class="domain-logo" alt="${domain} icon">
       <h2 class="title">${chrome?.i18n?.getMessage('csSetIntention') || 'Set Intention'}</h2>
       <p class="subtitle">${(chrome?.i18n?.getMessage('csTimeNeeded') || 'How much time do you actually need on {domain}?').replace('{domain}', domain)}</p>
       
@@ -33,6 +34,7 @@ export function showManualSessionTimer(domain: string) {
     </div>
   `;
 
+  bindOverlayImageFallbacks(overlay);
   root.appendChild(overlay);
 
   let selectedTime = 0;

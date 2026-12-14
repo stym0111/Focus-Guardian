@@ -4,7 +4,7 @@ import {
   hasExistingShadowRoot,
   openGoalPromptLazily,
 } from '../bridge';
-import { CLOSE_CROSS_SVG, renderBrandLogo } from './brandLogo';
+import { CLOSE_CROSS_SVG, bindOverlayImageFallbacks, renderBrandLogo } from './brandLogo';
 
 export interface FocusInviteOptions {
   defaultStrictMode?: boolean;
@@ -64,6 +64,7 @@ export function showFocusInviteCard(options: FocusInviteOptions = {}) {
     </div>
   `;
 
+  bindOverlayImageFallbacks(card);
   root.appendChild(card);
   checkAndHideHost();
 

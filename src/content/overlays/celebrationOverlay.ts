@@ -8,7 +8,7 @@ import {
   registerShadowKeydownHandler,
 } from '../bridge';
 import type { GuardianCelebrationStats } from '../../types';
-import { CLOSE_CROSS_SVG, escapeHtml, renderBrandLogo } from './brandLogo';
+import { CLOSE_CROSS_SVG, bindOverlayImageFallbacks, escapeHtml, renderBrandLogo } from './brandLogo';
 
 function launchFireworksConfetti(canvas: HTMLCanvasElement): () => void {
   const myConfetti = confetti.create(canvas, { resize: true, useWorker: false });
@@ -137,6 +137,7 @@ export function showCelebrationOverlay(
     </div>
   `;
 
+  bindOverlayImageFallbacks(overlay);
   root.appendChild(overlay);
   checkAndHideHost();
 

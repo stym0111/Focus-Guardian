@@ -1,6 +1,6 @@
 import { checkAndHideHost, getShadowRoot, hasExistingShadowRoot } from '../bridge';
 import type { GuardianCompletedPending } from '../../types';
-import { CLOSE_CROSS_SVG, escapeHtml, renderBrandLogo } from './brandLogo';
+import { CLOSE_CROSS_SVG, bindOverlayImageFallbacks, escapeHtml, renderBrandLogo } from './brandLogo';
 
 export interface CompletionCardOptions {
   pending: GuardianCompletedPending;
@@ -98,6 +98,7 @@ export function showCompletionCard(options: CompletionCardOptions) {
     </div>
   `;
 
+  bindOverlayImageFallbacks(card);
   root.appendChild(card);
   checkAndHideHost();
 

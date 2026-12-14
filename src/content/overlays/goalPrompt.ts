@@ -7,7 +7,7 @@ import {
   registerShadowKeydownHandler,
 } from '../bridge';
 import type { GoalValidationResult } from '../../types';
-import { CLOSE_CROSS_SVG, renderBrandLogo } from './brandLogo';
+import { CLOSE_CROSS_SVG, bindOverlayImageFallbacks, renderBrandLogo } from './brandLogo';
 
 export interface GoalPromptOptions {
   reasonText?: string;
@@ -160,6 +160,7 @@ export function showGoalPromptOverlay(options: GoalPromptOptions = {}) {
     </div>
   `;
 
+  bindOverlayImageFallbacks(overlay);
   root.appendChild(overlay);
   checkAndHideHost();
 
