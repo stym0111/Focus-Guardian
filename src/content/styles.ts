@@ -14,7 +14,7 @@ export function injectFocusStyles(root: ShadowRoot) {
   }
 
   const cssText = `
-    :host { all: initial; font-size: 16px !important; }
+    :host { all: initial; font-size: 16px !important; color-scheme: dark; }
     
     @keyframes fadeIn { from { opacity: 0; backdrop-filter: blur(0px); } to { opacity: 1; backdrop-filter: blur(40px); } }
     @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
@@ -46,7 +46,7 @@ export function injectFocusStyles(root: ShadowRoot) {
       font-size: 16px;
       line-height: normal;
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      background: rgba(12, 12, 14, 0.85); color: #fafafa; 
+      background: rgba(10, 10, 10, 0.92); color: #fafafa; color-scheme: dark;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       animation: fadeIn 0.4s ease-out forwards;
       padding: clamp(16px, 5vw, 64px); box-sizing: border-box;
@@ -57,7 +57,7 @@ export function injectFocusStyles(root: ShadowRoot) {
     /* Ambient Glow Background Effect */
     .overlay::before {
       content: ''; position: absolute; width: 60vw; height: 60vw; 
-      background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.03) 0%, transparent 70%);
       top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
     }
 
@@ -113,7 +113,8 @@ export function injectFocusStyles(root: ShadowRoot) {
       font-family: inherit; box-sizing: border-box; outline: none; margin-bottom: 24px; 
     }
     textarea.input-field { text-align: left; height: 140px; resize: none; line-height: 1.5; }
-    .input-field:focus { border-color: #6366f1; background: rgba(99, 102, 241, 0.05); box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); }
+    .input-field:focus,
+    .input-field:focus-visible { outline: none; border-color: rgba(255, 255, 255, 0.42); background: rgba(0, 0, 0, 0.68); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08); }
     .input-field.shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; border-color: #ef4444; }
 
     /* Button System */
@@ -242,7 +243,7 @@ export function injectFocusStyles(root: ShadowRoot) {
       color: white; font-size: 20px; font-weight: 500; cursor: pointer; transition: all 0.2s; font-family: 'Space Grotesk', sans-serif;
     }
     .time-chip:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
-    .time-chip.selected { background: #6366f1; border-color: #6366f1; }
+    .time-chip.selected { background: #10b981; border-color: #10b981; color: #052e16; font-weight: 700; }
 
     /* Big Timer Display */
     .timer-value { font-family: 'Space Grotesk', monospace; font-size: clamp(64px, 8vw, 96px); font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.05em; margin-bottom: 32px; }
